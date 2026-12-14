@@ -21,6 +21,9 @@ apps:
 auth:
   issuer: http://localhost:8081
   jwks_url: http://host.docker.internal:8081/.well-known/jwks.json
+  # Only for a local ward; production keys come over HTTPS.
+  jwks:
+    allow_http: true
 
 ward:
   url: http://host.docker.internal:8081

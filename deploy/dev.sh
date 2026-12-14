@@ -2,7 +2,8 @@
 # Writes the local configuration that compose.yaml runs lark with, once:
 # lark.local.yaml, a copy of lark.yaml with a fresh database password, and
 # postgres-password, the same password for PostgreSQL. An existing
-# lark.local.yaml is kept.
+# lark.local.yaml is kept; a new one stops make dev until its app is
+# filled in.
 set -eu
 
 cd "$(dirname "$0")"
@@ -20,4 +21,5 @@ section == "database:" && /^  password: ""/ { print "  password: " password; nex
 ' lark.yaml > lark.local.yaml.tmp
 printf '%s\n' "$password" > postgres-password
 mv lark.local.yaml.tmp lark.local.yaml
-echo "wrote deploy/lark.local.yaml and deploy/postgres-password"
+echo "wrote deploy/lark.local.yaml and deploy/postgres-password: fill in apps, then run make dev again" >&2
+exit 1
