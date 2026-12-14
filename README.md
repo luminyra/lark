@@ -1,4 +1,4 @@
-<img align="right" src="https://images.luminyra.dev/luminyra/github/lark/logo.webp" alt="A skylark perched on an envelope sealed with coral wax." width="96" height="96">
+<img align="right" src="https://images.luminyra.dev/luminyra/github/lark/logo-v4.webp" alt="A singing skylark." width="96" height="96">
 
 # lark
 
@@ -18,7 +18,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 - **Replicas.** lark is stateless apart from PostgreSQL and NATS. Run as many replicas as you like.
 - **Apps kept apart.** Every frame is addressed by app and user, as pier keys connections, so apps that share ward's pool of users never see each other's messages.
 
-<p align="center"><img src="https://images.luminyra.dev/luminyra/github/lark/cover.webp" alt="A skylark perched on a teal letter rack holding cream envelopes, one sealed with coral wax." width="640"></p>
+<p align="center"><img src="https://images.luminyra.dev/luminyra/github/lark/cover-v4.webp" alt="A singing skylark sends speech bubbles along a curved line like musical notes." width="640"></p>
 
 ## Contents
 
@@ -67,7 +67,7 @@ The same message over pier is command `0x00010001` with a `SendMessageRequest` p
 
 ## How it works
 
-<p align="center"><a href="https://images.luminyra.dev/luminyra/github/lark/demo.webp"><img src="https://images.luminyra.dev/luminyra/github/lark/demo.webp" alt="lark stores each message with the next sequence number, delivers it to online devices and sends offline push notifications." width="760"></a></p>
+<p align="center"><a href="https://images.luminyra.dev/luminyra/github/lark/demo-v4.webp"><img src="https://images.luminyra.dev/luminyra/github/lark/demo-v4.webp" alt="After commit, pier delivers a frame to the open app. A registered offline device can receive a notification through beam." width="760"></a></p>
 
 ```
  clients ── pier ── NATS im.rpc.chat ──┐            ┌── NATS im.push.<node> ── pier ── clients
