@@ -19,6 +19,9 @@ func TestDirectMessages(t *testing.T) {
 	alicePhone := e.connect("alice", "a1")
 	aliceLaptop := e.connect("alice", "a2")
 	bob := e.connect("bob", "b1")
+	// The same user ID in another app of ward's pool: pier keys its
+	// connections apart, and lark's frames never reach them.
+	bobElsewhere := e.connectApp("app-2", "bob", "b9")
 
 	// The first message to a peer makes the conversation.
 	var first chatv1.SendMessageResponse
@@ -36,6 +39,7 @@ func TestDirectMessages(t *testing.T) {
 	// The sender's other device gets it; the device it came from does not.
 	push(aliceLaptop, chatv1.Command_COMMAND_MESSAGE_PUSH, &chatv1.MessagePush{})
 	alicePhone.quiet(chatv1.Command_COMMAND_MESSAGE_PUSH, 200*time.Millisecond)
+	bobElsewhere.quiet(chatv1.Command_COMMAND_MESSAGE_PUSH, 100*time.Millisecond)
 
 	// The same client message ID is the same message.
 	var again chatv1.SendMessageResponse

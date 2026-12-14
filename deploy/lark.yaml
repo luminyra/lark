@@ -31,6 +31,9 @@ ward:
 database:
   url: postgres://lark@postgres:5432/lark?sslmode=disable
   password: ""
+  # One per send in progress, plus up to delivery.concurrency and
+  # push.concurrency for the relays.
+  max_open_conns: 40
 
 nats:
   url: nats://nats:4222

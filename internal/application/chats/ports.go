@@ -30,6 +30,12 @@ type Store interface {
 	CreateDirect(ctx context.Context, c chat.Conversation) (chat.Conversation, bool, error)
 	// InsertConversation inserts a group.
 	InsertConversation(ctx context.Context, c chat.Conversation) error
+	// NextSeq takes the next sequence number of a conversation by
+	// incrementing its max_seq in the transaction, and returns it. The
+	// row stays locked until the transaction ends, so a conversation's
+	// numbers commit one after another, in order and without gaps: a
+	// transaction that rolls back gives its number back.
+	NextSeq(ctx context.Context, conversation int64) (int64, error)
 	// UpdateConversation writes the name, picture, owner, sequence and
 	// message counters and member count of c, and sets UpdatedAt to the
 	// transaction's time when touch is set.
@@ -83,14 +89,16 @@ type Store interface {
 	// conversation.
 	Anonymize(ctx context.Context, conversation int64, user string) error
 
-	// LockUsers locks the change logs of the users until the transaction
-	// ends, so that each log's entries are committed in the order they are
-	// numbered.
-	LockUsers(ctx context.Context, app string, users []string) error
+	// NextChanges takes the next n sequence numbers of a user's change log
+	// by incrementing its head in the transaction, and returns the last of
+	// them. The head stays locked until the transaction ends, so each
+	// log's entries commit in order and without gaps.
+	NextChanges(ctx context.Context, app, user string, n int) (int64, error)
 	InsertChanges(ctx context.Context, changes []chat.Change) error
 	// Changes reads up to limit of a user's changes after seq after.
 	Changes(ctx context.Context, app, user string, after int64, limit int) ([]chat.Change, error)
-	// LastChange returns the seq of the user's newest change, or 0.
+	// LastChange returns the seq of the user's newest committed change, or
+	// 0.
 	LastChange(ctx context.Context, app, user string) (int64, error)
 	// Activity reads up to limit of the user's conversations updated after
 	// since and at most until, in the order of UpdatedAt and ID, after the
@@ -103,7 +111,8 @@ type Store interface {
 	PutUser(ctx context.Context, app, user, name string) error
 	// UserName returns a user's display name, or "".
 	UserName(ctx context.Context, app, user string) (string, error)
-	// DeleteUser forgets a user and their change log.
+	// DeleteUser forgets a user and their change log. The log's head stays,
+	// so that its numbers never repeat.
 	DeleteUser(ctx context.Context, app, user string) error
 }
 
@@ -114,11 +123,6 @@ type ViewPosition struct {
 	ID        int64
 }
 
-// Sequencer numbers each key's entries 1, 2, 3, ..., as ordo.Sequencer does.
-type Sequencer interface {
-	Next(ctx context.Context, key string) (int64, error)
-}
-
 // IDs issues unique, time-ordered IDs, as ordo.Generator does.
 type IDs interface {
 	Next() (int64, error)
@@ -127,15 +131,13 @@ type IDs interface {
 // Events stages what is to be delivered once the transaction of ctx
 // commits, in commit order per conversation.
 type Events interface {
-	// Message delivers a message or event to the conversation's members.
+	// Message delivers a message or event to the conversation's members,
+	// and sends its push notifications, if any.
 	Message(ctx context.Context, e MessageEvent) error
 	// Receipt tells the other members that a member read up to a seq.
 	Receipt(ctx context.Context, e ReceiptEvent) error
 	// Changes tells users that their change logs grew.
 	Changes(ctx context.Context, e ChangeEvent) error
-	// Notify sends push notifications of a message to the members who are
-	// not in the app.
-	Notify(ctx context.Context, e NotifyEvent) error
 }
 
 // Typing delivers typing notices, which are not stored, at once.

@@ -63,3 +63,12 @@ func (s *Service) SessionEnded(ctx context.Context, app, user string) {
 		s.o.PushTargets.Forget(ctx, app, user)
 	}
 }
+
+// PushTokensChanged forgets the push tokens cached for the user, one of
+// whose sessions registered or cleared a token, so that the next
+// notification reads them from ward again.
+func (s *Service) PushTokensChanged(ctx context.Context, app, user string) {
+	if s.o.PushTargets != nil {
+		s.o.PushTargets.Forget(ctx, app, user)
+	}
+}

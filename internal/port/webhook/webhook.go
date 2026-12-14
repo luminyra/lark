@@ -17,6 +17,7 @@ type Users interface {
 	UserChanged(ctx context.Context, app, user, name string) error
 	UserDeleted(ctx context.Context, app, user string) error
 	SessionEnded(ctx context.Context, app, user string)
+	PushTokensChanged(ctx context.Context, app, user string)
 }
 
 // Handler verifies ward's webhooks with the secrets of the app they name
@@ -26,7 +27,9 @@ type Users interface {
 //     push notifications show;
 //   - user.deleted removes the user from their conversations, or keeps
 //     their messages without their ID, as users.on_delete says;
-//   - session.ended drops the user's cached push tokens on every replica.
+//   - session.ended drops the user's cached push tokens on every replica,
+//     and so does session.push_tokens_changed, if ward sends it, when a
+//     session's push tokens change.
 //
 // Others are acknowledged and ignored. A failure answers 503, and ward
 // sends the webhook again; acting twice is harmless.
@@ -126,6 +129,10 @@ func (h *Handler) act(ctx context.Context, e event) error {
 	case "session.ended":
 		if e.Data.UserID != "" {
 			h.Users.SessionEnded(ctx, app, e.Data.UserID)
+		}
+	case "session.push_tokens_changed":
+		if e.Data.UserID != "" {
+			h.Users.PushTokensChanged(ctx, app, e.Data.UserID)
 		}
 	}
 	return nil

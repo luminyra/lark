@@ -26,6 +26,10 @@ type MessageEvent struct {
 	Message chat.Message          `json:"message"`
 	Session string                `json:"session,omitempty"`
 	Also    []string              `json:"also,omitempty"`
+	// Notify, for a message that counts as unread, asks for push
+	// notifications to the members who do not have the app open, as the
+	// delivery finds them.
+	Notify *NotifyEvent `json:"notify,omitempty"`
 }
 
 // ReceiptEvent tells the other members of a conversation that a member
@@ -50,7 +54,7 @@ type ChangeEvent struct {
 }
 
 // NotifyEvent asks for push notifications of a message to the members who
-// do not have the app open.
+// do not have the app open. It travels with its MessageEvent.
 type NotifyEvent struct {
 	App            string    `json:"app"`
 	ConversationID int64     `json:"conversation_id"`

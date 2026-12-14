@@ -3,6 +3,7 @@
 package lark
 
 import (
+	"cmp"
 	"fmt"
 	"net"
 	"net/netip"
@@ -102,8 +103,9 @@ type Ward struct {
 	URL     string        `yaml:"url" env:"URL" required:"true"`
 	Timeout time.Duration `yaml:"timeout" env:"TIMEOUT" default:"5s"`
 	// TargetsTTL is how long a user's push tokens are cached. A token a
-	// device registers is used after at most this long.
-	TargetsTTL time.Duration `yaml:"targets_ttl" env:"TARGETS_TTL" default:"5m"`
+	// device registers is used after at most this long, unless ward
+	// tells lark of the change with a session.push_tokens_changed webhook.
+	TargetsTTL time.Duration `yaml:"targets_ttl" env:"TARGETS_TTL" default:"1m"`
 	// TargetsCapacity bounds the users whose tokens are cached.
 	TargetsCapacity int `yaml:"targets_capacity" env:"TARGETS_CAPACITY" default:"100000"`
 }
@@ -157,19 +159,29 @@ type Delivery struct {
 	// full; the members of larger ones get the new max_seq and pull. Read
 	// receipts and typing notices stop above it too.
 	FullPushLimit int `yaml:"full_push_limit" env:"FULL_PUSH_LIMIT" default:"200"`
-	// Interval is how often the relay looks for committed events, which
-	// bounds the delay of a frame.
-	Interval  time.Duration `yaml:"interval" env:"INTERVAL" default:"50ms"`
+	// Interval is how often the relay looks for committed events. The
+	// replica that commits an event wakes its relay at once, so this
+	// bounds the delay of events that other replicas committed.
+	Interval  time.Duration `yaml:"interval" env:"INTERVAL" default:"200ms"`
 	BatchSize int           `yaml:"batch_size" env:"BATCH_SIZE" default:"200"`
+	// Concurrency is how many conversations' lanes the relay forwards at
+	// once, each taking a database connection.
+	Concurrency int `yaml:"concurrency" env:"CONCURRENCY" default:"4"`
 	// Retention is how long relayed events are kept.
 	Retention time.Duration `yaml:"retention" env:"RETENTION" default:"1h"`
 }
 
 // Push tunes push notifications.
 type Push struct {
-	Interval  time.Duration `yaml:"interval" env:"INTERVAL" default:"250ms"`
+	// Interval is how often the relay looks for staged notifications,
+	// and for retries that came due. The replica that stages a
+	// notification wakes its relay at once.
+	Interval  time.Duration `yaml:"interval" env:"INTERVAL" default:"500ms"`
 	BatchSize int           `yaml:"batch_size" env:"BATCH_SIZE" default:"100"`
-	Retention time.Duration `yaml:"retention" env:"RETENTION" default:"1h"`
+	// Concurrency is how many lanes the relay sends at once, each taking
+	// a database connection.
+	Concurrency int           `yaml:"concurrency" env:"CONCURRENCY" default:"4"`
+	Retention   time.Duration `yaml:"retention" env:"RETENTION" default:"1h"`
 	// HidePreviews keeps names and message content out of notifications,
 	// which then say texts.hidden.
 	HidePreviews bool `yaml:"hide_previews" env:"HIDE_PREVIEWS"`
@@ -399,6 +411,11 @@ func (c *Config) Validate() error {
 	}
 	if c.Delivery.Interval <= 0 || c.Push.Interval <= 0 {
 		p.add("delivery.interval", "delivery.interval and push.interval must be positive")
+	}
+	if c.Delivery.Concurrency < 1 || c.Push.Concurrency < 1 {
+		p.add("delivery.concurrency", "delivery.concurrency and push.concurrency must be positive")
+	} else if open := cmp.Or(c.Database.MaxOpenConns, 20); open > 0 && open <= c.Delivery.Concurrency+c.Push.Concurrency {
+		p.add("database.max_open_conns", "must be above delivery.concurrency and push.concurrency together, which the relays may hold at once")
 	}
 	if c.Groups.MaxMembers < 2 {
 		p.add("groups.max_members", "must be at least 2")

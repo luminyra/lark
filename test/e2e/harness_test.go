@@ -298,11 +298,14 @@ grpc:
   addr: 127.0.0.1:0
 internal:
   addr: 127.0.0.1:0
+# The relays are woken on commit; their polls only pick up retries and
+# what other replicas staged, so a frame that waited for one would fail
+# the tests.
 delivery:
   full_push_limit: %[8]d
-  interval: 20ms
+  interval: 1m
 push:
-  interval: 20ms
+  interval: 500ms
 groups:
   max_members: 6
   read_receipts: true
@@ -382,7 +385,8 @@ lifecycle:
 }
 
 // startNode runs a moor node, as pier would, that clients connect to with
-// "user|session" as their credentials.
+// "app|user|session" as their credentials, keyed by app and user as pier
+// keys them.
 func (e *env) startNode() {
 	t := e.t
 	js, err := jetstream.New(e.nc)
@@ -400,8 +404,9 @@ func (e *env) startNode() {
 	e.node = &moor.Server{
 		ListenTCP: "127.0.0.1:0", Node: "node-a", Locator: locator, Broker: direct, RouteTTL: time.Minute,
 		Auth: moor.AuthFunc(func(_ context.Context, h moor.Handshake) (moor.Identity, error) {
-			user, session, _ := strings.Cut(string(h.Credentials), "|")
-			return moor.Identity{User: user, Session: session, Device: "dev-" + session, Platform: "ios"}, nil
+			app, rest, _ := strings.Cut(string(h.Credentials), "|")
+			user, session, _ := strings.Cut(rest, "|")
+			return moor.Identity{User: app + ":" + user, Session: session, Device: "dev-" + session, Platform: "ios"}, nil
 		}),
 		Handler: func(ctx context.Context, req *moor.Request) error {
 			if req.Command == commandBackground {
@@ -433,7 +438,11 @@ type client struct {
 	frames chan moor.Frame
 }
 
-func (e *env) connect(user, sid string) *client {
+// connect connects a device of user of the app that lark serves.
+func (e *env) connect(user, sid string) *client { return e.connectApp(appID, user, sid) }
+
+// connectApp connects a device of user of app.
+func (e *env) connectApp(app, user, sid string) *client {
 	t := e.t
 	t.Helper()
 	conn, err := net.DialTimeout("tcp", e.node.TCPAddr().String(), 5*time.Second)
@@ -442,7 +451,7 @@ func (e *env) connect(user, sid string) *client {
 	}
 	c := &client{t: t, user: user, sid: sid, conn: conn, reader: bufio.NewReader(conn), frames: make(chan moor.Frame, 256)}
 	t.Cleanup(func() { _ = conn.Close() })
-	c.send(moor.Frame{Kind: moor.KindAuth, ID: 1, Payload: []byte(user + "|" + sid)})
+	c.send(moor.Frame{Kind: moor.KindAuth, ID: 1, Payload: []byte(app + "|" + user + "|" + sid)})
 	f, err := moor.ReadFrame(c.reader, 1<<20)
 	if err != nil || f.Kind != moor.KindAuthOK {
 		t.Fatalf("auth: %+v, %v", f, err)
@@ -458,11 +467,13 @@ func (e *env) connect(user, sid string) *client {
 		}
 	}()
 	// The route is registered once the node acknowledges the connection.
-	e.waitRoute(user, sid)
+	e.waitRoute(app+":"+user, sid)
 	return c
 }
 
-func (e *env) waitRoute(user, sid string) {
+// waitRoute waits for the route of a connection of the moor user key,
+// app:user.
+func (e *env) waitRoute(key, sid string) {
 	e.t.Helper()
 	js, _ := jetstream.New(e.nc)
 	locator, err := moornats.NewLocator(e.t.Context(), moornats.Config{JetStream: js})
@@ -471,7 +482,7 @@ func (e *env) waitRoute(user, sid string) {
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		routes, _ := locator.Lookup(e.t.Context(), user)
+		routes, _ := locator.Lookup(e.t.Context(), key)
 		for _, r := range routes {
 			if r.Session == sid {
 				return
@@ -479,7 +490,7 @@ func (e *env) waitRoute(user, sid string) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	e.t.Fatalf("no route for %s/%s", user, sid)
+	e.t.Fatalf("no route for %s/%s", key, sid)
 }
 
 func (c *client) send(f moor.Frame) {

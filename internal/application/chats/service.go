@@ -11,19 +11,16 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/luminyra/lark/internal/domain/chat"
 )
 
-// Options configure a Service. Store, Sequencer, IDs and Events are
-// required; the rest have defaults or turn their feature off when nil.
+// Options configure a Service. Store, IDs and Events are required; the rest have defaults or turn their feature off when nil.
 type Options struct {
-	Store     Store
-	Sequencer Sequencer
-	IDs       IDs
-	Events    Events
+	Store  Store
+	IDs    IDs
+	Events Events
 	// Typing delivers typing notices; nil drops them.
 	Typing Typing
 	// Filter checks texts; nil lets everything through.
@@ -81,8 +78,8 @@ type Service struct {
 
 // New returns a Service.
 func New(o Options) (*Service, error) {
-	if o.Store == nil || o.Sequencer == nil || o.IDs == nil || o.Events == nil {
-		return nil, errors.New("chats: Store, Sequencer, IDs and Events are required")
+	if o.Store == nil || o.IDs == nil || o.Events == nil {
+		return nil, errors.New("chats: Store, IDs and Events are required")
 	}
 	o.Limits.MaxTextBytes = cmp.Or(o.Limits.MaxTextBytes, 16<<10)
 	o.Limits.MaxCustomBytes = cmp.Or(o.Limits.MaxCustomBytes, 32<<10)
@@ -101,27 +98,22 @@ func New(o Options) (*Service, error) {
 
 func (s *Service) now() time.Time { return s.o.Now().UTC().Round(time.Microsecond) }
 
-// conversationKey and userKey are the sequencer's keys of a conversation's
-// messages and of a user's change log.
-func conversationKey(id int64) string { return "c:" + strconv.FormatInt(id, 10) }
-func userKey(app, user string) string { return "u:" + app + ":" + user }
-
-// errRegressed reports a sequence number at or below one committed, which
-// would break every client's order.
-var errRegressed = errors.New("chats: sequence number went back")
+// errSkipped reports a sequence number other than the one after the
+// conversation's max_seq, which would break every client's order.
+var errSkipped = errors.New("chats: sequence number out of order")
 
 // post appends m to c, which the transaction has locked or just created:
-// it numbers the message, counts it, stores it with the conversation's new
-// counters and stages its delivery, and its push notifications when it
+// it numbers the message with the conversation's next seq, counts it, stores it with the conversation's new
+// counters and stages its delivery, with its push notifications when it
 // counts as unread. session is the sender's, which does not get it back;
 // also are users who should get it although they are not members.
 func (s *Service) post(ctx context.Context, c *chat.Conversation, m chat.Message, session string, also ...string) (chat.Message, error) {
-	seq, err := s.o.Sequencer.Next(ctx, conversationKey(c.ID))
+	seq, err := s.o.Store.NextSeq(ctx, c.ID)
 	if err != nil {
 		return chat.Message{}, err
 	}
-	if seq <= c.MaxSeq {
-		return chat.Message{}, fmt.Errorf("%w: %d after %d in conversation %d", errRegressed, seq, c.MaxSeq, c.ID)
+	if seq != c.MaxSeq+1 {
+		return chat.Message{}, fmt.Errorf("%w: %d after %d in conversation %d", errSkipped, seq, c.MaxSeq, c.ID)
 	}
 	if m.ID, err = s.o.IDs.Next(); err != nil {
 		return chat.Message{}, err
@@ -140,17 +132,14 @@ func (s *Service) post(ctx context.Context, c *chat.Conversation, m chat.Message
 	if err := s.o.Store.Unhide(ctx, c.ID); err != nil {
 		return chat.Message{}, err
 	}
-	if err := s.o.Events.Message(ctx, MessageEvent{App: c.App, Type: c.Type, Message: m, Session: session, Also: also}); err != nil {
-		return chat.Message{}, err
+	event := MessageEvent{App: c.App, Type: c.Type, Message: m, Session: session, Also: also}
+	if m.Kind.Counts() {
+		event.Notify = &NotifyEvent{App: c.App, ConversationID: c.ID, Seq: m.Seq, SenderID: m.SenderID, Kind: m.Kind, At: m.CreatedAt}
+		if !s.o.HidePreviews {
+			event.Notify.Preview = m.Content.Preview()
+		}
 	}
-	if !m.Kind.Counts() {
-		return m, nil
-	}
-	notice := NotifyEvent{App: c.App, ConversationID: c.ID, Seq: m.Seq, SenderID: m.SenderID, Kind: m.Kind, At: m.CreatedAt}
-	if !s.o.HidePreviews {
-		notice.Preview = m.Content.Preview()
-	}
-	return m, s.o.Events.Notify(ctx, notice)
+	return m, s.o.Events.Message(ctx, event)
 }
 
 // system posts a System message by actor.
@@ -159,29 +148,37 @@ func (s *Service) system(ctx context.Context, c *chat.Conversation, actor Caller
 	return s.post(ctx, c, chat.Message{SenderID: actor.User, Kind: chat.System, Content: chat.Content{System: &e}}, actor.Session, also...)
 }
 
-// record appends changes to the logs of their users, which it locks first,
-// in order, and stages a notice to the users' devices, except the session
-// of actor.
+// record appends changes to the logs of their users and stages a notice
+// to the users' devices, except the session of actor. It takes the users'
+// next numbers in the order of their IDs, so that transactions recording
+// for several users cannot deadlock, and each user's changes are numbered
+// in the order given.
 func (s *Service) record(ctx context.Context, actor Caller, changes ...chat.Change) error {
 	if len(changes) == 0 {
 		return nil
 	}
+	counts := map[string]int{}
 	users := make([]string, 0, len(changes))
 	for _, c := range changes {
-		users = append(users, c.UserID)
+		if counts[c.UserID] == 0 {
+			users = append(users, c.UserID)
+		}
+		counts[c.UserID]++
 	}
 	slices.Sort(users)
-	users = slices.Compact(users)
-	if err := s.o.Store.LockUsers(ctx, actor.App, users); err != nil {
-		return err
-	}
-	at := s.now()
-	for i := range changes {
-		seq, err := s.o.Sequencer.Next(ctx, userKey(actor.App, changes[i].UserID))
+	next := make(map[string]int64, len(users))
+	for _, user := range users {
+		last, err := s.o.Store.NextChanges(ctx, actor.App, user, counts[user])
 		if err != nil {
 			return err
 		}
-		changes[i].App, changes[i].Seq, changes[i].At = actor.App, seq, at
+		next[user] = last - int64(counts[user]) + 1
+	}
+	at := s.now()
+	for i := range changes {
+		user := changes[i].UserID
+		changes[i].App, changes[i].Seq, changes[i].At = actor.App, next[user], at
+		next[user]++
 	}
 	if err := s.o.Store.InsertChanges(ctx, changes); err != nil {
 		return err

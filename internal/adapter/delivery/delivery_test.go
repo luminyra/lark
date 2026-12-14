@@ -23,6 +23,7 @@ var errDown = errors.New("down")
 
 type delivered struct {
 	frame   moor.Frame
+	routes  []moor.Route
 	targets []moor.Target
 }
 
@@ -32,7 +33,12 @@ type router struct {
 }
 
 func (r *router) Deliver(_ context.Context, f moor.Frame, targets ...moor.Target) error {
-	r.got = append(r.got, delivered{f, targets})
+	r.got = append(r.got, delivered{f, nil, targets})
+	return r.err
+}
+
+func (r *router) DeliverRoutes(_ context.Context, f moor.Frame, routes []moor.Route, targets ...moor.Target) error {
+	r.got = append(r.got, delivered{f, routes, targets})
 	return r.err
 }
 
@@ -79,12 +85,16 @@ func TestEventsStageByConversation(t *testing.T) {
 		staged = append(staged, msgs...)
 		return nil
 	})
-	e := Events{Frames: pub, Pushes: pub}
+	var committed []func(context.Context)
+	wakes := 0
+	e := Events{
+		Frames: pub, Wake: func() { wakes++ },
+		AfterCommit: func(_ context.Context, fn func(context.Context)) { committed = append(committed, fn) },
+	}
 	ctx := t.Context()
 	_ = e.Message(ctx, chats.MessageEvent{Message: chat.Message{ConversationID: 7}})
 	_ = e.Receipt(ctx, chats.ReceiptEvent{ConversationID: 7})
 	_ = e.Changes(ctx, chats.ChangeEvent{ConversationID: 7})
-	_ = e.Notify(ctx, chats.NotifyEvent{ConversationID: 7})
 	var topics []string
 	for _, m := range staged {
 		if m.Key != "c:7" {
@@ -92,8 +102,22 @@ func TestEventsStageByConversation(t *testing.T) {
 		}
 		topics = append(topics, m.Topic)
 	}
-	if !slices.Equal(topics, []string{TopicMessage, TopicReceipt, TopicChange, TopicNotify}) {
+	if !slices.Equal(topics, []string{TopicMessage, TopicReceipt, TopicChange}) {
 		t.Errorf("topics %v", topics)
+	}
+	// The relay is woken once the transaction commits, not before.
+	if wakes != 0 || len(committed) != 3 {
+		t.Fatalf("%d wakes, %d callbacks before the commit", wakes, len(committed))
+	}
+	for _, fn := range committed {
+		fn(ctx)
+	}
+	if wakes != 3 {
+		t.Errorf("%d wakes after the commit", wakes)
+	}
+	pub = func(context.Context, ...dove.Message) error { return errDown }
+	if err := (Events{Frames: pub}).Message(ctx, chats.MessageEvent{}); !errors.Is(err, errDown) {
+		t.Errorf("stage failure: %v", err)
 	}
 }
 
@@ -106,7 +130,15 @@ func (f publisherFunc) Publish(ctx context.Context, msgs ...dove.Message) error 
 func TestFrames(t *testing.T) {
 	r := &router{}
 	s := &store{members: members("a", "b", "c")}
-	f := &Frames{Router: r, Members: s, FullPushLimit: 2, Metrics: meter.New(nil)}
+	l := &locator{routes: []moor.Route{
+		{User: "app:b", Session: "b1"}, {User: "app:b", Session: "b2", Background: true}, {User: "app:c", Session: "c1"},
+		{User: "other:c", Session: "x1"},
+	}}
+	var staged []dove.Message
+	f := &Frames{Router: r, Locator: l, Members: s, FullPushLimit: 2, Metrics: meter.New(nil), Stage: func(_ context.Context, m dove.Message) error {
+		staged = append(staged, m)
+		return nil
+	}}
 	ctx := t.Context()
 
 	m := chats.MessageEvent{App: "app", Type: chat.Group, Message: chat.Message{ConversationID: 1, Seq: 5, SenderID: "a"}, Session: "sa", Also: []string{"d"}}
@@ -117,8 +149,19 @@ func TestFrames(t *testing.T) {
 	if got.frame.Command != uint32(chatv1.Command_COMMAND_CONVERSATION_NOTICE) || len(got.targets) != 4 || got.targets[0].Except != "sa" {
 		t.Fatalf("large group delivery %+v", got)
 	}
+	// Targets and routes are keyed by app and user, as pier keys them.
+	if got.targets[1].User != "app:b" || len(got.routes) != 4 {
+		t.Fatalf("targets %+v over routes %+v", got.targets, got.routes)
+	}
+	if len(staged) != 0 {
+		t.Fatalf("staged %+v for an event without notifications", staged)
+	}
+
+	// A message that counts is pushed to whoever was not in the
+	// foreground of the one lookup that delivered it.
 	f.FullPushLimit = 0
 	s.members = append(members("a", "b"), chat.Membership{UserID: "late", JoinSeq: 9})
+	m.Notify = &chats.NotifyEvent{App: "app", ConversationID: 1, Seq: 5, SenderID: "a", Kind: chat.Text}
 	if err := f.Publish(ctx, msg(t, TopicMessage, m)); err != nil {
 		t.Fatal(err)
 	}
@@ -130,15 +173,25 @@ func TestFrames(t *testing.T) {
 	if len(got.targets) != 3 {
 		t.Fatalf("targets %+v: one who joined later must not get it", got.targets)
 	}
-
-	s.members = members("a", "b")
-	if err := f.Publish(ctx, msg(t, TopicReceipt, chats.ReceiptEvent{ConversationID: 1, UserID: "a", ReadSeq: 3, At: time.Now()})); err != nil {
+	if len(staged) != 1 || staged[0].Topic != TopicNotify || staged[0].Key != "c:1" {
+		t.Fatalf("staged %+v", staged)
+	}
+	var n notice
+	if err := json.Unmarshal(staged[0].Payload, &n); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.got[2]; got.frame.Command != uint32(chatv1.Command_COMMAND_READ_RECEIPT) || len(got.targets) != 1 || got.targets[0].User != "b" {
+	if n.Seq != 5 || !slices.Equal(n.Foreground, []Session{{"b", "b1"}, {"c", "c1"}}) {
+		t.Fatalf("notice %+v", n)
+	}
+
+	s.members = members("a", "b")
+	if err := f.Publish(ctx, msg(t, TopicReceipt, chats.ReceiptEvent{App: "app", ConversationID: 1, UserID: "a", ReadSeq: 3, At: time.Now()})); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.got[2]; got.frame.Command != uint32(chatv1.Command_COMMAND_READ_RECEIPT) || len(got.targets) != 1 || got.targets[0].User != "app:b" {
 		t.Fatalf("receipt %+v", got)
 	}
-	if err := f.Publish(ctx, msg(t, TopicChange, chats.ChangeEvent{Users: []string{"a"}, ConversationID: 1, Type: chat.ChangeRead, Actor: "a", Session: "sa"})); err != nil {
+	if err := f.Publish(ctx, msg(t, TopicChange, chats.ChangeEvent{App: "app", Users: []string{"a"}, ConversationID: 1, Type: chat.ChangeRead, Actor: "a", Session: "sa"})); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.got[3]; got.frame.Command != uint32(chatv1.Command_COMMAND_CHANGE_NOTICE) || got.targets[0].Except != "sa" {
@@ -146,14 +199,14 @@ func TestFrames(t *testing.T) {
 	}
 
 	// Nothing to deliver.
-	n := len(r.got)
+	count := len(r.got)
 	s.members = members("a")
 	_ = f.Publish(ctx, msg(t, TopicReceipt, chats.ReceiptEvent{ConversationID: 1, UserID: "a"}))
 	_ = f.Publish(ctx, msg(t, TopicChange, chats.ChangeEvent{}))
 	s.members = nil
 	_ = f.Publish(ctx, msg(t, TopicMessage, chats.MessageEvent{}))
-	if len(r.got) != n {
-		t.Fatalf("delivered %+v", r.got[n:])
+	if len(r.got) != count {
+		t.Fatalf("delivered %+v", r.got[count:])
 	}
 
 	// Failures.
@@ -171,22 +224,32 @@ func TestFrames(t *testing.T) {
 			t.Errorf("%s: store failure: %v", topic, err)
 		}
 	}
-	s.err, s.members, r.err = nil, members("a", "b"), errDown
+	s.err, s.members = nil, members("a", "b")
+	l.err = errDown
+	if err := f.Publish(ctx, msg(t, TopicMessage, m)); !errors.Is(err, errDown) {
+		t.Errorf("locator failure: %v", err)
+	}
+	l.err, r.err = nil, errDown
 	if err := f.Publish(ctx, msg(t, TopicMessage, m)); !errors.Is(err, errDown) {
 		t.Errorf("router failure: %v", err)
+	}
+	r.err = nil
+	f.Stage = func(context.Context, dove.Message) error { return errDown }
+	if err := f.Publish(ctx, msg(t, TopicMessage, m)); !errors.Is(err, errDown) {
+		t.Errorf("stage failure: %v", err)
 	}
 }
 
 func TestTyping(t *testing.T) {
 	r := &router{}
 	typing := Typing{Router: r}
-	if err := typing.Typing(t.Context(), chats.TypingEvent{ConversationID: 1, UserID: "a", Session: "sa", Typing: true, Expires: time.Now(), Users: []string{"a", "b"}}); err != nil {
+	if err := typing.Typing(t.Context(), chats.TypingEvent{App: "app", ConversationID: 1, UserID: "a", Session: "sa", Typing: true, Expires: time.Now(), Users: []string{"a", "b"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := typing.Typing(t.Context(), chats.TypingEvent{ConversationID: 1, UserID: "a", Users: []string{"b"}}); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.got) != 2 || r.got[0].targets[0].Except != "sa" {
+	if len(r.got) != 2 || r.got[0].targets[0].Except != "sa" || r.got[0].targets[1].User != "app:b" {
 		t.Fatalf("typing %+v", r.got)
 	}
 }
@@ -243,10 +306,10 @@ func (s *sender) Send(_ context.Context, n beam.Notification, targets ...beam.Ta
 	return out
 }
 
-func newPush(s *store, c *cache, l *locator, b *sender, u *unregisterer, staged *[]dove.Message) *Push {
+func newPush(s *store, c *cache, b *sender, u *unregisterer, staged *[]dove.Message) *Push {
 	now := time.Unix(1000, 0)
 	return &Push{
-		Store: s, Locator: l, Targets: c, Ward: u, Senders: map[string]Sender{"app": b},
+		Store: s, Targets: c, Ward: u, Senders: map[string]Sender{"app": b},
 		Stage: func(_ context.Context, m dove.Message) error {
 			*staged = append(*staged, m)
 			return nil
@@ -266,14 +329,13 @@ func TestPush(t *testing.T) {
 		{SessionID: "s2", Provider: "fcm", Token: "broken"},
 		{SessionID: "s3", Provider: "apns_voip", Token: "voip"},
 	}}}
-	l := &locator{routes: []moor.Route{{User: "b", Session: "s1"}}}
 	b := &sender{statuses: map[string]beam.Status{"dead": beam.Unregistered, "flaky": beam.Retryable, "broken": beam.Failed}}
 	u := &unregisterer{err: errDown}
 	var staged []dove.Message
-	p := newPush(s, c, l, b, u, &staged)
+	p := newPush(s, c, b, u, &staged)
 	ctx := t.Context()
 
-	event := chats.NotifyEvent{App: "app", ConversationID: 1, Seq: 2, SenderID: "a", Kind: chat.Image}
+	event := notice{App: "app", ConversationID: 1, Seq: 2, SenderID: "a", Kind: chat.Image, Foreground: []Session{{"b", "s1"}}}
 	if err := p.Publish(ctx, msg(t, TopicNotify, event)); err != nil {
 		t.Fatal(err)
 	}
@@ -291,15 +353,12 @@ func TestPush(t *testing.T) {
 	if !slices.Equal(u.got, []string{"wns:dead"}) || !slices.Equal(c.forgot, []string{"b"}) {
 		t.Fatalf("unregistered %v, forgot %v", u.got, c.forgot)
 	}
-	if len(staged) != 1 || staged[0].Topic != TopicPushRetry {
+	// The retry is staged for later, and the outbox holds it until then.
+	if len(staged) != 1 || staged[0].Topic != TopicPushRetry || !staged[0].DeliverAt.Equal(time.Unix(1002, 0)) {
 		t.Fatalf("staged %+v", staged)
 	}
 
-	// The retry waits until it is due, then goes to that token alone.
-	if err := p.Publish(ctx, staged[0]); !errors.Is(err, errNotDue) {
-		t.Fatalf("early retry: %v", err)
-	}
-	p.Now = func() time.Time { return time.Unix(2000, 0) }
+	// Then it goes to that token alone.
 	b.targets, b.statuses["flaky"] = nil, beam.Retryable
 	p.MaxAttempts = 2
 	if err := p.Publish(ctx, staged[0]); err != nil {
@@ -333,7 +392,7 @@ func TestPush(t *testing.T) {
 	if err := p.Publish(ctx, msg(t, TopicNotify, event)); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Publish(ctx, msg(t, TopicNotify, chats.NotifyEvent{App: "other"})); err != nil {
+	if err := p.Publish(ctx, msg(t, TopicNotify, notice{App: "other"})); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.Publish(ctx, msg(t, TopicPushRetry, retry{App: "other"})); err != nil {
@@ -351,12 +410,11 @@ func TestPush(t *testing.T) {
 	for name, breakIt := range map[string]func(){
 		"conversation": func() { s.convErr = errDown },
 		"members":      func() { s.err = errDown },
-		"routes":       func() { l.err = errDown },
 		"name":         func() { s.nameErr = errDown },
 		"targets":      func() { c.err = errDown },
 		"badge":        func() { s.badgeEr = errDown },
 	} {
-		s.convErr, s.err, l.err, s.nameErr, c.err, s.badgeEr = nil, nil, nil, nil, nil, nil
+		s.convErr, s.err, s.nameErr, c.err, s.badgeEr = nil, nil, nil, nil, nil
 		s.members = members("a", "b")
 		breakIt()
 		if err := p.Publish(ctx, msg(t, TopicNotify, event)); !errors.Is(err, errDown) {

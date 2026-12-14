@@ -65,7 +65,7 @@ func TestOfflinePush(t *testing.T) {
 	b1.message(3)
 	b1.background(true)
 	eventually(t, "background route", func() bool {
-		routes, _ := e.node.Router().Locator.Lookup(t.Context(), "bob")
+		routes, _ := e.node.Router().Locator.Lookup(t.Context(), appID+":bob")
 		return len(routes) == 1 && routes[0].Background
 	})
 	e.send("alice", "a1", g.GetConversationId(), "m3", "12:30?")
@@ -146,6 +146,16 @@ func TestWebhooks(t *testing.T) {
 	e.send("alice", "a1", g.GetConversationId(), "m3", "three")
 	if s := e.push.next(t); s.Token != "new" {
 		t.Fatalf("push after session.ended to %s", s.Token)
+	}
+
+	// So does a change of a session's push tokens, if ward reports it.
+	e.ward.setTargets("bob", target("b2", "fcm", "newer", ""))
+	if status := e.webhook("session.push_tokens_changed", map[string]any{"userId": "bob", "sessionId": "b2", "providers": []string{"fcm"}}); status != http.StatusNoContent {
+		t.Fatalf("session.push_tokens_changed: %d", status)
+	}
+	e.send("alice", "a1", g.GetConversationId(), "m4", "four")
+	if s := e.push.next(t); s.Token != "newer" {
+		t.Fatalf("push after session.push_tokens_changed to %s", s.Token)
 	}
 
 	// A deleted user leaves their conversations.

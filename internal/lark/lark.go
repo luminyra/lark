@@ -179,17 +179,6 @@ func (p *process) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	seqStore, err := ordo.NewSQLStore(db.Pool(), "ordo_seq")
-	if err != nil {
-		return err
-	}
-	// One number per reservation, taken while the conversation or user is
-	// locked, so that numbers are committed in order on every replica.
-	sequencer, err := ordo.NewSequencer(seqStore, ordo.SequencerConfig{Block: 1, Prefetch: -1})
-	if err != nil {
-		return err
-	}
-
 	targets, client, err := p.pushTargets()
 	if err != nil {
 		return err
@@ -203,11 +192,8 @@ func (p *process) run(ctx context.Context) error {
 	store := persistence.New(db)
 	ids := &lazyIDs{}
 	options := chats.Options{
-		Store: store, Sequencer: sequencer, IDs: ids,
-		Events: delivery.Events{
-			Frames: frames.TxPublisher(db.TxOf),
-			Pushes: pushes.TxPublisher(db.TxOf),
-		},
+		Store: store, IDs: ids,
+		Events:       delivery.Events{Frames: frames.TxPublisher(db.TxOf), AfterCommit: db.AfterCommit, Wake: frames.Wake},
 		Typing:       delivery.Typing{Router: router, Metrics: p.metrics},
 		PushTargets:  targets,
 		Limits:       chat.Limits{MaxTextBytes: cfg.Messages.MaxTextBytes, MaxCustomBytes: cfg.Messages.MaxCustomBytes},
@@ -255,21 +241,27 @@ func (p *process) run(ctx context.Context) error {
 		return err
 	}
 
-	frameRelay := frames.Relay(&delivery.Frames{Router: router, Members: store, FullPushLimit: cfg.Delivery.FullPushLimit, Metrics: p.metrics},
-		outbox.RelayConfig{
-			Interval: cfg.Delivery.Interval, BatchSize: cfg.Delivery.BatchSize, Retention: cfg.Delivery.Retention,
-			Retry: resil.Retry{Delay: 100 * time.Millisecond, MaxDelay: 5 * time.Second}, Claimer: frames.Claimer(), Logger: logger,
-		})
+	// Notifications and their retries are staged in transactions of their
+	// own, after which this replica's push relay looks at once.
 	pushPublisher := pushes.TxPublisher(db.TxOf)
+	stagePush := func(ctx context.Context, msg dove.Message) error {
+		return db.Tx(ctx, func(ctx context.Context) error {
+			db.AfterCommit(ctx, func(context.Context) { pushes.Wake() })
+			return pushPublisher.Publish(ctx, msg)
+		})
+	}
+	frameRelay := frames.Relay(&delivery.Frames{
+		Router: router, Locator: locator, Members: store, Stage: stagePush, FullPushLimit: cfg.Delivery.FullPushLimit, Metrics: p.metrics,
+	}, outbox.RelayConfig{
+		Interval: cfg.Delivery.Interval, BatchSize: cfg.Delivery.BatchSize, Concurrency: cfg.Delivery.Concurrency, Retention: cfg.Delivery.Retention,
+		Retry: resil.Retry{Delay: 100 * time.Millisecond, MaxDelay: 5 * time.Second}, Claimer: frames.Claimer(), Logger: logger,
+	})
 	pushRelay := pushes.Relay(&delivery.Push{
-		Store: store, Locator: locator, Targets: targets, Ward: client, Senders: senders,
-		Stage: func(ctx context.Context, msg dove.Message) error {
-			return db.Tx(ctx, func(ctx context.Context) error { return pushPublisher.Publish(ctx, msg) })
-		},
+		Store: store, Targets: targets, Ward: client, Senders: senders, Stage: stagePush,
 		HidePreviews: cfg.Push.HidePreviews, Texts: cfg.Push.Texts, TTL: cfg.Push.TTL, MaxAttempts: cfg.Push.MaxAttempts,
 		Metrics: p.metrics, Logger: logger,
 	}, outbox.RelayConfig{
-		Interval: cfg.Push.Interval, BatchSize: cfg.Push.BatchSize, Retention: cfg.Push.Retention,
+		Interval: cfg.Push.Interval, BatchSize: cfg.Push.BatchSize, Concurrency: cfg.Push.Concurrency, Retention: cfg.Push.Retention,
 		Retry: resil.Retry{Delay: time.Second, MaxDelay: time.Minute}, Claimer: pushes.Claimer(), Logger: logger,
 	})
 

@@ -1,7 +1,8 @@
 // Package delivery carries committed messages and events to devices. The
-// use cases stage them in two dove outboxes, in the transaction that
-// commits them; relays then hand frames to the moor router, for devices that
-// are connected, and send push notifications, for those that are not.
+// use cases stage them in the delivery outbox, in the transaction that
+// commits them; its relay hands frames to the moor router, for devices
+// that are connected, and stages push notifications in the push outbox,
+// for those that are not, whose relay sends them.
 package delivery
 
 import (
@@ -24,46 +25,70 @@ const (
 	TopicPushRetry = "lark.push.retry"
 )
 
-// Events implements chats.Events by staging each event in an outbox, in
-// the transaction of its context. Every event is keyed by its
-// conversation, so that relays forward a conversation's events in the
+// RouteUser is moor's user of a user of an app, the key that pier
+// registers their connections under: the app and the user, joined by a
+// colon.
+func RouteUser(app, user string) string { return app + ":" + user }
+
+// Events implements chats.Events by staging each event in the delivery
+// outbox, in the transaction of its context. Every event is keyed by its
+// conversation, so that the relay forwards a conversation's events in the
 // order they were staged, which, since the use cases lock the conversation
 // while they stage, is the order of their sequence numbers.
+//
+// Once the transaction commits, the outbox's relay on this replica is
+// woken, so that it forwards the events at once instead of at its next
+// poll.
 type Events struct {
 	// Frames stages frames for connected devices, such as an
 	// outbox.Outbox's TxPublisher.
 	Frames dove.Publisher
-	// Pushes stages push notifications.
-	Pushes dove.Publisher
+	// AfterCommit runs fn once the transaction of ctx commits, as cask's
+	// DB.AfterCommit does. Nil wakes no relay.
+	AfterCommit func(ctx context.Context, fn func(context.Context))
+	// Wake wakes the relay of the delivery outbox, as outbox.Outbox's Wake
+	// does. Nil wakes none.
+	Wake func()
 }
 
 var _ chats.Events = Events{}
 
 func key(conversation int64) string { return "c:" + strconv.FormatInt(conversation, 10) }
 
-func stage(ctx context.Context, p dove.Publisher, topic string, conversation int64, v any) error {
+// event is a staged event of a conversation.
+func event(topic string, conversation int64, v any) (dove.Message, error) {
 	payload, err := json.Marshal(v)
+	if err != nil {
+		return dove.Message{}, err
+	}
+	return dove.Message{
+		Topic: topic, Key: key(conversation), Payload: payload,
+		Headers: map[string]string{dove.HeaderContentType: "application/json"},
+	}, nil
+}
+
+func (e Events) stage(ctx context.Context, topic string, conversation int64, v any) error {
+	msg, err := event(topic, conversation, v)
 	if err != nil {
 		return err
 	}
-	return p.Publish(ctx, dove.Message{
-		Topic: topic, Key: key(conversation), Payload: payload,
-		Headers: map[string]string{dove.HeaderContentType: "application/json"},
-	})
+	if err := e.Frames.Publish(ctx, msg); err != nil {
+		return err
+	}
+	if e.AfterCommit != nil && e.Wake != nil {
+		e.AfterCommit(ctx, func(context.Context) { e.Wake() })
+	}
+	return nil
 }
 
 func (e Events) Message(ctx context.Context, m chats.MessageEvent) error {
-	return stage(ctx, e.Frames, TopicMessage, m.Message.ConversationID, m)
+	return e.stage(ctx, TopicMessage, m.Message.ConversationID, m)
 }
 
 func (e Events) Receipt(ctx context.Context, r chats.ReceiptEvent) error {
-	return stage(ctx, e.Frames, TopicReceipt, r.ConversationID, r)
+	return e.stage(ctx, TopicReceipt, r.ConversationID, r)
 }
 
 func (e Events) Changes(ctx context.Context, c chats.ChangeEvent) error {
-	return stage(ctx, e.Frames, TopicChange, c.ConversationID, c)
-}
-
-func (e Events) Notify(ctx context.Context, n chats.NotifyEvent) error {
-	return stage(ctx, e.Pushes, TopicNotify, n.ConversationID, n)
+	return e.stage(ctx, TopicChange, c.ConversationID, c)
 }

@@ -15,7 +15,6 @@ import (
 	"github.com/luminyra/lark/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/domain/chat"
-	"github.com/luminyra/ordo"
 )
 
 var errInjected = errors.New("injected failure")
@@ -54,18 +53,6 @@ func (f *injector) disarm() {
 	f.armed = false
 }
 
-type faultySequencer struct {
-	next chats.Sequencer
-	f    *injector
-}
-
-func (s faultySequencer) Next(ctx context.Context, key string) (int64, error) {
-	if err := s.f.fail(); err != nil {
-		return 0, err
-	}
-	return s.next.Next(ctx, key)
-}
-
 type ids struct {
 	mu   sync.Mutex
 	last int64
@@ -101,6 +88,9 @@ func (e *events) Message(_ context.Context, m chats.MessageEvent) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.messages = append(e.messages, m)
+	if m.Notify != nil {
+		e.notices = append(e.notices, *m.Notify)
+	}
 	return nil
 }
 
@@ -121,16 +111,6 @@ func (e *events) Changes(_ context.Context, c chats.ChangeEvent) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.changes = append(e.changes, c)
-	return nil
-}
-
-func (e *events) Notify(_ context.Context, n chats.NotifyEvent) error {
-	if err := e.f.fail(); err != nil {
-		return err
-	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.notices = append(e.notices, n)
 	return nil
 }
 
@@ -188,6 +168,7 @@ func (b bucket) PresignGet(key string) (string, time.Time, error) {
 
 type fixture struct {
 	svc    *chats.Service
+	store  chats.Store
 	f      *injector
 	events *events
 	limit  *limiter
@@ -196,15 +177,12 @@ type fixture struct {
 func setup(t *testing.T, change func(*chats.Options)) *fixture {
 	t.Helper()
 	f := &injector{}
-	seq, err := ordo.NewSequencer(&ordo.MemoryStore{}, ordo.SequencerConfig{Block: 1, Prefetch: -1})
-	if err != nil {
-		t.Fatal(err)
-	}
 	ev := &events{f: f}
 	limit := &limiter{allow: true}
+	store := persistence.New(dbtest.DB(t))
 	o := chats.Options{
-		Store: faultyStore{next: persistence.New(dbtest.DB(t)), f: f}, Sequencer: faultySequencer{next: seq, f: f},
-		IDs: &ids{f: f}, Events: ev, Typing: ev, PushTargets: ev, Filter: wordFilter{}, SendLimit: limit,
+		Store: faultyStore{next: store, f: f},
+		IDs:   &ids{f: f}, Events: ev, Typing: ev, PushTargets: ev, Filter: wordFilter{}, SendLimit: limit,
 		Storage: bucket{f: f}, Groups: chat.GroupRules{MaxMembers: 5},
 		Uploads:          chats.UploadRules{chat.Image: {MaxSize: 100, ContentTypes: []string{"image/*"}}, chat.File: {MaxSize: 100}},
 		ModeratorsRecall: true, GroupReceipts: true, LargeGroup: 4, AnonymizeDeleted: true,
@@ -217,7 +195,7 @@ func setup(t *testing.T, change func(*chats.Options)) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &fixture{svc: svc, f: f, events: ev, limit: limit}
+	return &fixture{svc: svc, store: store, f: f, events: ev, limit: limit}
 }
 
 // faults runs op with a failure at each call in turn, until it succeeds,
@@ -337,6 +315,57 @@ func TestUseCasesSurviveFailures(t *testing.T) {
 	fx.faults(t, "Disband", func() error { return fx.svc.Disband(ctx, bob, id) })
 	if len(fx.events.forgot) == 0 {
 		t.Error("deleting a user forgot no push tokens")
+	}
+}
+
+func TestNumbersHaveNoGaps(t *testing.T) {
+	fx := setup(t, nil)
+	ctx := t.Context()
+	alice, bob := caller("alice"), caller("bob")
+	// Every failed attempt rolls back the number it took.
+	var direct chat.View
+	fx.faults(t, "CreateDirect", func() (err error) {
+		direct, err = fx.svc.CreateDirect(ctx, alice, "bob")
+		return err
+	})
+	for i := range 3 {
+		fx.faults(t, "Send", func() error {
+			_, _, err := fx.svc.Send(ctx, alice, chats.SendInput{ConversationID: direct.Conversation.ID, Draft: text(fmt.Sprint(i), "x")})
+			return err
+		})
+	}
+	for range 2 {
+		fx.faults(t, "CreateGroup", func() error {
+			_, err := fx.svc.CreateGroup(ctx, alice, chats.GroupInput{Name: "Team", MemberIDs: []string{"bob"}})
+			return err
+		})
+	}
+	messages, err := fx.store.Messages(ctx, direct.Conversation.ID, 1, 0, 10, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, m := range messages {
+		if m.Seq != int64(i+1) {
+			t.Fatalf("message %d has seq %d", i, m.Seq)
+		}
+	}
+	if len(messages) != 3 {
+		t.Fatalf("%d messages", len(messages))
+	}
+	changes, err := fx.store.Changes(ctx, "app", bob.User, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range changes {
+		if c.Seq != int64(i+1) {
+			t.Fatalf("change %d of bob has seq %d", i, c.Seq)
+		}
+	}
+	if last, err := fx.store.LastChange(ctx, "app", bob.User); err != nil || last != int64(len(changes)) || last < 2 {
+		t.Fatalf("last change %d, %v, of %d", last, err, len(changes))
+	}
+	if _, err := fx.store.NextSeq(ctx, -1); !errors.Is(err, chat.ErrNotFound) {
+		t.Fatalf("next seq of no conversation: %v", err)
 	}
 }
 
@@ -509,6 +538,7 @@ func TestWithoutOptionalAdapters(t *testing.T) {
 		t.Fatal(err)
 	}
 	fx.svc.SessionEnded(ctx, "app", "a")
+	fx.svc.PushTokensChanged(ctx, "app", "a")
 	if n := fx.events.notices[len(fx.events.notices)-1]; n.Preview != "" {
 		t.Errorf("preview %q with previews hidden", n.Preview)
 	}

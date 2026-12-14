@@ -123,6 +123,15 @@ func (s *Store) InsertConversation(ctx context.Context, c chat.Conversation) err
 	return err
 }
 
+func (s *Store) NextSeq(ctx context.Context, conversation int64) (int64, error) {
+	seq, err := s.db.Get[int64](ctx, "UPDATE conversations SET max_seq = max_seq + 1 WHERE id = @id RETURNING max_seq",
+		cask.Args{"id": conversation})
+	if errors.Is(err, cask.ErrNotFound) {
+		return 0, chat.ErrNotFound
+	}
+	return seq, err
+}
+
 func (s *Store) UpdateConversation(ctx context.Context, c chat.Conversation, touch bool) error {
 	_, err := s.db.Exec(ctx, `
 		UPDATE conversations SET name = @name, avatar_key = @avatar_key, owner_id = @owner_id, max_seq = @max_seq,

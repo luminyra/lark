@@ -58,7 +58,8 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Delivery.FullPushLimit != 200 || cfg.NATS.Subject != "chat" || cfg.Users.OnDelete != "remove" || cfg.IDs.Node != -1 {
+	if cfg.Delivery.FullPushLimit != 200 || cfg.NATS.Subject != "chat" || cfg.Users.OnDelete != "remove" || cfg.IDs.Node != -1 ||
+		cfg.Ward.TargetsTTL.Minutes() != 1 || cfg.Delivery.Concurrency != 4 || cfg.Push.Concurrency != 4 {
 		t.Errorf("defaults %+v", cfg)
 	}
 	if ids := cfg.AppIDs(); len(ids) != 1 || ids[0] != "app-1" || cfg.SecretKeys()["app-1"] != "sk" {
@@ -93,8 +94,8 @@ func valid() Config {
 		HTTP:     HTTP{Addr: ":8080", WebhookPath: "/hooks"},
 		GRPC:     GRPC{Addr: ":9090"},
 		Internal: Internal{Addr: ":9100"},
-		Delivery: Delivery{FullPushLimit: 1, Interval: 1, BatchSize: 1},
-		Push:     Push{Interval: 1},
+		Delivery: Delivery{FullPushLimit: 1, Interval: 1, BatchSize: 1, Concurrency: 1},
+		Push:     Push{Interval: 1, Concurrency: 1},
 		Groups:   Groups{MaxMembers: 2},
 		Messages: Messages{MaxTextBytes: 1, MaxCustomBytes: 1},
 		Filter:   Filter{Mode: "off"},
@@ -128,6 +129,8 @@ func TestValidate(t *testing.T) {
 		"webhook path":     func(c *Config) { c.HTTP.WebhookPath = "hooks" },
 		"full push limit":  func(c *Config) { c.Delivery.FullPushLimit = 0 },
 		"interval":         func(c *Config) { c.Push.Interval = 0 },
+		"concurrency":      func(c *Config) { c.Delivery.Concurrency = 0 },
+		"pool":             func(c *Config) { c.Push.Concurrency = 19 },
 		"max members":      func(c *Config) { c.Groups.MaxMembers = 1 },
 		"text bytes":       func(c *Config) { c.Messages.MaxTextBytes = 0 },
 		"windows":          func(c *Config) { c.Messages.RecallWindow = -1 },

@@ -198,11 +198,18 @@ func (s faultyStore) Anonymize(ctx context.Context, conversation int64, user str
 	return s.next.Anonymize(ctx, conversation, user)
 }
 
-func (s faultyStore) LockUsers(ctx context.Context, app string, users []string) error {
+func (s faultyStore) NextChanges(ctx context.Context, app, user string, n int) (int64, error) {
 	if err := s.f.fail(); err != nil {
-		return err
+		return 0, err
 	}
-	return s.next.LockUsers(ctx, app, users)
+	return s.next.NextChanges(ctx, app, user, n)
+}
+
+func (s faultyStore) NextSeq(ctx context.Context, conversation int64) (int64, error) {
+	if err := s.f.fail(); err != nil {
+		return 0, err
+	}
+	return s.next.NextSeq(ctx, conversation)
 }
 
 func (s faultyStore) InsertChanges(ctx context.Context, changes []chat.Change) error {

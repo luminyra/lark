@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/luminyra/dove"
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
@@ -19,9 +20,16 @@ import (
 )
 
 // Router delivers frames to connections anywhere in the cluster, as
-// *moor.Router does.
+// *moor.Router does: Deliver looks up the targets' routes, DeliverRoutes
+// takes routes the caller looked up.
 type Router interface {
 	Deliver(ctx context.Context, f moor.Frame, targets ...moor.Target) error
+	DeliverRoutes(ctx context.Context, f moor.Frame, routes []moor.Route, targets ...moor.Target) error
+}
+
+// Locator finds the connections of users, as moor.Locator does.
+type Locator interface {
+	Lookup(ctx context.Context, users ...string) ([]moor.Route, error)
 }
 
 // Members reads the members of a conversation, as the store does.
@@ -40,12 +48,21 @@ const batch = 500
 // Frames is the publisher of the delivery outbox's relay: it turns staged
 // events into frames and hands them to the moor router.
 //
+// A message's recipients are looked up once: their routes both carry the
+// frame, with DeliverRoutes, and tell which sessions have the app in the
+// foreground, which the message's push notification, staged in the push
+// outbox, then skips.
+//
 // Delivery is at most once per relayed event, as moor's is, and a relay
 // may forward an event again after a crash: clients drop a message whose
 // seq they have and fill gaps with PullMessages.
 type Frames struct {
 	Router  Router
+	Locator Locator
 	Members Members
+	// Stage stages a push notification in the push outbox, in a
+	// transaction of its own.
+	Stage func(ctx context.Context, msg dove.Message) error
 	// FullPushLimit is the largest group whose members get MessagePush
 	// frames; the members of a larger one get a ConversationNotice with the
 	// new max_seq and pull. Zero means DefaultFullPushLimit.
@@ -95,11 +112,12 @@ func Frame(command chatv1.Command, m proto.Message) (moor.Frame, error) {
 	return moor.Frame{Kind: moor.KindPush, Command: uint32(command), Payload: payload}, nil
 }
 
-// targets addresses users, leaving out the session of one of them.
-func targets(users []string, user, session string) []moor.Target {
+// targets addresses users of app, leaving out the session of one of
+// them.
+func targets(app string, users []string, user, session string) []moor.Target {
 	out := make([]moor.Target, 0, len(users))
 	for _, u := range users {
-		t := moor.Target{User: u}
+		t := moor.Target{User: RouteUser(app, u)}
 		if u == user {
 			t.Except = session
 		}
@@ -155,7 +173,35 @@ func (f *Frames) message(ctx context.Context, payload []byte) error {
 	if err != nil {
 		return err
 	}
-	return f.deliver(ctx, name, frame, targets(users, e.Message.SenderID, e.Session))
+	var foreground []Session
+	prefix := RouteUser(e.App, "")
+	for chunk := range slices.Chunk(targets(e.App, users, e.Message.SenderID, e.Session), batch) {
+		keys := make([]string, len(chunk))
+		for i, t := range chunk {
+			keys[i] = t.User
+		}
+		routes, err := f.Locator.Lookup(ctx, keys...)
+		if err == nil {
+			err = f.Router.DeliverRoutes(ctx, frame, routes, chunk...)
+		}
+		f.Metrics.Fanout(ctx, name, len(chunk), err)
+		if err != nil {
+			return err
+		}
+		for _, r := range routes {
+			if user, ok := strings.CutPrefix(r.User, prefix); ok && !r.Background {
+				foreground = append(foreground, Session{User: user, Session: r.Session})
+			}
+		}
+	}
+	if e.Notify == nil || f.Stage == nil {
+		return nil
+	}
+	msg, err := event(TopicNotify, e.Message.ConversationID, notice{NotifyEvent: *e.Notify, Foreground: foreground})
+	if err != nil {
+		return err
+	}
+	return f.Stage(ctx, msg)
 }
 
 func (f *Frames) receipt(ctx context.Context, payload []byte) error {
@@ -182,7 +228,7 @@ func (f *Frames) receipt(ctx context.Context, payload []byte) error {
 	if err != nil {
 		return err
 	}
-	return f.deliver(ctx, "receipt", frame, targets(users, "", ""))
+	return f.deliver(ctx, "receipt", frame, targets(e.App, users, "", ""))
 }
 
 func (f *Frames) change(ctx context.Context, payload []byte) error {
@@ -199,7 +245,7 @@ func (f *Frames) change(ctx context.Context, payload []byte) error {
 	if err != nil {
 		return err
 	}
-	return f.deliver(ctx, "change", frame, targets(e.Users, e.Actor, e.Session))
+	return f.deliver(ctx, "change", frame, targets(e.App, e.Users, e.Actor, e.Session))
 }
 
 // Typing implements chats.Typing: typing notices are not stored, so they
@@ -220,7 +266,7 @@ func (t Typing) Typing(ctx context.Context, e chats.TypingEvent) error {
 	if err != nil {
 		return err
 	}
-	err = t.Router.Deliver(ctx, frame, targets(e.Users, e.UserID, e.Session)...)
+	err = t.Router.Deliver(ctx, frame, targets(e.App, e.Users, e.UserID, e.Session)...)
 	t.Metrics.Fanout(ctx, "typing", len(e.Users), err)
 	return err
 }

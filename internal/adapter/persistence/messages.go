@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"hash/fnv"
-	"slices"
 	"time"
 
 	"github.com/luminyra/cask"
@@ -114,25 +112,13 @@ type changePO struct {
 	CreatedAt      time.Time                  `db:"created_at"`
 }
 
-// LockUsers takes a transaction-scoped advisory lock per user, in the
-// order of their keys, so that transactions locking several users cannot
-// deadlock. Two users whose keys collide merely share a lock.
-func (s *Store) LockUsers(ctx context.Context, app string, users []string) error {
-	keys := make([]int64, len(users))
-	for i, user := range users {
-		h := fnv.New64a()
-		h.Write([]byte(app))
-		h.Write([]byte{0})
-		h.Write([]byte(user))
-		keys[i] = int64(h.Sum64())
-	}
-	slices.Sort(keys)
-	for _, key := range slices.Compact(keys) {
-		if _, err := s.db.Exec(ctx, "SELECT pg_advisory_xact_lock(@key)", cask.Args{"key": key}); err != nil {
-			return err
-		}
-	}
-	return nil
+// NextChanges moves the head of the user's change log in user_logs, which
+// the transaction then holds locked.
+func (s *Store) NextChanges(ctx context.Context, app, user string, n int) (int64, error) {
+	return s.db.Get[int64](ctx, `
+		INSERT INTO user_logs (app_id, user_id, max_seq) VALUES (@app, @u, @n)
+		ON CONFLICT (app_id, user_id) DO UPDATE SET max_seq = user_logs.max_seq + excluded.max_seq
+		RETURNING max_seq`, cask.Args{"app": app, "u": user, "n": n})
 }
 
 func (s *Store) InsertChanges(ctx context.Context, changes []chat.Change) error {
@@ -165,7 +151,7 @@ func (s *Store) Changes(ctx context.Context, app, user string, after int64, limi
 }
 
 func (s *Store) LastChange(ctx context.Context, app, user string) (int64, error) {
-	return s.db.Get[int64](ctx, "SELECT coalesce(max(seq), 0) FROM user_changes WHERE app_id = @app AND user_id = @u",
+	return s.db.Get[int64](ctx, "SELECT coalesce((SELECT max_seq FROM user_logs WHERE app_id = @app AND user_id = @u), 0)",
 		cask.Args{"app": app, "u": user})
 }
 
