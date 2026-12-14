@@ -1,0 +1,205 @@
+package persistence
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"hash/fnv"
+	"slices"
+	"time"
+
+	"github.com/luminyra/cask"
+	"github.com/luminyra/lark/internal/domain/chat"
+)
+
+type messagePO struct {
+	ConversationID int64                   `db:"conversation_id"`
+	Seq            int64                   `db:"seq"`
+	ID             int64                   `db:"id"`
+	SenderID       string                  `db:"sender_id"`
+	Kind           int16                   `db:"kind"`
+	ClientMsgID    sql.NullString          `db:"client_msg_id"`
+	Content        cask.JSON[chat.Content] `db:"content"`
+	TargetSeq      int64                   `db:"target_seq"`
+	MsgCount       int64                   `db:"msg_count"`
+	Recalled       bool                    `db:"recalled"`
+	EditedAt       sql.NullTime            `db:"edited_at"`
+	CreatedAt      time.Time               `db:"created_at"`
+}
+
+const messageColumns = "conversation_id, seq, id, sender_id, kind, client_msg_id, content, target_seq, msg_count, recalled, edited_at, created_at"
+
+func (po messagePO) domain() chat.Message {
+	m := chat.Message{
+		ID: po.ID, ConversationID: po.ConversationID, Seq: po.Seq, SenderID: po.SenderID, Kind: chat.Kind(po.Kind),
+		ClientMsgID: po.ClientMsgID.String, Content: po.Content.V, TargetSeq: po.TargetSeq, MsgCount: po.MsgCount,
+		Recalled: po.Recalled, CreatedAt: po.CreatedAt.UTC(),
+	}
+	if po.EditedAt.Valid {
+		m.EditedAt = po.EditedAt.Time.UTC()
+	}
+	return m
+}
+
+func (s *Store) InsertMessage(ctx context.Context, m chat.Message) error {
+	_, err := s.db.Exec(ctx, "INSERT INTO messages ("+messageColumns+`)
+		VALUES (@c, @seq, @id, @sender, @kind, @client, @content, @target, @count, @recalled, @edited, @created)`, cask.Args{
+		"c": m.ConversationID, "seq": m.Seq, "id": m.ID, "sender": m.SenderID, "kind": int16(m.Kind),
+		"client": sql.NullString{String: m.ClientMsgID, Valid: m.ClientMsgID != ""}, "content": cask.JSON[chat.Content]{V: m.Content},
+		"target": m.TargetSeq, "count": m.MsgCount, "recalled": m.Recalled,
+		"edited": sql.NullTime{Time: m.EditedAt, Valid: !m.EditedAt.IsZero()}, "created": m.CreatedAt,
+	})
+	return err
+}
+
+func (s *Store) message(ctx context.Context, where string, args cask.Args) (chat.Message, error) {
+	po, err := s.db.Get[messagePO](ctx, "SELECT "+messageColumns+" FROM messages WHERE "+where, args)
+	if errors.Is(err, cask.ErrNotFound) {
+		return chat.Message{}, chat.ErrMessageNotFound
+	}
+	return po.domain(), err
+}
+
+func (s *Store) Message(ctx context.Context, conversation, seq int64) (chat.Message, error) {
+	return s.message(ctx, "conversation_id = @c AND seq = @seq", cask.Args{"c": conversation, "seq": seq})
+}
+
+func (s *Store) MessageByClientID(ctx context.Context, conversation int64, sender, clientID string) (chat.Message, error) {
+	return s.message(ctx, "conversation_id = @c AND sender_id = @sender AND client_msg_id = @client",
+		cask.Args{"c": conversation, "sender": sender, "client": clientID})
+}
+
+func (s *Store) UpdateMessage(ctx context.Context, m chat.Message) error {
+	_, err := s.db.Exec(ctx, `
+		UPDATE messages SET content = @content, recalled = @recalled, edited_at = @edited
+		WHERE conversation_id = @c AND seq = @seq`, cask.Args{
+		"c": m.ConversationID, "seq": m.Seq, "content": cask.JSON[chat.Content]{V: m.Content}, "recalled": m.Recalled,
+		"edited": sql.NullTime{Time: m.EditedAt, Valid: !m.EditedAt.IsZero()},
+	})
+	return err
+}
+
+func (s *Store) Messages(ctx context.Context, conversation, from, floor int64, limit int, backward bool) ([]chat.Message, error) {
+	query := "SELECT " + messageColumns + " FROM messages WHERE conversation_id = @c AND seq >= @from AND seq >= @floor ORDER BY seq LIMIT @limit"
+	if backward {
+		query = "SELECT " + messageColumns + " FROM messages WHERE conversation_id = @c AND seq <= @from AND seq >= @floor ORDER BY seq DESC LIMIT @limit"
+	}
+	pos, err := s.db.List[messagePO](ctx, query, cask.Args{"c": conversation, "from": from, "floor": floor, "limit": limit})
+	out := make([]chat.Message, len(pos))
+	for i, po := range pos {
+		out[i] = po.domain()
+	}
+	return out, err
+}
+
+func (s *Store) CountAt(ctx context.Context, conversation, seq int64) (int64, error) {
+	return s.db.Get[int64](ctx, `
+		SELECT coalesce((SELECT msg_count FROM messages WHERE conversation_id = @c AND seq <= @seq ORDER BY seq DESC LIMIT 1), 0)`,
+		cask.Args{"c": conversation, "seq": seq})
+}
+
+func (s *Store) Anonymize(ctx context.Context, conversation int64, user string) error {
+	_, err := s.db.Exec(ctx, "UPDATE messages SET sender_id = '' WHERE conversation_id = @c AND sender_id = @u",
+		cask.Args{"c": conversation, "u": user})
+	return err
+}
+
+type changePO struct {
+	App            string                     `db:"app_id"`
+	UserID         string                     `db:"user_id"`
+	Seq            int64                      `db:"seq"`
+	Type           int16                      `db:"type"`
+	ConversationID int64                      `db:"conversation_id"`
+	Data           cask.JSON[chat.ChangeData] `db:"data"`
+	CreatedAt      time.Time                  `db:"created_at"`
+}
+
+// LockUsers takes a transaction-scoped advisory lock per user, in the
+// order of their keys, so that transactions locking several users cannot
+// deadlock. Two users whose keys collide merely share a lock.
+func (s *Store) LockUsers(ctx context.Context, app string, users []string) error {
+	keys := make([]int64, len(users))
+	for i, user := range users {
+		h := fnv.New64a()
+		h.Write([]byte(app))
+		h.Write([]byte{0})
+		h.Write([]byte(user))
+		keys[i] = int64(h.Sum64())
+	}
+	slices.Sort(keys)
+	for _, key := range slices.Compact(keys) {
+		if _, err := s.db.Exec(ctx, "SELECT pg_advisory_xact_lock(@key)", cask.Args{"key": key}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) InsertChanges(ctx context.Context, changes []chat.Change) error {
+	for _, c := range changes {
+		if _, err := s.db.Exec(ctx, `
+			INSERT INTO user_changes (app_id, user_id, seq, type, conversation_id, data, created_at)
+			VALUES (@app, @u, @seq, @type, @c, @data, @at)`, cask.Args{
+			"app": c.App, "u": c.UserID, "seq": c.Seq, "type": int16(c.Type), "c": c.ConversationID,
+			"data": cask.JSON[chat.ChangeData]{V: c.Data}, "at": c.At,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) Changes(ctx context.Context, app, user string, after int64, limit int) ([]chat.Change, error) {
+	pos, err := s.db.List[changePO](ctx, `
+		SELECT app_id, user_id, seq, type, conversation_id, data, created_at FROM user_changes
+		WHERE app_id = @app AND user_id = @u AND seq > @after ORDER BY seq LIMIT @limit`,
+		cask.Args{"app": app, "u": user, "after": after, "limit": limit})
+	out := make([]chat.Change, len(pos))
+	for i, po := range pos {
+		out[i] = chat.Change{
+			App: po.App, UserID: po.UserID, Seq: po.Seq, Type: chat.ChangeType(po.Type), ConversationID: po.ConversationID,
+			At: po.CreatedAt.UTC(), Data: po.Data.V,
+		}
+	}
+	return out, err
+}
+
+func (s *Store) LastChange(ctx context.Context, app, user string) (int64, error) {
+	return s.db.Get[int64](ctx, "SELECT coalesce(max(seq), 0) FROM user_changes WHERE app_id = @app AND user_id = @u",
+		cask.Args{"app": app, "u": user})
+}
+
+func (s *Store) DeleteChangesBefore(ctx context.Context, t time.Time) (int64, error) {
+	result, err := s.db.Exec(ctx, "DELETE FROM user_changes WHERE created_at < @t", cask.Args{"t": t})
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+func (s *Store) PutUser(ctx context.Context, app, user, name string) error {
+	_, err := s.db.Exec(ctx, `
+		INSERT INTO users (app_id, user_id, name, updated_at) VALUES (@app, @u, @name, now())
+		ON CONFLICT (app_id, user_id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at`,
+		cask.Args{"app": app, "u": user, "name": name})
+	return err
+}
+
+func (s *Store) UserName(ctx context.Context, app, user string) (string, error) {
+	name, err := s.db.Get[string](ctx, "SELECT name FROM users WHERE app_id = @app AND user_id = @u", cask.Args{"app": app, "u": user})
+	if errors.Is(err, cask.ErrNotFound) {
+		return "", nil
+	}
+	return name, err
+}
+
+func (s *Store) DeleteUser(ctx context.Context, app, user string) error {
+	return s.db.Tx(ctx, func(ctx context.Context) error {
+		args := cask.Args{"app": app, "u": user}
+		if _, err := s.db.Exec(ctx, "DELETE FROM users WHERE app_id = @app AND user_id = @u", args); err != nil {
+			return err
+		}
+		_, err := s.db.Exec(ctx, "DELETE FROM user_changes WHERE app_id = @app AND user_id = @u", args)
+		return err
+	})
+}

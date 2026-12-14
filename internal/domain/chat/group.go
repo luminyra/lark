@@ -1,0 +1,123 @@
+package chat
+
+import (
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+// GroupRules are the operator's limits on groups.
+type GroupRules struct {
+	// MaxMembers bounds a group's members, the owner included.
+	MaxMembers int
+	// MembersCanAdd lets every member add others; otherwise only the owner
+	// and admins may.
+	MembersCanAdd bool
+}
+
+// MaxNameBytes bounds a group's name.
+const MaxNameBytes = 200
+
+// MaxUserID bounds a user ID, as ward's are UUIDs.
+const MaxUserID = 128
+
+// CheckName validates a group's name: 1 to MaxNameBytes of UTF-8 after
+// trimming.
+func CheckName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > MaxNameBytes || !utf8.ValidString(name) {
+		return "", Invalid("name", "name must be 1 to 200 bytes of text")
+	}
+	return name, nil
+}
+
+// CheckUser validates a user ID that a request names.
+func CheckUser(field, id string) error {
+	if id == "" || len(id) > MaxUserID || strings.ContainsFunc(id, isSpaceOrControl) {
+		return Invalid(field, field+" must be a user ID")
+	}
+	return nil
+}
+
+// Users validates and deduplicates user IDs, leaving out self.
+func Users(field string, ids []string, self string) ([]string, error) {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if err := CheckUser(field, id); err != nil {
+			return nil, err
+		}
+		if id != self && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+// CanAdd reports whether a member with role may add members.
+func (r GroupRules) CanAdd(role Role) error {
+	if role == Owner || role == Admin || r.MembersCanAdd {
+		return nil
+	}
+	return ErrForbidden
+}
+
+// Fits reports whether a group of count members may take n more.
+func (r GroupRules) Fits(count, n int) error {
+	if r.MaxMembers > 0 && count+n > r.MaxMembers {
+		return ErrGroupFull
+	}
+	return nil
+}
+
+// CanRemove reports whether a member with role actor may remove one with
+// role target.
+func CanRemove(actor, target Role) error {
+	if !canManage(actor, target) {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// CanUpdate reports whether a member with role may rename the group or
+// change its picture.
+func CanUpdate(role Role) error {
+	if role == Owner || role == Admin {
+		return nil
+	}
+	return ErrForbidden
+}
+
+// CanSetRole reports whether a member with role actor may give role to a
+// member with role target: the owner alone appoints and demotes admins.
+func CanSetRole(actor, target, role Role) error {
+	if role != Admin && role != Member {
+		return Invalid("role", "role must be admin or member")
+	}
+	if actor != Owner || target == Owner {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// Successor returns the member who takes a group over when its owner
+// leaves: the admin who joined first, or else the member who joined first.
+// Members must be in the order they joined; the leaving owner is skipped.
+func Successor(members []Membership, leaving string) (Membership, bool) {
+	var first *Membership
+	for i := range members {
+		m := &members[i]
+		if m.UserID == leaving {
+			continue
+		}
+		if m.Role == Admin {
+			return *m, true
+		}
+		if first == nil {
+			first = m
+		}
+	}
+	if first == nil {
+		return Membership{}, false
+	}
+	return *first, true
+}

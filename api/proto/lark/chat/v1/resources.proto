@@ -1,0 +1,236 @@
+syntax = "proto3";
+
+package lark.chat.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/luminyra/lark/api/gen/go/lark/chat/v1;chatv1";
+
+// ConversationType says who talks in a conversation.
+enum ConversationType {
+  CONVERSATION_TYPE_UNSPECIFIED = 0;
+  // Two users. There is one direct conversation per pair of users of an app.
+  CONVERSATION_TYPE_DIRECT = 1;
+  // A named group with an owner, admins and members.
+  CONVERSATION_TYPE_GROUP = 2;
+}
+
+// Role is a member's standing in a group. Both users of a direct
+// conversation are members.
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  // Renames the group, adds and removes anyone, appoints admins, hands the
+  // group over and disbands it. A group has one owner.
+  ROLE_OWNER = 1;
+  // Renames the group, adds members and removes members who are not admins.
+  ROLE_ADMIN = 2;
+  ROLE_MEMBER = 3;
+}
+
+// MessageKind says what a message holds. TEXT to CUSTOM are sent by users
+// and count as unread; SYSTEM, RECALL and EDIT are events that take a
+// sequence number but do not count.
+enum MessageKind {
+  MESSAGE_KIND_UNSPECIFIED = 0;
+  // text holds the text.
+  MESSAGE_KIND_TEXT = 1;
+  // attachment holds the image, with an optional text caption.
+  MESSAGE_KIND_IMAGE = 2;
+  MESSAGE_KIND_FILE = 3;
+  MESSAGE_KIND_AUDIO = 4;
+  MESSAGE_KIND_VIDEO = 5;
+  // custom holds an app-defined payload.
+  MESSAGE_KIND_CUSTOM = 6;
+  // system tells of a change to the conversation, such as a member who
+  // joined.
+  MESSAGE_KIND_SYSTEM = 7;
+  // The message at target_seq was recalled; clients drop its content.
+  MESSAGE_KIND_RECALL = 8;
+  // The text of the message at target_seq is now text.
+  MESSAGE_KIND_EDIT = 9;
+}
+
+// Conversation is a direct conversation or a group, as the caller sees it.
+message Conversation {
+  int64 conversation_id = 1;
+  ConversationType type = 2;
+  // The group's name; empty for direct conversations.
+  string name = 3;
+  // The object key of the group's picture, from CreateUpload.
+  string avatar_key = 4;
+  // The group's owner; empty for direct conversations.
+  string owner_id = 5;
+  // The highest sequence number in the conversation.
+  int64 max_seq = 6;
+  int32 member_count = 7;
+  google.protobuf.Timestamp create_time = 8;
+  // When a message, or a change to the name, picture or members, last
+  // happened.
+  google.protobuf.Timestamp update_time = 9;
+  // The other user of a direct conversation.
+  string peer_id = 10;
+  // The caller's membership.
+  Membership membership = 11;
+}
+
+// Membership is one user's own state in a conversation.
+message Membership {
+  Role role = 1;
+  // The highest sequence number the user has read, on any device.
+  int64 read_seq = 2;
+  // Messages of TEXT to CUSTOM kinds from others after read_seq.
+  int64 unread_count = 3;
+  // No push notifications for this conversation.
+  bool muted = 4;
+  // The first sequence number the user may read: messages before they
+  // joined a group stay hidden.
+  int64 join_seq = 5;
+  // The user hid the conversation from their list; the next message shows
+  // it again.
+  bool hidden = 6;
+  google.protobuf.Timestamp join_time = 7;
+}
+
+// Member is a member as the other members see them.
+message Member {
+  string user_id = 1;
+  Role role = 2;
+  google.protobuf.Timestamp join_time = 3;
+}
+
+// Attachment is a file uploaded with CreateUpload.
+message Attachment {
+  // The object key that CreateUpload returned.
+  string key = 1;
+  string content_type = 2;
+  int64 size = 3;
+  // The file's name, as the user knows it.
+  string name = 4;
+  // Pixels of images and videos.
+  int32 width = 5;
+  int32 height = 6;
+  // Length of audio and video.
+  int32 duration_ms = 7;
+  // The object key of a preview image, also from CreateUpload.
+  string thumbnail_key = 8;
+  // A caption shown with the attachment.
+  string caption = 9;
+}
+
+// Custom carries a message kind that the app defines; lark stores and
+// delivers it without looking inside.
+message Custom {
+  // The app's name for the kind, such as "location" or "sticker".
+  string type = 1;
+  bytes data = 2;
+  // Shown in push notifications and by clients that do not know the type.
+  string fallback_text = 3;
+}
+
+// SystemEventType says what changed in a conversation.
+enum SystemEventType {
+  SYSTEM_EVENT_TYPE_UNSPECIFIED = 0;
+  // actor_id made the group with user_ids.
+  SYSTEM_EVENT_TYPE_CREATED = 1;
+  // actor_id added user_ids.
+  SYSTEM_EVENT_TYPE_JOINED = 2;
+  // actor_id left.
+  SYSTEM_EVENT_TYPE_LEFT = 3;
+  // actor_id removed user_ids.
+  SYSTEM_EVENT_TYPE_REMOVED = 4;
+  // actor_id renamed the group to name, or changed its picture.
+  SYSTEM_EVENT_TYPE_UPDATED = 5;
+  // actor_id handed the group to user_ids[0].
+  SYSTEM_EVENT_TYPE_OWNER_CHANGED = 6;
+  // actor_id made user_ids[0] a role.
+  SYSTEM_EVENT_TYPE_ROLE_CHANGED = 7;
+}
+
+// SystemEvent is the content of a SYSTEM message.
+message SystemEvent {
+  SystemEventType type = 1;
+  string actor_id = 2;
+  repeated string user_ids = 3;
+  string name = 4;
+  string avatar_key = 5;
+  Role role = 6;
+}
+
+// Message is one entry of a conversation: a user's message or an event.
+message Message {
+  // Unique across the app, and ordered by time.
+  int64 message_id = 1;
+  int64 conversation_id = 2;
+  // 1, 2, 3, ... per conversation, in commit order. A number may be
+  // missing; fetching it again finds nothing.
+  int64 seq = 3;
+  // Empty for a message whose sender's account was deleted and anonymized.
+  string sender_id = 4;
+  MessageKind kind = 5;
+  // The sender's own ID of the message, which makes sending idempotent.
+  string client_msg_id = 6;
+  string text = 7;
+  Attachment attachment = 8;
+  Custom custom = 9;
+  SystemEvent system = 10;
+  // The message that a RECALL or EDIT changes.
+  int64 target_seq = 11;
+  google.protobuf.Timestamp create_time = 12;
+  // Set on a message whose text was edited.
+  google.protobuf.Timestamp edit_time = 13;
+  // The message was recalled; its content is gone.
+  bool recalled = 14;
+}
+
+// ChangeType says what happened to the user, as opposed to the
+// conversation's messages.
+enum ChangeType {
+  CHANGE_TYPE_UNSPECIFIED = 0;
+  // The user made or joined the conversation, or was added to it.
+  CHANGE_TYPE_JOINED = 1;
+  // The user left.
+  CHANGE_TYPE_LEFT = 2;
+  // Someone removed the user.
+  CHANGE_TYPE_REMOVED = 3;
+  // The user's role changed.
+  CHANGE_TYPE_ROLE_CHANGED = 4;
+  // The user muted or unmuted the conversation.
+  CHANGE_TYPE_MUTED = 5;
+  // The user read up to read_seq on some device.
+  CHANGE_TYPE_READ = 6;
+  // The user hid the conversation.
+  CHANGE_TYPE_HIDDEN = 7;
+  // The owner disbanded the group.
+  CHANGE_TYPE_DISBANDED = 8;
+}
+
+// Change is an entry of a user's change log.
+message Change {
+  // 1, 2, 3, ... per user.
+  int64 seq = 1;
+  ChangeType type = 2;
+  int64 conversation_id = 3;
+  google.protobuf.Timestamp time = 4;
+  // The conversation as the user saw it after a JOINED or ROLE_CHANGED.
+  Conversation conversation = 5;
+  // READ: the new read_seq, and unread_count as of the change.
+  int64 read_seq = 6;
+  int64 unread_count = 7;
+  // MUTED: whether it is muted now.
+  bool muted = 8;
+  // ROLE_CHANGED: the new role.
+  Role role = 9;
+}
+
+// ConversationActivity names a conversation of the user that changed since
+// the sync cursor, and how far its messages go.
+message ConversationActivity {
+  int64 conversation_id = 1;
+  int64 max_seq = 2;
+  ConversationType type = 3;
+  string name = 4;
+  string avatar_key = 5;
+  string owner_id = 6;
+  int32 member_count = 7;
+  google.protobuf.Timestamp update_time = 8;
+}

@@ -1,0 +1,483 @@
+syntax = "proto3";
+
+package lark.chat.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "lark/chat/v1/resources.proto";
+import "trans/v1/access.proto";
+
+option go_package = "github.com/luminyra/lark/api/gen/go/lark/chat/v1;chatv1";
+
+// ChatService is lark's API for a signed-in user. Call it with
+// Authorization: Bearer <ward access token>; the token's audience is the
+// app, and conversations never cross apps.
+//
+// The methods marked "also over pier" are the same as the chat commands of
+// a pier connection, which a client with a socket should prefer.
+service ChatService {
+  // SendMessage adds a message to a conversation, or to the direct
+  // conversation with peer_id, which it creates if needed. Sending the same
+  // client_msg_id again returns the first message. Also over pier.
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}/messages"
+      body: "*"
+      additional_bindings {
+        post: "/v1/messages"
+        body: "*"
+      }
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // PullMessages reads a conversation's messages by sequence number. Also
+  // over pier.
+  rpc PullMessages(PullMessagesRequest) returns (PullMessagesResponse) {
+    option (google.api.http) = {get: "/v1/conversations/{conversation_id}/messages"};
+    option (trans.v1.access) = {};
+  }
+
+  // MarkRead moves the caller's read position forward. Also over pier.
+  rpc MarkRead(MarkReadRequest) returns (MarkReadResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}:markRead"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // Typing tells the other members that the caller is typing. Nothing is
+  // stored. Also over pier.
+  rpc Typing(TypingRequest) returns (TypingResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}:typing"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // Sync returns what changed for the caller since a cursor. Also over pier.
+  rpc Sync(SyncRequest) returns (SyncResponse) {
+    option (google.api.http) = {
+      post: "/v1/sync"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // RecallMessage withdraws a message. Also over pier.
+  rpc RecallMessage(RecallMessageRequest) returns (RecallMessageResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}/messages/{seq}:recall"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // EditMessage replaces the text of the caller's text message. Also over
+  // pier.
+  rpc EditMessage(EditMessageRequest) returns (EditMessageResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}/messages/{seq}:edit"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // CreateDirectConversation returns the caller's direct conversation with
+  // peer_id, creating it the first time.
+  rpc CreateDirectConversation(CreateDirectConversationRequest) returns (Conversation) {
+    option (google.api.http) = {
+      post: "/v1/conversations:direct"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // CreateGroup makes a group owned by the caller.
+  rpc CreateGroup(CreateGroupRequest) returns (Conversation) {
+    option (google.api.http) = {
+      post: "/v1/conversations:group"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  rpc GetConversation(GetConversationRequest) returns (Conversation) {
+    option (google.api.http) = {get: "/v1/conversations/{conversation_id}"};
+    option (trans.v1.access) = {};
+  }
+
+  // ListConversations lists the caller's conversations, most recently
+  // active first, hidden ones included.
+  rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse) {
+    option (google.api.http) = {get: "/v1/conversations"};
+    option (trans.v1.access) = {};
+  }
+
+  // UpdateGroup renames a group or changes its picture. Owners and admins.
+  rpc UpdateGroup(UpdateGroupRequest) returns (Conversation) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}:update"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // DisbandGroup deletes a group with its messages. The owner only.
+  rpc DisbandGroup(DisbandGroupRequest) returns (DisbandGroupResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}:disband"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // HideConversation takes a conversation off the caller's list until its
+  // next message.
+  rpc HideConversation(HideConversationRequest) returns (HideConversationResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}:hide"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // SetMuted turns push notifications of a conversation off or on for the
+  // caller.
+  rpc SetMuted(SetMutedRequest) returns (SetMutedResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}:setMuted"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  rpc ListMembers(ListMembersRequest) returns (ListMembersResponse) {
+    option (google.api.http) = {get: "/v1/conversations/{conversation_id}/members"};
+    option (trans.v1.access) = {};
+  }
+
+  // AddMembers adds users to a group. Owners and admins, or any member
+  // when groups.members_can_add is set.
+  rpc AddMembers(AddMembersRequest) returns (AddMembersResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}/members"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // RemoveMember removes another member from a group. The owner removes
+  // anyone; admins remove members.
+  rpc RemoveMember(RemoveMemberRequest) returns (RemoveMemberResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}/members/{user_id}:remove"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // LeaveConversation takes the caller out of a group. An owner who leaves
+  // hands the group to the longest-standing admin, or member; the last
+  // member to leave disbands it.
+  rpc LeaveConversation(LeaveConversationRequest) returns (LeaveConversationResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}:leave"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // SetMemberRole makes a member an admin or a plain member. The owner
+  // only.
+  rpc SetMemberRole(SetMemberRoleRequest) returns (SetMemberRoleResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}/members/{user_id}:setRole"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // TransferOwnership hands a group to another member, and makes the
+  // caller an admin. The owner only.
+  rpc TransferOwnership(TransferOwnershipRequest) returns (TransferOwnershipResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}:transferOwnership"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // CreateUpload presigns an upload of an attachment to object storage.
+  rpc CreateUpload(CreateUploadRequest) returns (CreateUploadResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}/uploads"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // GetDownloadURL presigns a download of an attachment of a conversation
+  // the caller is in.
+  rpc GetDownloadURL(GetDownloadURLRequest) returns (GetDownloadURLResponse) {
+    option (google.api.http) = {get: "/v1/conversations/{conversation_id}/downloads"};
+    option (trans.v1.access) = {};
+  }
+}
+
+message SendMessageRequest {
+  // The conversation, or 0 with peer_id.
+  int64 conversation_id = 1;
+  // The other user of a direct conversation, instead of conversation_id.
+  string peer_id = 2;
+  // The sender's ID of the message, such as a UUID, at most 64 characters.
+  // Required: a retry with the same ID returns the first message.
+  string client_msg_id = 3;
+  // TEXT, IMAGE, FILE, AUDIO, VIDEO or CUSTOM.
+  MessageKind kind = 4;
+  string text = 5;
+  Attachment attachment = 6;
+  Custom custom = 7;
+}
+
+message SendMessageResponse {
+  Message message = 1;
+  // The message was sent before with the same client_msg_id.
+  bool duplicate = 2;
+}
+
+// Direction is the order PullMessages reads in.
+enum Direction {
+  // Forward.
+  DIRECTION_UNSPECIFIED = 0;
+  // From from_seq up.
+  DIRECTION_FORWARD = 1;
+  // From from_seq down, for scrolling back through history. from_seq 0
+  // starts at the newest message.
+  DIRECTION_BACKWARD = 2;
+}
+
+message PullMessagesRequest {
+  int64 conversation_id = 1;
+  // The first seq to return, inclusive.
+  int64 from_seq = 2;
+  // At most 200; 0 means 50.
+  int32 limit = 3;
+  Direction direction = 4;
+}
+
+message PullMessagesResponse {
+  // In the order asked for.
+  repeated Message messages = 1;
+  int64 max_seq = 2;
+  // More messages lie beyond the last one in the direction asked for.
+  bool has_more = 3;
+}
+
+message MarkReadRequest {
+  int64 conversation_id = 1;
+  // The highest seq read; 0 means the conversation's newest.
+  int64 seq = 2;
+}
+
+message MarkReadResponse {
+  int64 read_seq = 1;
+  int64 unread_count = 2;
+}
+
+message TypingRequest {
+  int64 conversation_id = 1;
+  // false when the user stopped typing without sending.
+  bool typing = 2;
+}
+
+message TypingResponse {}
+
+message SyncRequest {
+  // The cursor from the previous SyncResponse; empty starts from now.
+  string cursor = 1;
+  // Entries of each list per call, at most 500; 0 means 200.
+  int32 limit = 2;
+}
+
+message SyncResponse {
+  // The user's changes since the cursor, in order.
+  repeated Change changes = 1;
+  // The user's conversations with activity since the cursor: pull each from
+  // the client's last seq up to max_seq.
+  repeated ConversationActivity conversations = 2;
+  // Pass it to the next Sync.
+  string cursor = 3;
+  // Call Sync again at once with the new cursor.
+  bool has_more = 4;
+}
+
+message RecallMessageRequest {
+  int64 conversation_id = 1;
+  int64 seq = 2;
+}
+
+message RecallMessageResponse {
+  // The RECALL event.
+  Message event = 1;
+}
+
+message EditMessageRequest {
+  int64 conversation_id = 1;
+  int64 seq = 2;
+  string text = 3;
+}
+
+message EditMessageResponse {
+  // The EDIT event.
+  Message event = 1;
+}
+
+message CreateDirectConversationRequest {
+  string peer_id = 1;
+}
+
+message CreateGroupRequest {
+  string name = 1;
+  string avatar_key = 2;
+  // The other members; the caller is the owner.
+  repeated string member_ids = 3;
+}
+
+message GetConversationRequest {
+  int64 conversation_id = 1;
+}
+
+message ListConversationsRequest {
+  // At most 200; 0 means 50.
+  int32 page_size = 1;
+  string page_token = 2;
+}
+
+message ListConversationsResponse {
+  repeated Conversation conversations = 1;
+  string next_page_token = 2;
+}
+
+message UpdateGroupRequest {
+  int64 conversation_id = 1;
+  // Unset leaves it as it is.
+  optional string name = 2;
+  optional string avatar_key = 3;
+}
+
+message DisbandGroupRequest {
+  int64 conversation_id = 1;
+}
+
+message DisbandGroupResponse {}
+
+message HideConversationRequest {
+  int64 conversation_id = 1;
+}
+
+message HideConversationResponse {}
+
+message SetMutedRequest {
+  int64 conversation_id = 1;
+  bool muted = 2;
+}
+
+message SetMutedResponse {}
+
+message ListMembersRequest {
+  int64 conversation_id = 1;
+  // At most 500; 0 means 100.
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListMembersResponse {
+  repeated Member members = 1;
+  string next_page_token = 2;
+}
+
+message AddMembersRequest {
+  int64 conversation_id = 1;
+  repeated string user_ids = 2;
+}
+
+message AddMembersResponse {
+  // The users who were not members yet.
+  repeated string added_ids = 1;
+}
+
+message RemoveMemberRequest {
+  int64 conversation_id = 1;
+  string user_id = 2;
+}
+
+message RemoveMemberResponse {}
+
+message LeaveConversationRequest {
+  int64 conversation_id = 1;
+}
+
+message LeaveConversationResponse {}
+
+message SetMemberRoleRequest {
+  int64 conversation_id = 1;
+  string user_id = 2;
+  // ROLE_ADMIN or ROLE_MEMBER.
+  Role role = 3;
+}
+
+message SetMemberRoleResponse {}
+
+message TransferOwnershipRequest {
+  int64 conversation_id = 1;
+  string user_id = 2;
+}
+
+message TransferOwnershipResponse {}
+
+// UploadMethod is how the client uploads.
+enum UploadMethod {
+  // PUT.
+  UPLOAD_METHOD_UNSPECIFIED = 0;
+  // A presigned PUT, which works with every S3-compatible store.
+  UPLOAD_METHOD_PUT = 1;
+  // A presigned POST form, for browsers; not on Cloudflare R2.
+  UPLOAD_METHOD_POST = 2;
+}
+
+message CreateUploadRequest {
+  int64 conversation_id = 1;
+  // IMAGE, FILE, AUDIO or VIDEO: each has its own size and type limits.
+  MessageKind kind = 2;
+  string content_type = 3;
+  // The exact size in bytes.
+  int64 size = 4;
+  UploadMethod method = 5;
+}
+
+message CreateUploadResponse {
+  // The object key, for Attachment.key once the upload succeeded.
+  string key = 1;
+  // PUT: send method to url with every header.
+  string method = 2;
+  string url = 3;
+  map<string, string> headers = 4;
+  // POST: a multipart form to url with every field, then the file in a
+  // field named "file".
+  map<string, string> fields = 5;
+  google.protobuf.Timestamp expire_time = 6;
+}
+
+message GetDownloadURLRequest {
+  int64 conversation_id = 1;
+  // An attachment's key in this conversation.
+  string key = 2;
+}
+
+message GetDownloadURLResponse {
+  string url = 1;
+  google.protobuf.Timestamp expire_time = 2;
+}

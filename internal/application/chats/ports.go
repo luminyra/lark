@@ -1,0 +1,179 @@
+package chats
+
+import (
+	"context"
+	"time"
+
+	"github.com/luminyra/lark/internal/domain/chat"
+)
+
+// Store keeps conversations, members, messages and change logs. Methods
+// run in the transaction that their context carries, if any.
+type Store interface {
+	// Tx runs fn in a transaction, which may be retried as a whole after a
+	// serialization failure or deadlock.
+	Tx(ctx context.Context, fn func(ctx context.Context) error) error
+	// Now returns the database's clock, the time that UpdatedAt and sync
+	// watermarks are in.
+	Now(ctx context.Context) (time.Time, error)
+
+	// LockConversation reads a conversation of app and locks it until the
+	// transaction ends, so that its writers take turns: sequence numbers
+	// are then committed in the order they were taken. It fails with
+	// chat.ErrNotFound.
+	LockConversation(ctx context.Context, app string, id int64) (chat.Conversation, error)
+	// Conversation reads a conversation of app, or fails with
+	// chat.ErrNotFound.
+	Conversation(ctx context.Context, app string, id int64) (chat.Conversation, error)
+	// CreateDirect inserts a direct conversation unless the pair has one,
+	// and returns the pair's conversation and whether it is the new one.
+	CreateDirect(ctx context.Context, c chat.Conversation) (chat.Conversation, bool, error)
+	// InsertConversation inserts a group.
+	InsertConversation(ctx context.Context, c chat.Conversation) error
+	// UpdateConversation writes the name, picture, owner, sequence and
+	// message counters and member count of c, and sets UpdatedAt to the
+	// transaction's time when touch is set.
+	UpdateConversation(ctx context.Context, c chat.Conversation, touch bool) error
+	// DeleteConversation deletes a conversation with its members and
+	// messages.
+	DeleteConversation(ctx context.Context, id int64) error
+
+	// Member reads a membership, or fails with chat.ErrNotMember.
+	Member(ctx context.Context, conversation int64, user string) (chat.Membership, error)
+	// Members reads every membership of a conversation, in the order they
+	// joined.
+	Members(ctx context.Context, conversation int64) ([]chat.Membership, error)
+	// MemberPage reads up to limit memberships in the order they joined,
+	// after the one of the user after, if any.
+	MemberPage(ctx context.Context, conversation int64, after string, limit int) ([]chat.Membership, error)
+	InsertMembers(ctx context.Context, members []chat.Membership) error
+	// UpdateMember writes the role and the muted and hidden flags of m.
+	UpdateMember(ctx context.Context, m chat.Membership) error
+	// MoveRead sets a member's read position to seq, with the conversation's
+	// message count at it, unless it is at or past seq already, and reports
+	// whether it moved.
+	MoveRead(ctx context.Context, conversation int64, user string, seq, count int64) (bool, error)
+	DeleteMember(ctx context.Context, conversation int64, user string) error
+	// Unhide shows a conversation again to the members who hid it.
+	Unhide(ctx context.Context, conversation int64) error
+	// Views reads up to limit of the user's conversations, most recently
+	// updated first, after the given position, if any.
+	Views(ctx context.Context, app, user string, after *ViewPosition, limit int) ([]chat.View, error)
+	// ConversationIDs returns the IDs of every conversation the user is in.
+	ConversationIDs(ctx context.Context, app, user string) ([]int64, error)
+	// Badge sums the unread counts of the user's conversations that are not
+	// muted.
+	Badge(ctx context.Context, app, user string) (int64, error)
+
+	InsertMessage(ctx context.Context, m chat.Message) error
+	// Message reads a message by its sequence number, or fails with
+	// chat.ErrMessageNotFound.
+	Message(ctx context.Context, conversation, seq int64) (chat.Message, error)
+	// MessageByClientID finds a sender's message by its client ID, or fails
+	// with chat.ErrMessageNotFound.
+	MessageByClientID(ctx context.Context, conversation int64, sender, clientID string) (chat.Message, error)
+	// UpdateMessage writes the content, recalled flag and edit time of m.
+	UpdateMessage(ctx context.Context, m chat.Message) error
+	// Messages reads up to limit messages from seq from, inclusive, up, or
+	// down when backward, never below floor.
+	Messages(ctx context.Context, conversation, from, floor int64, limit int, backward bool) ([]chat.Message, error)
+	// CountAt returns the MsgCount of the newest message at or below seq.
+	CountAt(ctx context.Context, conversation, seq int64) (int64, error)
+	// Anonymize removes the user's ID from their messages in a
+	// conversation.
+	Anonymize(ctx context.Context, conversation int64, user string) error
+
+	// LockUsers locks the change logs of the users until the transaction
+	// ends, so that each log's entries are committed in the order they are
+	// numbered.
+	LockUsers(ctx context.Context, app string, users []string) error
+	InsertChanges(ctx context.Context, changes []chat.Change) error
+	// Changes reads up to limit of a user's changes after seq after.
+	Changes(ctx context.Context, app, user string, after int64, limit int) ([]chat.Change, error)
+	// LastChange returns the seq of the user's newest change, or 0.
+	LastChange(ctx context.Context, app, user string) (int64, error)
+	// Activity reads up to limit of the user's conversations updated after
+	// since and at most until, in the order of UpdatedAt and ID, after the
+	// position after, if any.
+	Activity(ctx context.Context, app, user string, since, until time.Time, after *ViewPosition, limit int) ([]chat.Conversation, error)
+	// DeleteChangesBefore deletes the change log entries older than t.
+	DeleteChangesBefore(ctx context.Context, t time.Time) (int64, error)
+
+	// PutUser records a user's display name, from ward.
+	PutUser(ctx context.Context, app, user, name string) error
+	// UserName returns a user's display name, or "".
+	UserName(ctx context.Context, app, user string) (string, error)
+	// DeleteUser forgets a user and their change log.
+	DeleteUser(ctx context.Context, app, user string) error
+}
+
+// ViewPosition is a place in a list of conversations ordered by UpdatedAt
+// and ID.
+type ViewPosition struct {
+	UpdatedAt time.Time
+	ID        int64
+}
+
+// Sequencer numbers each key's entries 1, 2, 3, ..., as ordo.Sequencer does.
+type Sequencer interface {
+	Next(ctx context.Context, key string) (int64, error)
+}
+
+// IDs issues unique, time-ordered IDs, as ordo.Generator does.
+type IDs interface {
+	Next() (int64, error)
+}
+
+// Events stages what is to be delivered once the transaction of ctx
+// commits, in commit order per conversation.
+type Events interface {
+	// Message delivers a message or event to the conversation's members.
+	Message(ctx context.Context, e MessageEvent) error
+	// Receipt tells the other members that a member read up to a seq.
+	Receipt(ctx context.Context, e ReceiptEvent) error
+	// Changes tells users that their change logs grew.
+	Changes(ctx context.Context, e ChangeEvent) error
+	// Notify sends push notifications of a message to the members who are
+	// not in the app.
+	Notify(ctx context.Context, e NotifyEvent) error
+}
+
+// Typing delivers typing notices, which are not stored, at once.
+type Typing interface {
+	Typing(ctx context.Context, e TypingEvent) error
+}
+
+// Filter checks texts for words that are not allowed.
+type Filter interface {
+	// Check returns the text to store, masked when the filter masks, or
+	// fails with chat.ErrRejected when it rejects.
+	Check(text string) (string, error)
+}
+
+// Limiter admits a key's calls up to a rate.
+type Limiter interface {
+	Allow(ctx context.Context, key string) bool
+}
+
+// Storage presigns uploads and downloads of attachments.
+type Storage interface {
+	PresignPut(key string, size int64, contentType string) (Upload, error)
+	PresignPost(key string, size int64, contentType string) (Upload, error)
+	PresignGet(key string) (string, time.Time, error)
+}
+
+// Upload is a presigned upload.
+type Upload struct {
+	Key     string
+	Method  string
+	URL     string
+	Headers map[string]string
+	Fields  map[string]string
+	Expires time.Time
+}
+
+// PushTargets caches the push tokens of users.
+type PushTargets interface {
+	// Forget drops a user's cached tokens, on every replica.
+	Forget(ctx context.Context, app, user string)
+}

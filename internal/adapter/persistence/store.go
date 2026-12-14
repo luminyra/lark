@@ -1,0 +1,291 @@
+// Package persistence keeps lark's data in PostgreSQL through cask:
+// conversations, members, messages, change logs and display names.
+package persistence
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/luminyra/cask"
+	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/lark/internal/domain/chat"
+)
+
+// Store implements chats.Store.
+type Store struct{ db *cask.DB }
+
+var _ chats.Store = (*Store)(nil)
+
+// New keeps lark's data in db, which must be migrated with migrations.FS.
+func New(db *cask.DB) *Store { return &Store{db: db} }
+
+func (s *Store) Tx(ctx context.Context, fn func(ctx context.Context) error) error {
+	return s.db.Tx(ctx, fn)
+}
+
+func (s *Store) Now(ctx context.Context) (time.Time, error) {
+	t, err := s.db.Get[time.Time](ctx, "SELECT now()")
+	return t.UTC(), err
+}
+
+type conversationPO struct {
+	ID          int64          `db:"id"`
+	App         string         `db:"app_id"`
+	Type        int16          `db:"type"`
+	DirectKey   sql.NullString `db:"direct_key"`
+	Name        string         `db:"name"`
+	AvatarKey   string         `db:"avatar_key"`
+	OwnerID     string         `db:"owner_id"`
+	MaxSeq      int64          `db:"max_seq"`
+	MsgCount    int64          `db:"msg_count"`
+	MemberCount int            `db:"member_count"`
+	CreatedAt   time.Time      `db:"created_at"`
+	UpdatedAt   time.Time      `db:"updated_at"`
+}
+
+var conversationNames = []string{"id", "app_id", "type", "direct_key", "name", "avatar_key", "owner_id", "max_seq", "msg_count", "member_count", "created_at", "updated_at"}
+
+var conversationColumns = columns("c", "", conversationNames)
+
+// columns lists the names of table alias, each named as prefix and the
+// name, as cask names the columns of a nested struct.
+func columns(alias, prefix string, names []string) string {
+	var b strings.Builder
+	for i, name := range names {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(alias + "." + name)
+		if prefix != "" {
+			b.WriteString(" AS " + prefix + name)
+		}
+	}
+	return b.String()
+}
+
+func (po conversationPO) domain() chat.Conversation {
+	return chat.Conversation{
+		ID: po.ID, App: po.App, Type: chat.ConversationType(po.Type), DirectKey: po.DirectKey.String,
+		Name: po.Name, AvatarKey: po.AvatarKey, OwnerID: po.OwnerID,
+		MaxSeq: po.MaxSeq, MsgCount: po.MsgCount, MemberCount: po.MemberCount,
+		CreatedAt: po.CreatedAt.UTC(), UpdatedAt: po.UpdatedAt.UTC(),
+	}
+}
+
+func conversationArgs(c chat.Conversation) cask.Args {
+	return cask.Args{
+		"id": c.ID, "app": c.App, "type": int16(c.Type), "direct_key": sql.NullString{String: c.DirectKey, Valid: c.DirectKey != ""},
+		"name": c.Name, "avatar_key": c.AvatarKey, "owner_id": c.OwnerID, "max_seq": c.MaxSeq, "msg_count": c.MsgCount,
+		"member_count": c.MemberCount, "created_at": c.CreatedAt,
+	}
+}
+
+func (s *Store) conversation(ctx context.Context, app string, id int64, lock string) (chat.Conversation, error) {
+	po, err := s.db.Get[conversationPO](ctx, "SELECT "+conversationColumns+" FROM conversations c WHERE c.id = @id AND c.app_id = @app"+lock,
+		cask.Args{"id": id, "app": app})
+	if errors.Is(err, cask.ErrNotFound) {
+		return chat.Conversation{}, chat.ErrNotFound
+	}
+	return po.domain(), err
+}
+
+func (s *Store) LockConversation(ctx context.Context, app string, id int64) (chat.Conversation, error) {
+	return s.conversation(ctx, app, id, " FOR UPDATE")
+}
+
+func (s *Store) Conversation(ctx context.Context, app string, id int64) (chat.Conversation, error) {
+	return s.conversation(ctx, app, id, "")
+}
+
+const insertConversation = `
+	INSERT INTO conversations (id, app_id, type, direct_key, name, avatar_key, owner_id, max_seq, msg_count, member_count, created_at, updated_at)
+	VALUES (@id, @app, @type, @direct_key, @name, @avatar_key, @owner_id, @max_seq, @msg_count, @member_count, @created_at, now())`
+
+func (s *Store) CreateDirect(ctx context.Context, c chat.Conversation) (chat.Conversation, bool, error) {
+	result, err := s.db.Exec(ctx, insertConversation+" ON CONFLICT (app_id, direct_key) WHERE direct_key IS NOT NULL DO NOTHING", conversationArgs(c))
+	if err != nil {
+		return chat.Conversation{}, false, err
+	}
+	created, err := result.RowsAffected()
+	if err != nil {
+		return chat.Conversation{}, false, err
+	}
+	po, err := s.db.Get[conversationPO](ctx, "SELECT "+conversationColumns+" FROM conversations c WHERE c.app_id = @app AND c.direct_key = @key",
+		cask.Args{"app": c.App, "key": c.DirectKey})
+	return po.domain(), created == 1, err
+}
+
+func (s *Store) InsertConversation(ctx context.Context, c chat.Conversation) error {
+	_, err := s.db.Exec(ctx, insertConversation, conversationArgs(c))
+	return err
+}
+
+func (s *Store) UpdateConversation(ctx context.Context, c chat.Conversation, touch bool) error {
+	_, err := s.db.Exec(ctx, `
+		UPDATE conversations SET name = @name, avatar_key = @avatar_key, owner_id = @owner_id, max_seq = @max_seq,
+			msg_count = @msg_count, member_count = @member_count,
+			updated_at = CASE WHEN @touch THEN greatest(now(), updated_at) ELSE updated_at END
+		WHERE id = @id`, cask.Args{
+		"id": c.ID, "name": c.Name, "avatar_key": c.AvatarKey, "owner_id": c.OwnerID, "max_seq": c.MaxSeq,
+		"msg_count": c.MsgCount, "member_count": c.MemberCount, "touch": touch,
+	})
+	return err
+}
+
+func (s *Store) DeleteConversation(ctx context.Context, id int64) error {
+	_, err := s.db.Exec(ctx, "DELETE FROM conversations WHERE id = @id", cask.Args{"id": id})
+	return err
+}
+
+type memberPO struct {
+	ConversationID int64     `db:"conversation_id"`
+	UserID         string    `db:"user_id"`
+	App            string    `db:"app_id"`
+	Role           int16     `db:"role"`
+	ReadSeq        int64     `db:"read_seq"`
+	ReadCount      int64     `db:"read_count"`
+	JoinSeq        int64     `db:"join_seq"`
+	Muted          bool      `db:"muted"`
+	Hidden         bool      `db:"hidden"`
+	JoinedAt       time.Time `db:"joined_at"`
+}
+
+var memberNames = []string{"conversation_id", "user_id", "app_id", "role", "read_seq", "read_count", "join_seq", "muted", "hidden", "joined_at"}
+
+var memberColumns = columns("m", "", memberNames)
+
+func (po memberPO) domain() chat.Membership {
+	return chat.Membership{
+		ConversationID: po.ConversationID, App: po.App, UserID: po.UserID, Role: chat.Role(po.Role),
+		ReadSeq: po.ReadSeq, ReadCount: po.ReadCount, JoinSeq: po.JoinSeq, Muted: po.Muted, Hidden: po.Hidden,
+		JoinedAt: po.JoinedAt.UTC(),
+	}
+}
+
+func members(pos []memberPO) []chat.Membership {
+	out := make([]chat.Membership, len(pos))
+	for i, po := range pos {
+		out[i] = po.domain()
+	}
+	return out
+}
+
+func (s *Store) Member(ctx context.Context, conversation int64, user string) (chat.Membership, error) {
+	po, err := s.db.Get[memberPO](ctx, "SELECT "+memberColumns+" FROM members m WHERE m.conversation_id = @c AND m.user_id = @u",
+		cask.Args{"c": conversation, "u": user})
+	if errors.Is(err, cask.ErrNotFound) {
+		return chat.Membership{}, chat.ErrNotMember
+	}
+	return po.domain(), err
+}
+
+func (s *Store) Members(ctx context.Context, conversation int64) ([]chat.Membership, error) {
+	pos, err := s.db.List[memberPO](ctx, "SELECT "+memberColumns+" FROM members m WHERE m.conversation_id = @c ORDER BY m.joined_at, m.user_id",
+		cask.Args{"c": conversation})
+	return members(pos), err
+}
+
+func (s *Store) MemberPage(ctx context.Context, conversation int64, after string, limit int) ([]chat.Membership, error) {
+	pos, err := s.db.List[memberPO](ctx, `
+		SELECT `+memberColumns+` FROM members m
+		WHERE m.conversation_id = @c AND (@after = '' OR (m.joined_at, m.user_id) > (
+			SELECT a.joined_at, a.user_id FROM members a WHERE a.conversation_id = @c AND a.user_id = @after))
+		ORDER BY m.joined_at, m.user_id LIMIT @limit`, cask.Args{"c": conversation, "after": after, "limit": limit})
+	return members(pos), err
+}
+
+func (s *Store) InsertMembers(ctx context.Context, list []chat.Membership) error {
+	for _, m := range list {
+		if _, err := s.db.Exec(ctx, `
+			INSERT INTO members (conversation_id, user_id, app_id, role, read_seq, read_count, join_seq, muted, hidden, joined_at)
+			VALUES (@c, @u, @app, @role, @read_seq, @read_count, @join_seq, @muted, @hidden, @joined_at)`, cask.Args{
+			"c": m.ConversationID, "u": m.UserID, "app": m.App, "role": int16(m.Role), "read_seq": m.ReadSeq,
+			"read_count": m.ReadCount, "join_seq": m.JoinSeq, "muted": m.Muted, "hidden": m.Hidden, "joined_at": m.JoinedAt,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) UpdateMember(ctx context.Context, m chat.Membership) error {
+	_, err := s.db.Exec(ctx, "UPDATE members SET role = @role, muted = @muted, hidden = @hidden WHERE conversation_id = @c AND user_id = @u",
+		cask.Args{"c": m.ConversationID, "u": m.UserID, "role": int16(m.Role), "muted": m.Muted, "hidden": m.Hidden})
+	return err
+}
+
+func (s *Store) MoveRead(ctx context.Context, conversation int64, user string, seq, count int64) (bool, error) {
+	result, err := s.db.Exec(ctx, `
+		UPDATE members SET read_seq = @seq, read_count = @count
+		WHERE conversation_id = @c AND user_id = @u AND read_seq < @seq`,
+		cask.Args{"c": conversation, "u": user, "seq": seq, "count": count})
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
+func (s *Store) DeleteMember(ctx context.Context, conversation int64, user string) error {
+	_, err := s.db.Exec(ctx, "DELETE FROM members WHERE conversation_id = @c AND user_id = @u", cask.Args{"c": conversation, "u": user})
+	return err
+}
+
+func (s *Store) Unhide(ctx context.Context, conversation int64) error {
+	_, err := s.db.Exec(ctx, "UPDATE members SET hidden = false WHERE conversation_id = @c AND hidden", cask.Args{"c": conversation})
+	return err
+}
+
+func (s *Store) Views(ctx context.Context, app, user string, after *chats.ViewPosition, limit int) ([]chat.View, error) {
+	args := cask.Args{"app": app, "u": user, "limit": limit, "after": after != nil, "at": time.Time{}, "id": int64(0)}
+	if after != nil {
+		args["at"], args["id"] = after.UpdatedAt, after.ID
+	}
+	type row struct {
+		C conversationPO `db:"c"`
+		M memberPO       `db:"m"`
+	}
+	rows, err := s.db.List[row](ctx, `
+		SELECT `+columns("c", "c__", conversationNames)+`, `+columns("m", "m__", memberNames)+`
+		FROM members m JOIN conversations c ON c.id = m.conversation_id
+		WHERE m.app_id = @app AND m.user_id = @u AND (NOT @after OR (c.updated_at, c.id) < (@at, @id))
+		ORDER BY c.updated_at DESC, c.id DESC LIMIT @limit`, args)
+	views := make([]chat.View, len(rows))
+	for i, r := range rows {
+		views[i] = chat.View{Conversation: r.C.domain(), Member: r.M.domain()}
+	}
+	return views, err
+}
+
+func (s *Store) ConversationIDs(ctx context.Context, app, user string) ([]int64, error) {
+	return s.db.List[int64](ctx, "SELECT conversation_id FROM members WHERE app_id = @app AND user_id = @u ORDER BY conversation_id",
+		cask.Args{"app": app, "u": user})
+}
+
+func (s *Store) Badge(ctx context.Context, app, user string) (int64, error) {
+	return s.db.Get[int64](ctx, `
+		SELECT coalesce(sum(greatest(c.msg_count - m.read_count, 0)), 0)::BIGINT
+		FROM members m JOIN conversations c ON c.id = m.conversation_id
+		WHERE m.app_id = @app AND m.user_id = @u AND NOT m.muted`, cask.Args{"app": app, "u": user})
+}
+
+func (s *Store) Activity(ctx context.Context, app, user string, since, until time.Time, after *chats.ViewPosition, limit int) ([]chat.Conversation, error) {
+	args := cask.Args{"app": app, "u": user, "since": since, "until": until, "limit": limit, "after": after != nil, "at": time.Time{}, "id": int64(0)}
+	if after != nil {
+		args["at"], args["id"] = after.UpdatedAt, after.ID
+	}
+	pos, err := s.db.List[conversationPO](ctx, `
+		SELECT `+conversationColumns+`
+		FROM members m JOIN conversations c ON c.id = m.conversation_id
+		WHERE m.app_id = @app AND m.user_id = @u AND c.updated_at > @since AND c.updated_at <= @until
+			AND (NOT @after OR (c.updated_at, c.id) > (@at, @id))
+		ORDER BY c.updated_at, c.id LIMIT @limit`, args)
+	out := make([]chat.Conversation, len(pos))
+	for i, po := range pos {
+		out[i] = po.domain()
+	}
+	return out, err
+}

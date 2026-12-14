@@ -1,0 +1,440 @@
+// Package lark assembles and runs the lark process: its configuration, its
+// adapters and the servers, relays and workers that srv runs.
+package lark
+
+import (
+	"fmt"
+	"net"
+	"net/netip"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/luminyra/beam/apns"
+	"github.com/luminyra/beam/fcm"
+	"github.com/luminyra/beam/wns"
+	"github.com/luminyra/cask"
+	"github.com/luminyra/codec/yaml"
+	"github.com/luminyra/conf"
+	"github.com/luminyra/conf/consul"
+	"github.com/luminyra/hail"
+	"github.com/luminyra/lark/internal/adapter/delivery"
+	"github.com/luminyra/lark/internal/adapter/filter"
+	"github.com/luminyra/obs/telemetry"
+	"github.com/luminyra/seal"
+	"github.com/luminyra/silo"
+	"github.com/luminyra/sl"
+	"github.com/luminyra/srv"
+	"github.com/luminyra/veto"
+)
+
+// Config is the whole configuration. It applies at start; a change needs a
+// restart, except the word lists, which reload as filter.reload says.
+type Config struct {
+	// Apps are the ward apps lark serves. Each has its own users and
+	// conversations.
+	Apps     []App           `yaml:"apps"`
+	Auth     Auth            `yaml:"auth" env:"AUTH"`
+	Ward     Ward            `yaml:"ward" env:"WARD"`
+	Database cask.PoolConfig `yaml:"database" env:"DATABASE"`
+	NATS     NATS            `yaml:"nats" env:"NATS"`
+	HTTP     HTTP            `yaml:"http" env:"HTTP"`
+	GRPC     GRPC            `yaml:"grpc" env:"GRPC"`
+	Internal Internal        `yaml:"internal" env:"INTERNAL"`
+	Delivery Delivery        `yaml:"delivery" env:"DELIVERY"`
+	Push     Push            `yaml:"push" env:"PUSH"`
+	Groups   Groups          `yaml:"groups" env:"GROUPS"`
+	Messages Messages        `yaml:"messages" env:"MESSAGES"`
+	Filter   Filter          `yaml:"filter" env:"FILTER"`
+	Limits   Limits          `yaml:"limits" env:"LIMITS"`
+	Uploads  Uploads         `yaml:"uploads" env:"UPLOADS"`
+	// Storage is the bucket of attachments. Without it, uploads are off.
+	Storage   *silo.Config     `yaml:"storage"`
+	Sync      Sync             `yaml:"sync" env:"SYNC"`
+	Users     Users            `yaml:"users" env:"USERS"`
+	IDs       IDs              `yaml:"ids" env:"IDS"`
+	Log       sl.Config        `yaml:"log" env:"LOG"`
+	Telemetry telemetry.Config `yaml:"telemetry" env:"TELEMETRY"`
+	Lifecycle srv.Config       `yaml:"lifecycle" env:"LIFECYCLE"`
+}
+
+// App is a ward app that lark serves.
+type App struct {
+	// ID is the app's ID, the aud of its access tokens.
+	ID string `yaml:"id"`
+	// SecretKey is one of the app's ward secret keys, with which lark reads
+	// push tokens.
+	SecretKey string `yaml:"secret_key" secret:"true"`
+	// WebhookSecrets verify the app's webhooks (whsec_...). List the new
+	// one first while rotating.
+	WebhookSecrets []string `yaml:"webhook_secrets" secret:"true"`
+	// Push sends the app's push notifications. Each provider is optional;
+	// tokens of a provider that is not set get none.
+	Push AppPush `yaml:"push"`
+}
+
+// AppPush configures the push services of an app.
+type AppPush struct {
+	// APNs sends to tokens of the production environment.
+	APNs *apns.Config `yaml:"apns"`
+	// APNsSandbox sends to tokens of the sandbox environment, from builds
+	// with a development profile. Its development setting is forced on.
+	APNsSandbox *apns.Config `yaml:"apns_sandbox"`
+	FCM         *fcm.Config  `yaml:"fcm"`
+	WNS         *wns.Config  `yaml:"wns"`
+}
+
+// Auth verifies ward's access tokens.
+type Auth struct {
+	// Issuer is ward's issuer setting.
+	Issuer string `yaml:"issuer" env:"ISSUER" required:"true"`
+	// JWKSURL serves ward's keys, such as https://auth.example.com/.well-known/jwks.json.
+	JWKSURL    string          `yaml:"jwks_url" env:"JWKS_URL" required:"true"`
+	JWKS       seal.JWKSConfig `yaml:"jwks" env:"JWKS"`
+	Algorithms []string        `yaml:"algorithms" env:"ALGORITHMS"`
+	Leeway     time.Duration   `yaml:"leeway" env:"LEEWAY" default:"30s"`
+}
+
+// Ward is where lark reads push tokens.
+type Ward struct {
+	// URL is ward's base URL.
+	URL     string        `yaml:"url" env:"URL" required:"true"`
+	Timeout time.Duration `yaml:"timeout" env:"TIMEOUT" default:"5s"`
+	// TargetsTTL is how long a user's push tokens are cached. A token a
+	// device registers is used after at most this long.
+	TargetsTTL time.Duration `yaml:"targets_ttl" env:"TARGETS_TTL" default:"5m"`
+	// TargetsCapacity bounds the users whose tokens are cached.
+	TargetsCapacity int `yaml:"targets_capacity" env:"TARGETS_CAPACITY" default:"100000"`
+}
+
+// NATS carries requests from pier, frames to pier's nodes, routes, rate
+// limits and cache invalidations.
+type NATS struct {
+	URL       string `yaml:"url" env:"URL" default:"nats://127.0.0.1:4222"`
+	CredsFile string `yaml:"creds_file" env:"CREDS_FILE"`
+	// RPCPrefix and Subject make the subject of lark's requests,
+	// <rpc_prefix>.<subject>, as pier's service 1 names it.
+	RPCPrefix string `yaml:"rpc_prefix" env:"RPC_PREFIX" default:"im.rpc"`
+	Subject   string `yaml:"subject" env:"SUBJECT" default:"chat"`
+	// Queue is the queue group of lark's replicas.
+	Queue string `yaml:"queue" env:"QUEUE" default:"lark"`
+	// Concurrency bounds the requests a replica answers at once.
+	Concurrency int `yaml:"concurrency" env:"CONCURRENCY" default:"64"`
+	// PushPrefix comes before pier's node IDs, as in pier.
+	PushPrefix string `yaml:"push_prefix" env:"PUSH_PREFIX" default:"im.push"`
+	// RoutesBucket is pier's routes bucket.
+	RoutesBucket string `yaml:"routes_bucket" env:"ROUTES_BUCKET" default:"moor_routes"`
+	// ForgetSubject tells the replicas to drop a user's cached push
+	// tokens.
+	ForgetSubject string `yaml:"forget_subject" env:"FORGET_SUBJECT" default:"lark.targets.forget"`
+}
+
+// HTTP serves the HTTP/JSON API and ward's webhooks.
+type HTTP struct {
+	Addr string `yaml:"addr" env:"ADDR" default:":8080"`
+	// WebhookPath is where pier or ward posts ward's webhooks.
+	WebhookPath string `yaml:"webhook_path" env:"WEBHOOK_PATH" default:"/hooks/ward"`
+	// TrustedProxies are the proxies whose X-Forwarded-For is believed.
+	TrustedProxies []netip.Prefix `yaml:"trusted_proxies" env:"TRUSTED_PROXIES"`
+}
+
+// GRPC serves the gRPC API.
+type GRPC struct {
+	Addr string `yaml:"addr" env:"ADDR" default:":9090"`
+}
+
+// Internal serves /metrics, /livez and /readyz, which clients must not
+// reach.
+type Internal struct {
+	Addr     string `yaml:"addr" env:"ADDR" default:":9100"`
+	Disabled bool   `yaml:"disabled" env:"DISABLED"`
+}
+
+// Delivery tunes the relay of frames to connected devices.
+type Delivery struct {
+	// FullPushLimit is the largest group whose members get each message in
+	// full; the members of larger ones get the new max_seq and pull. Read
+	// receipts and typing notices stop above it too.
+	FullPushLimit int `yaml:"full_push_limit" env:"FULL_PUSH_LIMIT" default:"200"`
+	// Interval is how often the relay looks for committed events, which
+	// bounds the delay of a frame.
+	Interval  time.Duration `yaml:"interval" env:"INTERVAL" default:"50ms"`
+	BatchSize int           `yaml:"batch_size" env:"BATCH_SIZE" default:"200"`
+	// Retention is how long relayed events are kept.
+	Retention time.Duration `yaml:"retention" env:"RETENTION" default:"1h"`
+}
+
+// Push tunes push notifications.
+type Push struct {
+	Interval  time.Duration `yaml:"interval" env:"INTERVAL" default:"250ms"`
+	BatchSize int           `yaml:"batch_size" env:"BATCH_SIZE" default:"100"`
+	Retention time.Duration `yaml:"retention" env:"RETENTION" default:"1h"`
+	// HidePreviews keeps names and message content out of notifications,
+	// which then say texts.hidden.
+	HidePreviews bool `yaml:"hide_previews" env:"HIDE_PREVIEWS"`
+	// TTL is how long push services keep a notification for an offline
+	// device.
+	TTL time.Duration `yaml:"ttl" env:"TTL" default:"24h"`
+	// MaxAttempts bounds the sends of one notification to one token.
+	MaxAttempts int            `yaml:"max_attempts" env:"MAX_ATTEMPTS" default:"5"`
+	Texts       delivery.Texts `yaml:"texts" env:"TEXTS"`
+}
+
+// Groups limits groups.
+type Groups struct {
+	MaxMembers int `yaml:"max_members" env:"MAX_MEMBERS" default:"1000"`
+	// MembersCanAdd lets members who are not admins add members.
+	MembersCanAdd bool `yaml:"members_can_add" env:"MEMBERS_CAN_ADD" default:"true"`
+	// ReadReceipts sends read receipts in groups up to
+	// delivery.full_push_limit members, as in direct conversations.
+	ReadReceipts bool `yaml:"read_receipts" env:"READ_RECEIPTS"`
+}
+
+// Messages limits messages.
+type Messages struct {
+	MaxTextBytes   int `yaml:"max_text_bytes" env:"MAX_TEXT_BYTES" default:"16384"`
+	MaxCustomBytes int `yaml:"max_custom_bytes" env:"MAX_CUSTOM_BYTES" default:"32768"`
+	// RecallWindow is how long a sender may recall; zero is always.
+	RecallWindow time.Duration `yaml:"recall_window" env:"RECALL_WINDOW" default:"2m"`
+	// EditWindow is how long a sender may edit a text; zero is always.
+	EditWindow time.Duration `yaml:"edit_window" env:"EDIT_WINDOW" default:"24h"`
+	// ModeratorsRecall lets group owners and admins recall any message.
+	ModeratorsRecall bool `yaml:"moderators_recall" env:"MODERATORS_RECALL" default:"true"`
+	// TypingTTL is how long a typing notice lasts.
+	TypingTTL time.Duration `yaml:"typing_ttl" env:"TYPING_TTL" default:"6s"`
+}
+
+// Filter checks texts against word lists.
+type Filter struct {
+	// Mode is mask, reject or off.
+	Mode filter.Mode `yaml:"mode" env:"MODE" default:"off"`
+	// Words are glob patterns of comb word list files.
+	Words []string `yaml:"words" env:"WORDS"`
+	// Reload is how often the files are checked for changes; zero never.
+	Reload time.Duration `yaml:"reload" env:"RELOAD" default:"1m"`
+}
+
+// Limits limit each user.
+type Limits struct {
+	// SendRate is how many messages, edits and recalls a user may send per
+	// send_window, across replicas. Zero turns the limit off.
+	SendRate   int           `yaml:"send_rate" env:"SEND_RATE" default:"20"`
+	SendWindow time.Duration `yaml:"send_window" env:"SEND_WINDOW" default:"10s"`
+	// Stream is the JetStream stream that counts sends.
+	Stream string `yaml:"stream" env:"STREAM" default:"lark_limits"`
+}
+
+// Uploads limits attachments by kind.
+type Uploads struct {
+	Image Upload `yaml:"image" env:"IMAGE"`
+	File  Upload `yaml:"file" env:"FILE"`
+	Audio Upload `yaml:"audio" env:"AUDIO"`
+	Video Upload `yaml:"video" env:"VIDEO"`
+	// UploadTTL and DownloadTTL are how long presigned URLs last.
+	UploadTTL   time.Duration `yaml:"upload_ttl" env:"UPLOAD_TTL" default:"15m"`
+	DownloadTTL time.Duration `yaml:"download_ttl" env:"DOWNLOAD_TTL" default:"1h"`
+}
+
+// Upload limits the attachments of one kind. Zero max_size takes the
+// kind's default: 20 MiB for images and audio, 100 MiB for files and 200
+// MiB for videos.
+type Upload struct {
+	MaxSize int64 `yaml:"max_size" env:"MAX_SIZE"`
+	// ContentTypes are media type patterns, such as image/*. Empty takes
+	// the kind's default: image/*, audio/* or video/*, and any for files.
+	ContentTypes []string `yaml:"content_types" env:"CONTENT_TYPES"`
+}
+
+// Sync tunes syncing.
+type Sync struct {
+	// Margin is how far before a cursor's time conversations are read
+	// again, to see writes that committed late. It must exceed the longest
+	// transaction.
+	Margin time.Duration `yaml:"margin" env:"MARGIN" default:"1m"`
+	// Retention is how long change logs are kept; an older cursor
+	// expires.
+	Retention time.Duration `yaml:"retention" env:"RETENTION" default:"720h"`
+	// Housekeeping is how often old change log entries are deleted.
+	Housekeeping time.Duration `yaml:"housekeeping" env:"HOUSEKEEPING" default:"1h"`
+}
+
+// Users says what happens to deleted users.
+type Users struct {
+	// OnDelete is remove, which takes a deleted user out of their
+	// conversations and leaves their messages, or anonymize, which also
+	// removes their ID from those messages.
+	OnDelete string `yaml:"on_delete" env:"ON_DELETE" default:"remove"`
+}
+
+// IDs configures message IDs.
+type IDs struct {
+	// Node is this replica's node ID, 0 to 1023, which no other replica
+	// may use. -1 leases a free one from the database.
+	Node int64 `yaml:"node" env:"NODE" default:"-1"`
+}
+
+// Decode decodes a YAML document strictly.
+func Decode(data []byte, v any) error { return yaml.Unmarshal(data, v) }
+
+// Program returns how lark loads its configuration: from a Consul key when
+// LARK_CONSUL_KEY is set, then the file that -config or LARK_CONFIG names,
+// then LARK_ variables.
+func Program(lookup func(string) (string, bool)) conf.Program {
+	if lookup == nil {
+		lookup = os.LookupEnv
+	}
+	program := conf.Program{Name: "lark", Decode: Decode, Keys: "yaml", Env: true, Lookup: lookup}
+	if key, ok := lookup("LARK_CONSUL_KEY"); ok && key != "" {
+		kv := consul.KVConfig{Key: key}
+		kv.Addr, _ = lookup("LARK_CONSUL_ADDR")
+		kv.Token, _ = lookup("LARK_CONSUL_TOKEN")
+		program.Sources = []conf.Source{consul.KV(kv, Decode)}
+	}
+	return program
+}
+
+// AppIDs returns the IDs of the apps.
+func (c *Config) AppIDs() []string {
+	ids := make([]string, len(c.Apps))
+	for i, a := range c.Apps {
+		ids[i] = a.ID
+	}
+	return ids
+}
+
+// WebhookSecrets returns the parsed webhook secrets of each app.
+func (c *Config) WebhookSecrets() (map[string][]hail.Secret, error) {
+	out := map[string][]hail.Secret{}
+	for _, a := range c.Apps {
+		for _, s := range a.WebhookSecrets {
+			secret, err := hail.ParseSecret(s)
+			if err != nil {
+				return nil, err
+			}
+			out[a.ID] = append(out[a.ID], secret)
+		}
+	}
+	return out, nil
+}
+
+// SecretKeys returns the ward secret key of each app.
+func (c *Config) SecretKeys() map[string]string {
+	out := map[string]string{}
+	for _, a := range c.Apps {
+		out[a.ID] = a.SecretKey
+	}
+	return out
+}
+
+type problems struct{ list []veto.Violation }
+
+func (p *problems) add(field, format string, args ...any) {
+	p.list = append(p.list, veto.Violation{Field: field, Reason: "INVALID", Message: fmt.Sprintf(format, args...)})
+}
+
+func (p *problems) check(field string, err error) {
+	if err != nil {
+		p.add(field, "%s", err)
+	}
+}
+
+func (p *problems) address(field, addr string) {
+	if _, _, err := net.SplitHostPort(addr); err != nil {
+		p.add(field, "must be host:port")
+	}
+}
+
+func at(list string, i int) string { return list + "[" + strconv.Itoa(i) + "]" }
+
+// Validate reports every invalid setting at once, as a *veto.Error.
+func (c *Config) Validate() error {
+	var p problems
+	if len(c.Apps) == 0 {
+		p.add("apps", "must list at least one app")
+	}
+	seen := map[string]bool{}
+	for i, a := range c.Apps {
+		field := at("apps", i)
+		switch {
+		case a.ID == "" || strings.ContainsAny(a.ID, "/ \t"):
+			p.add(field+".id", "must be an app ID without slashes or spaces")
+		case seen[a.ID]:
+			p.add(field+".id", "is listed twice")
+		}
+		seen[a.ID] = true
+		for j, s := range a.WebhookSecrets {
+			if _, err := hail.ParseSecret(s); err != nil {
+				p.add(at(field+".webhook_secrets", j), "must be a webhook secret (whsec_...)")
+			}
+		}
+		push := a.Push
+		if push.APNs != nil {
+			p.check(field+".push.apns", push.APNs.Validate())
+		}
+		if push.APNsSandbox != nil {
+			p.check(field+".push.apns_sandbox", push.APNsSandbox.Validate())
+		}
+		if push.FCM != nil {
+			p.check(field+".push.fcm", push.FCM.Validate())
+		}
+		if push.WNS != nil {
+			p.check(field+".push.wns", push.WNS.Validate())
+		}
+		if (push.APNs != nil || push.APNsSandbox != nil || push.FCM != nil || push.WNS != nil) && a.SecretKey == "" {
+			p.add(field+".secret_key", "is required to read push tokens from ward")
+		}
+	}
+	p.check("database", c.Database.Validate())
+	p.address("http.addr", c.HTTP.Addr)
+	p.address("grpc.addr", c.GRPC.Addr)
+	if !c.Internal.Disabled {
+		p.address("internal.addr", c.Internal.Addr)
+	}
+	if !strings.HasPrefix(c.HTTP.WebhookPath, "/") {
+		p.add("http.webhook_path", "must start with /")
+	}
+	if c.Delivery.FullPushLimit < 1 {
+		p.add("delivery.full_push_limit", "must be positive")
+	}
+	if c.Delivery.Interval <= 0 || c.Push.Interval <= 0 {
+		p.add("delivery.interval", "delivery.interval and push.interval must be positive")
+	}
+	if c.Groups.MaxMembers < 2 {
+		p.add("groups.max_members", "must be at least 2")
+	}
+	if c.Messages.MaxTextBytes < 1 || c.Messages.MaxCustomBytes < 1 {
+		p.add("messages.max_text_bytes", "max_text_bytes and max_custom_bytes must be positive")
+	}
+	if c.Messages.RecallWindow < 0 || c.Messages.EditWindow < 0 {
+		p.add("messages.recall_window", "recall_window and edit_window must not be negative")
+	}
+	switch c.Filter.Mode {
+	case filter.Mask, filter.Reject:
+		if len(c.Filter.Words) == 0 {
+			p.add("filter.words", "must name word lists when the filter is on")
+		}
+	case filter.Off:
+	default:
+		p.add("filter.mode", "must be mask, reject or off")
+	}
+	if c.Limits.SendRate < 0 || c.Limits.SendRate > 0 && c.Limits.SendWindow <= 0 {
+		p.add("limits.send_rate", "must not be negative, with a positive send_window")
+	}
+	if c.Storage != nil {
+		p.check("storage", c.Storage.Validate())
+	}
+	if c.Sync.Margin <= 0 || c.Sync.Retention <= c.Sync.Margin || c.Sync.Housekeeping <= 0 {
+		p.add("sync", "margin, retention and housekeeping must be positive, with retention above margin")
+	}
+	if c.Users.OnDelete != "remove" && c.Users.OnDelete != "anonymize" {
+		p.add("users.on_delete", "must be remove or anonymize")
+	}
+	if c.IDs.Node < -1 || c.IDs.Node > 1023 {
+		p.add("ids.node", "must be -1 or 0 to 1023")
+	}
+	if len(p.list) == 0 {
+		return nil
+	}
+	return &veto.Error{Violations: p.list}
+}

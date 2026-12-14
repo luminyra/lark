@@ -1,0 +1,90 @@
+syntax = "proto3";
+
+package lark.chat.v1;
+
+import "google/protobuf/timestamp.proto";
+import "lark/chat/v1/resources.proto";
+
+option go_package = "github.com/luminyra/lark/api/gen/go/lark/chat/v1;chatv1";
+
+// Command numbers the frames of the chat service over pier: the high 16
+// bits are the service, 1, and the low 16 bits the method or push type.
+// A Request frame's payload is the method's request message, and the
+// Response's payload its response message, encoded as protobuf.
+enum Command {
+  COMMAND_UNSPECIFIED = 0;
+
+  // Requests, 0x0001xxxx with methods below 0x8000.
+
+  // SendMessageRequest, answered with SendMessageResponse.
+  COMMAND_SEND_MESSAGE = 65537; // 0x00010001
+  // MarkReadRequest, answered with MarkReadResponse.
+  COMMAND_MARK_READ = 65538; // 0x00010002
+  // TypingRequest, answered with TypingResponse.
+  COMMAND_TYPING = 65539; // 0x00010003
+  // SyncRequest, answered with SyncResponse.
+  COMMAND_SYNC = 65540; // 0x00010004
+  // PullMessagesRequest, answered with PullMessagesResponse.
+  COMMAND_PULL_MESSAGES = 65541; // 0x00010005
+  // RecallMessageRequest, answered with RecallMessageResponse.
+  COMMAND_RECALL_MESSAGE = 65542; // 0x00010006
+  // EditMessageRequest, answered with EditMessageResponse.
+  COMMAND_EDIT_MESSAGE = 65543; // 0x00010007
+
+  // Pushes, 0x00018xxx.
+
+  // MessagePush: a message or event of a conversation, with its seq.
+  COMMAND_MESSAGE_PUSH = 98305; // 0x00018001
+  // ConversationNotice: a large group has new messages up to max_seq.
+  COMMAND_CONVERSATION_NOTICE = 98306; // 0x00018002
+  // ReadReceipt: another member read up to read_seq.
+  COMMAND_READ_RECEIPT = 98307; // 0x00018003
+  // TypingNotice: another member is typing.
+  COMMAND_TYPING_NOTICE = 98308; // 0x00018004
+  // ChangeNotice: the user's change log grew; call Sync.
+  COMMAND_CHANGE_NOTICE = 98309; // 0x00018005
+}
+
+// MessagePush is the payload of COMMAND_MESSAGE_PUSH.
+message MessagePush {
+  Message message = 1;
+  // The conversation's type and member count, so that a client that does
+  // not know the conversation yet can show it before syncing.
+  ConversationType conversation_type = 2;
+}
+
+// ConversationNotice is the payload of COMMAND_CONVERSATION_NOTICE, sent to
+// the members of groups larger than delivery.full_push_limit instead of the
+// messages: pull from your last seq up to max_seq.
+message ConversationNotice {
+  int64 conversation_id = 1;
+  int64 max_seq = 2;
+  // The sender of the newest message, for an "x is talking" hint.
+  string sender_id = 3;
+}
+
+// ReadReceipt is the payload of COMMAND_READ_RECEIPT.
+message ReadReceipt {
+  int64 conversation_id = 1;
+  string user_id = 2;
+  int64 read_seq = 3;
+  google.protobuf.Timestamp read_time = 4;
+}
+
+// TypingNotice is the payload of COMMAND_TYPING_NOTICE. It is not stored;
+// treat typing as over after expire_time without another notice.
+message TypingNotice {
+  int64 conversation_id = 1;
+  string user_id = 2;
+  bool typing = 3;
+  google.protobuf.Timestamp expire_time = 4;
+}
+
+// ChangeNotice is the payload of COMMAND_CHANGE_NOTICE: the user's change
+// log has entries newer than the client's cursor, such as being added to a
+// conversation. Call Sync.
+message ChangeNotice {
+  // The conversation the newest change is about, as a hint.
+  int64 conversation_id = 1;
+  ChangeType type = 2;
+}

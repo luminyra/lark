@@ -1,0 +1,258 @@
+package chat
+
+import (
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// Kind says what a message holds.
+type Kind int8
+
+const (
+	Text   Kind = 1
+	Image  Kind = 2
+	File   Kind = 3
+	Audio  Kind = 4
+	Video  Kind = 5
+	Custom Kind = 6
+	// System tells of a change to the conversation.
+	System Kind = 7
+	// Recall withdraws the message at TargetSeq.
+	Recall Kind = 8
+	// Edit replaces the text of the message at TargetSeq.
+	Edit Kind = 9
+)
+
+// Counts reports whether messages of the kind count as unread: those that
+// users send, as opposed to events.
+func (k Kind) Counts() bool { return k >= Text && k <= Custom }
+
+// HasAttachment reports whether messages of the kind carry an attachment.
+func (k Kind) HasAttachment() bool { return k >= Image && k <= Video }
+
+// Attachment is an uploaded file that a message refers to.
+type Attachment struct {
+	Key          string `json:"key"`
+	ContentType  string `json:"content_type,omitempty"`
+	Size         int64  `json:"size,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Width        int32  `json:"width,omitempty"`
+	Height       int32  `json:"height,omitempty"`
+	DurationMS   int32  `json:"duration_ms,omitempty"`
+	ThumbnailKey string `json:"thumbnail_key,omitempty"`
+	Caption      string `json:"caption,omitempty"`
+}
+
+// CustomContent is the payload of a message kind that the app defines.
+type CustomContent struct {
+	Type         string `json:"type"`
+	Data         []byte `json:"data,omitempty"`
+	FallbackText string `json:"fallback_text,omitempty"`
+}
+
+// SystemType says what changed in a conversation.
+type SystemType int8
+
+const (
+	Created      SystemType = 1
+	Joined       SystemType = 2
+	Left         SystemType = 3
+	Removed      SystemType = 4
+	Updated      SystemType = 5
+	OwnerChanged SystemType = 6
+	RoleChanged  SystemType = 7
+)
+
+// SystemEvent is the content of a System message.
+type SystemEvent struct {
+	Type      SystemType `json:"type"`
+	ActorID   string     `json:"actor_id,omitempty"`
+	UserIDs   []string   `json:"user_ids,omitempty"`
+	Name      string     `json:"name,omitempty"`
+	AvatarKey string     `json:"avatar_key,omitempty"`
+	Role      Role       `json:"role,omitempty"`
+}
+
+// Content is what a message says. Which fields are set depends on its kind.
+type Content struct {
+	Text       string         `json:"text,omitempty"`
+	Attachment *Attachment    `json:"attachment,omitempty"`
+	Custom     *CustomContent `json:"custom,omitempty"`
+	System     *SystemEvent   `json:"system,omitempty"`
+}
+
+// Message is one entry of a conversation, numbered by Seq.
+type Message struct {
+	ID             int64
+	ConversationID int64
+	Seq            int64
+	// SenderID is empty for a System message without an actor and for the
+	// messages of an anonymized user.
+	SenderID    string
+	Kind        Kind
+	ClientMsgID string
+	Content     Content
+	// TargetSeq is the message a Recall or Edit changes.
+	TargetSeq int64
+	// MsgCount is the conversation's MsgCount after this message.
+	MsgCount  int64
+	Recalled  bool
+	EditedAt  time.Time
+	CreatedAt time.Time
+}
+
+// Limits bound what a message may hold.
+type Limits struct {
+	// MaxTextBytes bounds a text, a caption and a custom fallback text.
+	MaxTextBytes int
+	// MaxCustomBytes bounds the data of a custom message.
+	MaxCustomBytes int
+}
+
+// MaxClientMsgID is the longest client message ID.
+const MaxClientMsgID = 64
+
+// Draft is a message as its sender gives it.
+type Draft struct {
+	ClientMsgID string
+	Kind        Kind
+	Content     Content
+}
+
+// Validate checks a draft against limits, and that its attachments lie
+// under prefix, the object keys of its conversation.
+func (d Draft) Validate(limits Limits, prefix string) error {
+	if d.ClientMsgID == "" || len(d.ClientMsgID) > MaxClientMsgID || strings.ContainsFunc(d.ClientMsgID, isSpaceOrControl) {
+		return Invalid("client_msg_id", "client_msg_id must be 1 to 64 characters without spaces")
+	}
+	c := d.Content
+	if c.System != nil {
+		return Invalid("kind", "system messages are lark's own")
+	}
+	switch {
+	case d.Kind == Text:
+		if c.Attachment != nil || c.Custom != nil {
+			return Invalid("kind", "a text message has only text")
+		}
+		if strings.TrimSpace(c.Text) == "" {
+			return Invalid("text", "text is required")
+		}
+		return checkText("text", c.Text, limits)
+	case d.Kind.HasAttachment():
+		if c.Custom != nil || c.Text != "" {
+			return Invalid("kind", "an attachment message has only the attachment")
+		}
+		return c.Attachment.validate(limits, prefix)
+	case d.Kind == Custom:
+		if c.Attachment != nil || c.Text != "" {
+			return Invalid("kind", "a custom message has only its custom payload")
+		}
+		if c.Custom == nil || c.Custom.Type == "" || len(c.Custom.Type) > 64 {
+			return Invalid("custom.type", "custom.type must be 1 to 64 characters")
+		}
+		if len(c.Custom.Data) > limits.MaxCustomBytes {
+			return TooLarge("custom.data")
+		}
+		return checkText("custom.fallback_text", c.Custom.FallbackText, limits)
+	}
+	return Invalid("kind", "kind must be text, image, file, audio, video or custom")
+}
+
+func (a *Attachment) validate(limits Limits, prefix string) error {
+	if a == nil || a.Key == "" {
+		return Invalid("attachment.key", "attachment.key is required")
+	}
+	if !strings.HasPrefix(a.Key, prefix) {
+		return Invalid("attachment.key", "attachment.key must be an upload of this conversation")
+	}
+	if a.ThumbnailKey != "" && !strings.HasPrefix(a.ThumbnailKey, prefix) {
+		return Invalid("attachment.thumbnail_key", "attachment.thumbnail_key must be an upload of this conversation")
+	}
+	if a.Size < 0 || a.Width < 0 || a.Height < 0 || a.DurationMS < 0 {
+		return Invalid("attachment", "sizes and lengths must not be negative")
+	}
+	if len(a.Name) > 255 || len(a.ContentType) > 255 {
+		return Invalid("attachment.name", "attachment.name and content_type must be at most 255 bytes")
+	}
+	return checkText("attachment.caption", a.Caption, limits)
+}
+
+func checkText(field, text string, limits Limits) error {
+	if len(text) > limits.MaxTextBytes {
+		return TooLarge(field)
+	}
+	if !utf8.ValidString(text) {
+		return Invalid(field, field+" must be UTF-8")
+	}
+	return nil
+}
+
+func isSpaceOrControl(r rune) bool { return r <= ' ' || r == 0x7f }
+
+// Preview returns what a push notification may show of the message: its
+// text, caption or fallback text. Attachments without a caption have none.
+func (c Content) Preview() string {
+	switch {
+	case c.Text != "":
+		return c.Text
+	case c.Attachment != nil:
+		return c.Attachment.Caption
+	case c.Custom != nil:
+		return c.Custom.FallbackText
+	}
+	return ""
+}
+
+// Texts returns the texts of the content that a word filter checks, by
+// field.
+func (c *Content) Texts() map[string]*string {
+	texts := map[string]*string{}
+	if c.Text != "" {
+		texts["text"] = &c.Text
+	}
+	if c.Attachment != nil && c.Attachment.Caption != "" {
+		texts["attachment.caption"] = &c.Attachment.Caption
+	}
+	if c.Custom != nil && c.Custom.FallbackText != "" {
+		texts["custom.fallback_text"] = &c.Custom.FallbackText
+	}
+	return texts
+}
+
+// CanRecall reports whether user, a member with role, may recall m at now:
+// its sender within window, or the owner or an admin of a group when
+// moderators may.
+func (m Message) CanRecall(user string, role Role, group, moderators bool, window time.Duration, now time.Time) error {
+	if !m.Kind.Counts() {
+		return ErrNotRecallable
+	}
+	if m.Recalled {
+		return ErrNotRecallable
+	}
+	if group && moderators && (role == Owner || role == Admin) {
+		return nil
+	}
+	if m.SenderID != user {
+		return ErrForbidden
+	}
+	if window > 0 && now.Sub(m.CreatedAt) > window {
+		return ErrRecallExpired
+	}
+	return nil
+}
+
+// CanEdit reports whether user may edit m at now: their own text message,
+// not recalled, within window.
+func (m Message) CanEdit(user string, window time.Duration, now time.Time) error {
+	if m.Kind != Text || m.Recalled {
+		return ErrNotEditable
+	}
+	if m.SenderID != user {
+		return ErrForbidden
+	}
+	if window > 0 && now.Sub(m.CreatedAt) > window {
+		return ErrEditExpired
+	}
+	return nil
+}
