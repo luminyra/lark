@@ -251,7 +251,7 @@ func (s *Store) Views(ctx context.Context, app, user string, after *chats.ViewPo
 	rows, err := s.db.List[row](ctx, `
 		SELECT `+columns("c", "c__", conversationNames)+`, `+columns("m", "m__", memberNames)+`
 		FROM members m JOIN conversations c ON c.id = m.conversation_id
-		WHERE m.app_id = @app AND m.user_id = @u AND (NOT @after OR (c.updated_at, c.id) < (@at, @id))
+		WHERE m.app_id = @app AND m.user_id = @u AND NOT m.hidden AND (NOT @after OR (c.updated_at, c.id) < (@at, @id))
 		ORDER BY c.updated_at DESC, c.id DESC LIMIT @limit`, args)
 	views := make([]chat.View, len(rows))
 	for i, r := range rows {

@@ -130,7 +130,11 @@ func (f *Frames) message(ctx context.Context, payload []byte) error {
 	}
 	users := make([]string, 0, len(members)+len(e.Also))
 	for _, m := range members {
-		users = append(users, m.UserID)
+		// The members are read as the relay forwards the message: one who
+		// joined since gets nothing from before.
+		if m.JoinSeq <= e.Message.Seq {
+			users = append(users, m.UserID)
+		}
 	}
 	users = append(users, e.Also...)
 	slices.Sort(users)

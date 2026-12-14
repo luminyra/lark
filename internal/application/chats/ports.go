@@ -56,8 +56,8 @@ type Store interface {
 	DeleteMember(ctx context.Context, conversation int64, user string) error
 	// Unhide shows a conversation again to the members who hid it.
 	Unhide(ctx context.Context, conversation int64) error
-	// Views reads up to limit of the user's conversations, most recently
-	// updated first, after the given position, if any.
+	// Views reads up to limit of the user's conversations that they did not
+	// hide, most recently updated first, after the given position, if any.
 	Views(ctx context.Context, app, user string, after *ViewPosition, limit int) ([]chat.View, error)
 	// ConversationIDs returns the IDs of every conversation the user is in.
 	ConversationIDs(ctx context.Context, app, user string) ([]int64, error)

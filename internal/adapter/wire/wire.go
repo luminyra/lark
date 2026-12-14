@@ -146,7 +146,7 @@ func Draft(r *chatv1.SendMessageRequest) chats.SendInput {
 	}
 	return chats.SendInput{
 		ConversationID: r.GetConversationId(), PeerID: r.GetPeerId(),
-		Draft: chat.Draft{ClientMsgID: r.GetClientMsgId(), Kind: chat.Kind(r.GetKind()), Content: content},
+		ClientMsgID: r.GetClientMsgId(), Kind: chat.Kind(r.GetKind()), Content: content,
 	}
 }
 

@@ -189,7 +189,7 @@ func (p *Push) notify(ctx context.Context, payload []byte) error {
 	muted := 0
 	for _, m := range members {
 		switch {
-		case m.UserID == e.SenderID:
+		case m.UserID == e.SenderID, m.JoinSeq > e.Seq:
 		case m.Muted:
 			muted++
 		default:
