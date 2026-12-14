@@ -1,0 +1,66 @@
+services:
+  lark:
+    build:
+      # The Luminyra workspace root, so the build uses its go.work.
+      context: ../..
+      dockerfile: lark/Dockerfile
+      args:
+        GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+    # lark reads its whole configuration, secrets included, from one file:
+    # lark.local.yaml, which dev.sh writes for local development.
+    command: ["-config", "/etc/lark/lark.yaml"]
+    volumes:
+      - ./lark.local.yaml:/etc/lark/lark.yaml:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9090:9090"
+      # /metrics and the probes, which clients must not reach.
+      - "127.0.0.1:9100:9100"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: lark
+      POSTGRES_USER: lark
+      # The password in lark.local.yaml's database.password.
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    ports:
+      - target: 5432
+        host_ip: 127.0.0.1
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "lark", "-d", "lark"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # The NATS that pier and lark share: requests, frames, routes and rate
+  # limits. pier connects to it too.
+  nats:
+    image: nats:2.12-alpine
+    command: ["--jetstream", "--store_dir", "/data", "--http_port", "8222"]
+    ports:
+      - "127.0.0.1:4222:4222"
+    volumes:
+      - nats:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+secrets:
+  postgres_password:
+    file: ./postgres-password
+
+volumes:
+  postgres:
+  nats:
