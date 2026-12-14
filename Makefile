@@ -9,7 +9,7 @@ WORKSPACE := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../go.work)
 export GOWORK ?= $(if $(wildcard $(WORKSPACE)),$(WORKSPACE),off)
 
 .DEFAULT_GOAL := help
-.PHONY: help generate fmt fmt-check tidy vet fix lint test cover check integration dev run build image
+.PHONY: help generate fmt fmt-check tidy vet fix caskvet lint test cover check integration dev run build image
 
 help: ## List the available targets
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  %-12s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -32,6 +32,9 @@ vet: ## Run Go static analysis, the integration tests included
 fix: ## Fail if go fix would change a file (the CI gate)
 	@out=$$($(GO) fix -diff ./...); if [ -n "$$out" ]; then printf '%s\n' "$$out"; exit 1; fi
 
+caskvet: ## Check transaction context propagation, the integration tests included
+	GOFLAGS=-tags=integration $(GO) tool caskvet ./...
+
 lint: ## Run golangci-lint with .golangci.yml (not part of check)
 	golangci-lint run ./...
 
@@ -44,7 +47,7 @@ cover: ## Check unit, integration and end-to-end statement coverage with the rac
 	awk '!/\.pb\.go:/' "$$out" > "$$source"; \
 	$(GO) tool cover -func="$$source" | awk -v min="$(COVER_MIN)" '/^total:/ { print "source coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }'
 
-check: fmt-check tidy vet fix test cover ## Run the repository checks
+check: fmt-check tidy vet fix caskvet test cover ## Run the repository checks
 
 integration: ## Run integration and end-to-end tests against a disposable PostgreSQL
 	./deploy/integration.sh "$(GO)"

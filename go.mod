@@ -12,11 +12,11 @@ require (
 	github.com/luminyra/conf/consul v0.3.0
 	github.com/luminyra/dove v0.4.0
 	github.com/luminyra/dove/nats v0.4.0
-	github.com/luminyra/dove/outbox v0.2.0
+	github.com/luminyra/dove/outbox v0.3.0
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.3.0
 	github.com/luminyra/memo v0.3.0
-	github.com/luminyra/moor v0.2.0
+	github.com/luminyra/moor v0.3.0
 	github.com/luminyra/moor/nats v0.2.0
 	github.com/luminyra/obs/otelcask v0.1.1
 	github.com/luminyra/obs/oteldove v0.2.0
@@ -57,6 +57,7 @@ require (
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/klauspost/compress v1.20.0 // indirect
+	github.com/luminyra/cask/caskvet v0.2.0 // indirect
 	github.com/luminyra/coll v0.1.2 // indirect
 	github.com/luminyra/conc v0.3.0 // indirect
 	github.com/luminyra/disc v0.3.0 // indirect
@@ -81,10 +82,14 @@ require (
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
+	golang.org/x/tools v0.53.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
 )
+
+tool github.com/luminyra/cask/caskvet/cmd/caskvet
