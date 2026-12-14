@@ -1,0 +1,574 @@
+//go:build integration
+
+package chats_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/luminyra/lark/internal/adapter/persistence"
+	"github.com/luminyra/lark/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/lark/internal/domain/chat"
+	"github.com/luminyra/ordo"
+)
+
+var errInjected = errors.New("injected failure")
+
+// injector fails the at-th call it sees, counting from 1, while it is
+// armed.
+type injector struct {
+	mu    sync.Mutex
+	armed bool
+	calls int
+	at    int
+}
+
+func (f *injector) fail() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.armed {
+		return nil
+	}
+	f.calls++
+	if f.calls == f.at {
+		return errInjected
+	}
+	return nil
+}
+
+func (f *injector) arm(at int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.armed, f.calls, f.at = true, 0, at
+}
+
+func (f *injector) disarm() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.armed = false
+}
+
+type faultySequencer struct {
+	next chats.Sequencer
+	f    *injector
+}
+
+func (s faultySequencer) Next(ctx context.Context, key string) (int64, error) {
+	if err := s.f.fail(); err != nil {
+		return 0, err
+	}
+	return s.next.Next(ctx, key)
+}
+
+type ids struct {
+	mu   sync.Mutex
+	last int64
+	f    *injector
+}
+
+func (i *ids) Next() (int64, error) {
+	if err := i.f.fail(); err != nil {
+		return 0, err
+	}
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.last++
+	return i.last, nil
+}
+
+// events records what the use cases stage.
+type events struct {
+	mu       sync.Mutex
+	f        *injector
+	messages []chats.MessageEvent
+	receipts []chats.ReceiptEvent
+	changes  []chats.ChangeEvent
+	notices  []chats.NotifyEvent
+	typing   []chats.TypingEvent
+	forgot   []string
+}
+
+func (e *events) Message(_ context.Context, m chats.MessageEvent) error {
+	if err := e.f.fail(); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.messages = append(e.messages, m)
+	return nil
+}
+
+func (e *events) Receipt(_ context.Context, r chats.ReceiptEvent) error {
+	if err := e.f.fail(); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.receipts = append(e.receipts, r)
+	return nil
+}
+
+func (e *events) Changes(_ context.Context, c chats.ChangeEvent) error {
+	if err := e.f.fail(); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.changes = append(e.changes, c)
+	return nil
+}
+
+func (e *events) Notify(_ context.Context, n chats.NotifyEvent) error {
+	if err := e.f.fail(); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.notices = append(e.notices, n)
+	return nil
+}
+
+func (e *events) Typing(_ context.Context, t chats.TypingEvent) error {
+	if err := e.f.fail(); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.typing = append(e.typing, t)
+	return nil
+}
+
+func (e *events) Forget(_ context.Context, app, user string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.forgot = append(e.forgot, app+"/"+user)
+}
+
+type limiter struct{ allow bool }
+
+func (l *limiter) Allow(context.Context, string) bool { return l.allow }
+
+type wordFilter struct{}
+
+func (wordFilter) Check(text string) (string, error) {
+	if strings.Contains(text, "bad") {
+		return "", chat.ErrRejected
+	}
+	return text, nil
+}
+
+type bucket struct{ f *injector }
+
+func (b bucket) PresignPut(key string, size int64, contentType string) (chats.Upload, error) {
+	if err := b.f.fail(); err != nil {
+		return chats.Upload{}, err
+	}
+	return chats.Upload{Key: key, Method: "PUT", URL: "https://bucket/" + key}, nil
+}
+
+func (b bucket) PresignPost(key string, size int64, contentType string) (chats.Upload, error) {
+	if err := b.f.fail(); err != nil {
+		return chats.Upload{}, err
+	}
+	return chats.Upload{Key: key, Method: "POST", URL: "https://bucket/", Fields: map[string]string{"key": key}}, nil
+}
+
+func (b bucket) PresignGet(key string) (string, time.Time, error) {
+	if err := b.f.fail(); err != nil {
+		return "", time.Time{}, err
+	}
+	return "https://bucket/" + key, time.Now(), nil
+}
+
+type fixture struct {
+	svc    *chats.Service
+	f      *injector
+	events *events
+	limit  *limiter
+}
+
+func setup(t *testing.T, change func(*chats.Options)) *fixture {
+	t.Helper()
+	f := &injector{}
+	seq, err := ordo.NewSequencer(&ordo.MemoryStore{}, ordo.SequencerConfig{Block: 1, Prefetch: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := &events{f: f}
+	limit := &limiter{allow: true}
+	o := chats.Options{
+		Store: faultyStore{next: persistence.New(dbtest.DB(t)), f: f}, Sequencer: faultySequencer{next: seq, f: f},
+		IDs: &ids{f: f}, Events: ev, Typing: ev, PushTargets: ev, Filter: wordFilter{}, SendLimit: limit,
+		Storage: bucket{f: f}, Groups: chat.GroupRules{MaxMembers: 5},
+		Uploads:          chats.UploadRules{chat.Image: {MaxSize: 100, ContentTypes: []string{"image/*"}}, chat.File: {MaxSize: 100}},
+		ModeratorsRecall: true, GroupReceipts: true, LargeGroup: 4, AnonymizeDeleted: true,
+		RecallWindow: time.Hour, EditWindow: time.Hour,
+	}
+	if change != nil {
+		change(&o)
+	}
+	svc, err := chats.New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &fixture{svc: svc, f: f, events: ev, limit: limit}
+}
+
+// faults runs op with a failure at each call in turn, until it succeeds,
+// and checks that each failure is returned. Every op runs in transactions
+// or reads, so a failed run leaves nothing behind.
+func (fx *fixture) faults(t *testing.T, name string, op func() error) {
+	t.Helper()
+	defer fx.f.disarm()
+	for at := 1; ; at++ {
+		fx.f.arm(at)
+		err := op()
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, errInjected) {
+			t.Fatalf("%s with a failure at call %d: %v", name, at, err)
+		}
+		if at > 200 {
+			t.Fatalf("%s never succeeds", name)
+		}
+	}
+}
+
+func caller(user string) chats.Caller {
+	return chats.Caller{App: "app", User: user, Session: "s-" + user}
+}
+
+func text(id, s string) chat.Draft {
+	return chat.Draft{ClientMsgID: id, Kind: chat.Text, Content: chat.Content{Text: s}}
+}
+
+func wantErr(t *testing.T, what string, err, want error) {
+	t.Helper()
+	if !errors.Is(err, want) {
+		t.Fatalf("%s: %v, want %v", what, err, want)
+	}
+}
+
+func TestUseCasesSurviveFailures(t *testing.T) {
+	fx := setup(t, nil)
+	ctx := t.Context()
+	alice, bob, carol, dave := caller("alice"), caller("bob"), caller("carol"), caller("dave")
+
+	var direct chat.View
+	fx.faults(t, "CreateDirect", func() (err error) {
+		direct, err = fx.svc.CreateDirect(ctx, alice, "bob")
+		return err
+	})
+	var sent chat.Message
+	fx.faults(t, "Send", func() (err error) {
+		sent, _, err = fx.svc.Send(ctx, alice, chats.SendInput{ConversationID: direct.Conversation.ID, Draft: text("m1", "hello")})
+		return err
+	})
+	fx.faults(t, "Send to a peer", func() (err error) {
+		_, _, err = fx.svc.Send(ctx, carol, chats.SendInput{PeerID: "alice", Draft: text("m1", "hi")})
+		return err
+	})
+	fx.faults(t, "Pull", func() error {
+		_, err := fx.svc.Pull(ctx, bob, direct.Conversation.ID, 0, 0, true)
+		return err
+	})
+	fx.faults(t, "MarkRead", func() error {
+		_, _, err := fx.svc.MarkRead(ctx, bob, direct.Conversation.ID, sent.Seq)
+		return err
+	})
+	fx.faults(t, "Typing", func() error { return fx.svc.Typing(ctx, bob, direct.Conversation.ID, true) })
+	fx.faults(t, "Edit", func() error {
+		_, err := fx.svc.Edit(ctx, alice, direct.Conversation.ID, sent.Seq, "hello!")
+		return err
+	})
+	fx.faults(t, "Recall", func() error {
+		_, err := fx.svc.Recall(ctx, alice, direct.Conversation.ID, sent.Seq)
+		return err
+	})
+
+	var group chat.View
+	fx.faults(t, "CreateGroup", func() (err error) {
+		group, err = fx.svc.CreateGroup(ctx, alice, chats.GroupInput{Name: "Team", AvatarKey: "app/avatars/x", MemberIDs: []string{"bob", "carol"}})
+		return err
+	})
+	id := group.Conversation.ID
+	fx.faults(t, "Get", func() error { _, err := fx.svc.Get(ctx, bob, id); return err })
+	fx.faults(t, "List", func() error { _, _, err := fx.svc.List(ctx, bob, 1, ""); return err })
+	fx.faults(t, "ListMembers", func() error { _, _, err := fx.svc.ListMembers(ctx, bob, id, 1, ""); return err })
+	fx.faults(t, "AddMembers", func() error { _, err := fx.svc.AddMembers(ctx, alice, id, []string{"dave"}); return err })
+	name := "Renamed"
+	fx.faults(t, "UpdateGroup", func() error { _, err := fx.svc.UpdateGroup(ctx, alice, id, &name, nil); return err })
+	fx.faults(t, "SetRole", func() error { return fx.svc.SetRole(ctx, alice, id, "bob", chat.Admin) })
+	fx.faults(t, "SetMuted", func() error { return fx.svc.SetMuted(ctx, carol, id, true) })
+	fx.faults(t, "Hide", func() error { return fx.svc.Hide(ctx, carol, id) })
+	fx.faults(t, "Send in a group", func() error {
+		_, _, err := fx.svc.Send(ctx, dave, chats.SendInput{ConversationID: id, Draft: text("d1", "hi all")})
+		return err
+	})
+	fx.faults(t, "MarkRead in a group", func() error { _, _, err := fx.svc.MarkRead(ctx, carol, id, 0); return err })
+	fx.faults(t, "RemoveMember", func() error { return fx.svc.RemoveMember(ctx, bob, id, "dave") })
+	fx.faults(t, "Transfer", func() error { return fx.svc.Transfer(ctx, alice, id, "carol") })
+	fx.faults(t, "Leave", func() error { return fx.svc.Leave(ctx, carol, id) })
+	fx.faults(t, "CreateUpload", func() error {
+		_, err := fx.svc.CreateUpload(ctx, bob, chats.UploadInput{ConversationID: id, Kind: chat.Image, ContentType: "image/png", Size: 10})
+		return err
+	})
+	fx.faults(t, "DownloadURL", func() error {
+		_, _, err := fx.svc.DownloadURL(ctx, bob, id, fmt.Sprintf("app/%d/x", id))
+		return err
+	})
+	var cursor string
+	fx.faults(t, "Sync from nothing", func() error {
+		r, err := fx.svc.Sync(ctx, bob, "", 0)
+		cursor = r.Cursor
+		return err
+	})
+	fx.faults(t, "Sync", func() error { _, err := fx.svc.Sync(ctx, bob, cursor, 1); return err })
+	fx.faults(t, "UserChanged", func() error { return fx.svc.UserChanged(ctx, "app", "bob", "Bob") })
+	fx.faults(t, "Housekeep", func() error { return fx.svc.Housekeep(ctx) })
+	fx.faults(t, "UserDeleted", func() error { return fx.svc.UserDeleted(ctx, "app", "alice") })
+	fx.faults(t, "Disband", func() error { return fx.svc.Disband(ctx, bob, id) })
+	if len(fx.events.forgot) == 0 {
+		t.Error("deleting a user forgot no push tokens")
+	}
+}
+
+func TestRefusals(t *testing.T) {
+	fx := setup(t, nil)
+	ctx := t.Context()
+	alice, bob, carol := caller("alice"), caller("bob"), caller("carol")
+	_, err := fx.svc.CreateDirect(ctx, alice, "alice")
+	wantErr(t, "direct with oneself", err, chat.ErrInvalid)
+	_, err = fx.svc.CreateDirect(ctx, alice, "")
+	wantErr(t, "direct without a peer", err, chat.ErrInvalid)
+	direct, err := fx.svc.CreateDirect(ctx, alice, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := fx.svc.CreateDirect(ctx, bob, "alice")
+	if err != nil || again.Conversation.ID != direct.Conversation.ID || again.Member.UserID != "bob" {
+		t.Fatalf("the pair's conversation again: %+v, %v", again, err)
+	}
+	d := direct.Conversation.ID
+
+	_, _, err = fx.svc.Send(ctx, alice, chats.SendInput{Draft: text("x", "x")})
+	wantErr(t, "send nowhere", err, chat.ErrInvalid)
+	_, _, err = fx.svc.Send(ctx, alice, chats.SendInput{PeerID: "alice", Draft: text("x", "x")})
+	wantErr(t, "send to oneself", err, chat.ErrInvalid)
+	_, _, err = fx.svc.Send(ctx, alice, chats.SendInput{ConversationID: d, Draft: text("x", "bad word")})
+	wantErr(t, "filtered", err, chat.ErrRejected)
+	_, _, err = fx.svc.Send(ctx, alice, chats.SendInput{ConversationID: d, ClientMsgID: "x", Kind: chat.Text})
+	wantErr(t, "empty", err, chat.ErrInvalid)
+	_, _, err = fx.svc.Send(ctx, carol, chats.SendInput{ConversationID: d, Draft: text("x", "x")})
+	wantErr(t, "stranger sends", err, chat.ErrNotMember)
+	_, _, err = fx.svc.Send(ctx, chats.Caller{App: "other", User: "alice"}, chats.SendInput{ConversationID: d, Draft: text("x", "x")})
+	wantErr(t, "other app sends", err, chat.ErrNotFound)
+	fx.limit.allow = false
+	_, _, err = fx.svc.Send(ctx, alice, chats.SendInput{ConversationID: d, Draft: text("x", "x")})
+	wantErr(t, "limited send", err, chat.ErrRateLimited)
+	_, err = fx.svc.Recall(ctx, alice, d, 1)
+	wantErr(t, "limited recall", err, chat.ErrRateLimited)
+	fx.limit.allow = true
+
+	m, _, err := fx.svc.Send(ctx, alice, chats.SendInput{ConversationID: d, Draft: text("m1", "one")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = fx.svc.Recall(ctx, alice, d, 0)
+	wantErr(t, "recall seq 0", err, chat.ErrInvalid)
+	_, err = fx.svc.Recall(ctx, alice, 0, 1)
+	wantErr(t, "recall without a conversation", err, chat.ErrInvalid)
+	_, err = fx.svc.Edit(ctx, alice, d, m.Seq, "")
+	wantErr(t, "edit to nothing", err, chat.ErrInvalid)
+	_, err = fx.svc.Edit(ctx, alice, d, m.Seq, "bad")
+	wantErr(t, "edit to a filtered word", err, chat.ErrRejected)
+	_, err = fx.svc.Recall(ctx, bob, d, m.Seq)
+	wantErr(t, "recall the peer's", err, chat.ErrForbidden)
+	_, err = fx.svc.Pull(ctx, alice, d, 0, -1, false)
+	wantErr(t, "negative limit", err, chat.ErrInvalid)
+	_, _, err = fx.svc.MarkRead(ctx, alice, d, -1)
+	wantErr(t, "negative read", err, chat.ErrInvalid)
+	err = fx.svc.Typing(ctx, carol, d, true)
+	wantErr(t, "stranger types", err, chat.ErrNotMember)
+
+	// Group refusals.
+	_, err = fx.svc.CreateGroup(ctx, alice, chats.GroupInput{Name: " "})
+	wantErr(t, "nameless group", err, chat.ErrInvalid)
+	_, err = fx.svc.CreateGroup(ctx, alice, chats.GroupInput{Name: "x", AvatarKey: "app/1/x"})
+	wantErr(t, "avatar of a conversation", err, chat.ErrInvalid)
+	_, err = fx.svc.CreateGroup(ctx, alice, chats.GroupInput{Name: "x", MemberIDs: []string{"1", "2", "3", "4", "5"}})
+	wantErr(t, "group too large", err, chat.ErrGroupFull)
+	_, err = fx.svc.CreateGroup(ctx, alice, chats.GroupInput{Name: "x", MemberIDs: []string{"a b"}})
+	wantErr(t, "bad member", err, chat.ErrInvalid)
+	g, err := fx.svc.CreateGroup(ctx, alice, chats.GroupInput{Name: "Team", MemberIDs: []string{"bob"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := g.Conversation.ID
+	_, err = fx.svc.AddMembers(ctx, alice, d, []string{"x"})
+	wantErr(t, "add to a direct conversation", err, chat.ErrNotGroup)
+	_, err = fx.svc.AddMembers(ctx, alice, id, nil)
+	wantErr(t, "add nobody", err, chat.ErrInvalid)
+	added, err := fx.svc.AddMembers(ctx, alice, id, []string{"bob"})
+	if err != nil || len(added) != 0 {
+		t.Fatalf("add a member again: %v, %v", added, err)
+	}
+	_, err = fx.svc.AddMembers(ctx, alice, id, []string{"1", "2", "3", "4"})
+	wantErr(t, "add too many", err, chat.ErrGroupFull)
+	_, err = fx.svc.UpdateGroup(ctx, bob, id, nil, nil)
+	wantErr(t, "member renames", err, chat.ErrForbidden)
+	bad := ""
+	_, err = fx.svc.UpdateGroup(ctx, alice, id, &bad, nil)
+	wantErr(t, "empty name", err, chat.ErrInvalid)
+	err = fx.svc.RemoveMember(ctx, alice, id, "alice")
+	wantErr(t, "remove oneself", err, chat.ErrInvalid)
+	err = fx.svc.RemoveMember(ctx, alice, id, "")
+	wantErr(t, "remove nobody", err, chat.ErrInvalid)
+	err = fx.svc.RemoveMember(ctx, bob, id, "alice")
+	wantErr(t, "member removes the owner", err, chat.ErrForbidden)
+	err = fx.svc.RemoveMember(ctx, alice, id, "zed")
+	wantErr(t, "remove a stranger", err, chat.ErrNotMember)
+	err = fx.svc.SetRole(ctx, alice, id, "bob", chat.Owner)
+	wantErr(t, "make an owner", err, chat.ErrInvalid)
+	err = fx.svc.SetRole(ctx, alice, id, "alice", chat.Admin)
+	wantErr(t, "own role", err, chat.ErrForbidden)
+	err = fx.svc.Transfer(ctx, bob, id, "alice")
+	wantErr(t, "member transfers", err, chat.ErrForbidden)
+	err = fx.svc.Transfer(ctx, alice, id, "alice")
+	wantErr(t, "transfer to oneself", err, chat.ErrInvalid)
+	err = fx.svc.Transfer(ctx, alice, id, "zed")
+	wantErr(t, "transfer to a stranger", err, chat.ErrNotMember)
+	err = fx.svc.Disband(ctx, bob, id)
+	wantErr(t, "member disbands", err, chat.ErrForbidden)
+	err = fx.svc.Leave(ctx, alice, d)
+	wantErr(t, "leave a direct conversation", err, chat.ErrNotGroup)
+	_, _, err = fx.svc.List(ctx, alice, 0, "%%%")
+	wantErr(t, "bad page token", err, chat.ErrInvalid)
+	_, _, err = fx.svc.List(ctx, alice, -1, "")
+	wantErr(t, "negative page size", err, chat.ErrInvalid)
+	_, _, err = fx.svc.ListMembers(ctx, alice, id, 0, "%%%")
+	wantErr(t, "bad member token", err, chat.ErrInvalid)
+
+	// Pages of conversations.
+	views, next, err := fx.svc.List(ctx, alice, 1, "")
+	if err != nil || len(views) != 1 || next == "" {
+		t.Fatalf("first page: %v %q %v", views, next, err)
+	}
+	views, next, err = fx.svc.List(ctx, alice, 1, next)
+	if err != nil || len(views) != 1 || next != "" {
+		t.Fatalf("second page: %v %q %v", views, next, err)
+	}
+
+	// Uploads.
+	_, err = fx.svc.CreateUpload(ctx, alice, chats.UploadInput{ConversationID: id, Kind: chat.Text})
+	wantErr(t, "upload text", err, chat.ErrInvalid)
+	_, err = fx.svc.CreateUpload(ctx, alice, chats.UploadInput{ConversationID: id, Kind: chat.Image, ContentType: "image/png", Size: 101})
+	wantErr(t, "upload too large", err, chat.ErrUploadRefused)
+	_, err = fx.svc.CreateUpload(ctx, alice, chats.UploadInput{ConversationID: id, Kind: chat.Video, ContentType: "video/mp4", Size: 1})
+	wantErr(t, "upload without a rule", err, chat.ErrUploadRefused)
+	_, err = fx.svc.CreateUpload(ctx, alice, chats.UploadInput{ConversationID: -1, Kind: chat.Image, ContentType: "image/png", Size: 1})
+	wantErr(t, "negative conversation", err, chat.ErrInvalid)
+	_, err = fx.svc.CreateUpload(ctx, alice, chats.UploadInput{Kind: chat.File, ContentType: "text/plain", Size: 1})
+	wantErr(t, "file without a conversation", err, chat.ErrInvalid)
+	u, err := fx.svc.CreateUpload(ctx, alice, chats.UploadInput{Kind: chat.Image, ContentType: "image/png", Size: 1, Post: true})
+	if err != nil || u.Method != "POST" || !strings.HasPrefix(u.Key, "app/avatars/") {
+		t.Fatalf("avatar upload %+v, %v", u, err)
+	}
+	_, _, err = fx.svc.DownloadURL(ctx, alice, id, "app/2/x")
+	wantErr(t, "foreign download", err, chat.ErrInvalid)
+
+	// Sync refusals.
+	_, err = fx.svc.Sync(ctx, alice, "1.!!!", 0)
+	wantErr(t, "bad cursor", err, chat.ErrInvalidCursor)
+	_, err = fx.svc.Sync(ctx, alice, "", -1)
+	wantErr(t, "negative sync limit", err, chat.ErrInvalid)
+}
+
+func TestWithoutOptionalAdapters(t *testing.T) {
+	fx := setup(t, func(o *chats.Options) {
+		o.Storage, o.Filter, o.SendLimit, o.Typing, o.PushTargets = nil, nil, nil, nil, nil
+		o.HidePreviews, o.ModeratorsRecall = true, false
+	})
+	ctx := t.Context()
+	_, err := fx.svc.CreateUpload(ctx, caller("a"), chats.UploadInput{Kind: chat.Image})
+	wantErr(t, "uploads off", err, chat.ErrUploadsOff)
+	_, _, err = fx.svc.DownloadURL(ctx, caller("a"), 1, "k")
+	wantErr(t, "downloads off", err, chat.ErrUploadsOff)
+	m, _, err := fx.svc.Send(ctx, caller("a"), chats.SendInput{PeerID: "b", Draft: text("1", "bad words pass")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.svc.Typing(ctx, caller("a"), m.ConversationID, true); err != nil {
+		t.Fatal(err)
+	}
+	fx.svc.SessionEnded(ctx, "app", "a")
+	if n := fx.events.notices[len(fx.events.notices)-1]; n.Preview != "" {
+		t.Errorf("preview %q with previews hidden", n.Preview)
+	}
+	if _, err := chats.New(chats.Options{}); err == nil {
+		t.Error("New without a store")
+	}
+}
+
+func TestOwnerLeavesAndLastMemberDisbands(t *testing.T) {
+	fx := setup(t, nil)
+	ctx := t.Context()
+	g, err := fx.svc.CreateGroup(ctx, caller("alice"), chats.GroupInput{Name: "Pair", MemberIDs: []string{"bob"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.svc.Leave(ctx, caller("alice"), g.Conversation.ID); err != nil {
+		t.Fatal(err)
+	}
+	v, err := fx.svc.Get(ctx, caller("bob"), g.Conversation.ID)
+	if err != nil || v.Conversation.OwnerID != "bob" || v.Member.Role != chat.Owner {
+		t.Fatalf("after the owner left: %+v, %v", v, err)
+	}
+	if err := fx.svc.Leave(ctx, caller("bob"), g.Conversation.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.svc.Get(ctx, caller("bob"), g.Conversation.ID); !errors.Is(err, chat.ErrNotFound) {
+		t.Fatalf("the last member left: %v", err)
+	}
+}
+
+func TestConcurrentSendsKeepOrder(t *testing.T) {
+	fx := setup(t, nil)
+	ctx := t.Context()
+	g, err := fx.svc.CreateGroup(ctx, caller("u0"), chats.GroupInput{Name: "Busy", MemberIDs: []string{"u1", "u2", "u3"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for u := range 4 {
+		wg.Go(func() {
+			for i := range 10 {
+				if _, _, err := fx.svc.Send(ctx, caller(fmt.Sprint("u", u)), chats.SendInput{ConversationID: g.Conversation.ID, Draft: text(fmt.Sprint(i), "x")}); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	// The events were staged in the order of their seqs.
+	var last int64
+	for _, m := range fx.events.messages {
+		if m.Message.ConversationID != g.Conversation.ID {
+			continue
+		}
+		if m.Message.Seq <= last {
+			t.Fatalf("seq %d staged after %d", m.Message.Seq, last)
+		}
+		last = m.Message.Seq
+	}
+	if last != 41 {
+		t.Fatalf("last seq %d", last)
+	}
+}

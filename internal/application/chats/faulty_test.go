@@ -1,0 +1,262 @@
+//go:build integration
+
+package chats_test
+
+import (
+	"context"
+	"time"
+
+	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/lark/internal/domain/chat"
+)
+
+// faultyStore fails the call that its injector picks.
+type faultyStore struct {
+	next chats.Store
+	f    *injector
+}
+
+func (s faultyStore) Tx(ctx context.Context, fn func(ctx context.Context) error) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.Tx(ctx, fn)
+}
+
+func (s faultyStore) Now(ctx context.Context) (time.Time, error) {
+	if err := s.f.fail(); err != nil {
+		return time.Time{}, err
+	}
+	return s.next.Now(ctx)
+}
+
+func (s faultyStore) LockConversation(ctx context.Context, app string, id int64) (chat.Conversation, error) {
+	if err := s.f.fail(); err != nil {
+		return chat.Conversation{}, err
+	}
+	return s.next.LockConversation(ctx, app, id)
+}
+
+func (s faultyStore) Conversation(ctx context.Context, app string, id int64) (chat.Conversation, error) {
+	if err := s.f.fail(); err != nil {
+		return chat.Conversation{}, err
+	}
+	return s.next.Conversation(ctx, app, id)
+}
+
+func (s faultyStore) CreateDirect(ctx context.Context, c chat.Conversation) (chat.Conversation, bool, error) {
+	if err := s.f.fail(); err != nil {
+		return chat.Conversation{}, false, err
+	}
+	return s.next.CreateDirect(ctx, c)
+}
+
+func (s faultyStore) InsertConversation(ctx context.Context, c chat.Conversation) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.InsertConversation(ctx, c)
+}
+
+func (s faultyStore) UpdateConversation(ctx context.Context, c chat.Conversation, touch bool) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.UpdateConversation(ctx, c, touch)
+}
+
+func (s faultyStore) DeleteConversation(ctx context.Context, id int64) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.DeleteConversation(ctx, id)
+}
+
+func (s faultyStore) Member(ctx context.Context, conversation int64, user string) (chat.Membership, error) {
+	if err := s.f.fail(); err != nil {
+		return chat.Membership{}, err
+	}
+	return s.next.Member(ctx, conversation, user)
+}
+
+func (s faultyStore) Members(ctx context.Context, conversation int64) ([]chat.Membership, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.Members(ctx, conversation)
+}
+
+func (s faultyStore) MemberPage(ctx context.Context, conversation int64, after string, limit int) ([]chat.Membership, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.MemberPage(ctx, conversation, after, limit)
+}
+
+func (s faultyStore) InsertMembers(ctx context.Context, members []chat.Membership) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.InsertMembers(ctx, members)
+}
+
+func (s faultyStore) UpdateMember(ctx context.Context, m chat.Membership) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.UpdateMember(ctx, m)
+}
+
+func (s faultyStore) MoveRead(ctx context.Context, conversation int64, user string, seq, count int64) (bool, error) {
+	if err := s.f.fail(); err != nil {
+		return false, err
+	}
+	return s.next.MoveRead(ctx, conversation, user, seq, count)
+}
+
+func (s faultyStore) DeleteMember(ctx context.Context, conversation int64, user string) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.DeleteMember(ctx, conversation, user)
+}
+
+func (s faultyStore) Unhide(ctx context.Context, conversation int64) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.Unhide(ctx, conversation)
+}
+
+func (s faultyStore) Views(ctx context.Context, app, user string, after *chats.ViewPosition, limit int) ([]chat.View, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.Views(ctx, app, user, after, limit)
+}
+
+func (s faultyStore) ConversationIDs(ctx context.Context, app, user string) ([]int64, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.ConversationIDs(ctx, app, user)
+}
+
+func (s faultyStore) Badge(ctx context.Context, app, user string) (int64, error) {
+	if err := s.f.fail(); err != nil {
+		return 0, err
+	}
+	return s.next.Badge(ctx, app, user)
+}
+
+func (s faultyStore) InsertMessage(ctx context.Context, m chat.Message) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.InsertMessage(ctx, m)
+}
+
+func (s faultyStore) Message(ctx context.Context, conversation, seq int64) (chat.Message, error) {
+	if err := s.f.fail(); err != nil {
+		return chat.Message{}, err
+	}
+	return s.next.Message(ctx, conversation, seq)
+}
+
+func (s faultyStore) MessageByClientID(ctx context.Context, conversation int64, sender, clientID string) (chat.Message, error) {
+	if err := s.f.fail(); err != nil {
+		return chat.Message{}, err
+	}
+	return s.next.MessageByClientID(ctx, conversation, sender, clientID)
+}
+
+func (s faultyStore) UpdateMessage(ctx context.Context, m chat.Message) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.UpdateMessage(ctx, m)
+}
+
+func (s faultyStore) Messages(ctx context.Context, conversation, from, floor int64, limit int, backward bool) ([]chat.Message, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.Messages(ctx, conversation, from, floor, limit, backward)
+}
+
+func (s faultyStore) CountAt(ctx context.Context, conversation, seq int64) (int64, error) {
+	if err := s.f.fail(); err != nil {
+		return 0, err
+	}
+	return s.next.CountAt(ctx, conversation, seq)
+}
+
+func (s faultyStore) Anonymize(ctx context.Context, conversation int64, user string) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.Anonymize(ctx, conversation, user)
+}
+
+func (s faultyStore) LockUsers(ctx context.Context, app string, users []string) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.LockUsers(ctx, app, users)
+}
+
+func (s faultyStore) InsertChanges(ctx context.Context, changes []chat.Change) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.InsertChanges(ctx, changes)
+}
+
+func (s faultyStore) Changes(ctx context.Context, app, user string, after int64, limit int) ([]chat.Change, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.Changes(ctx, app, user, after, limit)
+}
+
+func (s faultyStore) LastChange(ctx context.Context, app, user string) (int64, error) {
+	if err := s.f.fail(); err != nil {
+		return 0, err
+	}
+	return s.next.LastChange(ctx, app, user)
+}
+
+func (s faultyStore) Activity(ctx context.Context, app, user string, since, until time.Time, after *chats.ViewPosition, limit int) ([]chat.Conversation, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.Activity(ctx, app, user, since, until, after, limit)
+}
+
+func (s faultyStore) DeleteChangesBefore(ctx context.Context, t time.Time) (int64, error) {
+	if err := s.f.fail(); err != nil {
+		return 0, err
+	}
+	return s.next.DeleteChangesBefore(ctx, t)
+}
+
+func (s faultyStore) PutUser(ctx context.Context, app, user, name string) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.PutUser(ctx, app, user, name)
+}
+
+func (s faultyStore) UserName(ctx context.Context, app, user string) (string, error) {
+	if err := s.f.fail(); err != nil {
+		return "", err
+	}
+	return s.next.UserName(ctx, app, user)
+}
+
+func (s faultyStore) DeleteUser(ctx context.Context, app, user string) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.DeleteUser(ctx, app, user)
+}

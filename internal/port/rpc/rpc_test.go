@@ -1,0 +1,66 @@
+package rpc
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/luminyra/lark/internal/domain/chat"
+)
+
+func TestToPublic(t *testing.T) {
+	plain := errors.New("plain")
+	if ToPublic(plain) != plain {
+		t.Error("an internal error changed")
+	}
+	err := ToPublic(chat.Invalid("text", "text is required"))
+	if err == nil || !errors.Is(err, chat.ErrInvalid) && err.Error() == "" {
+		t.Errorf("mapped %v", err)
+	}
+}
+
+func TestCallerNeedsClaims(t *testing.T) {
+	if _, err := (Auth{Apps: []string{"app"}}).Caller(context.Background()); err == nil {
+		t.Error("caller without claims")
+	}
+	for k, want := range map[chat.Kind]string{chat.Text: "text", chat.Image: "image", chat.File: "file", chat.Audio: "audio", chat.Video: "video", chat.Custom: "custom", chat.Edit: "other"} {
+		if got := KindName(k); got != want {
+			t.Errorf("KindName(%d) = %q", k, got)
+		}
+	}
+}
+
+func TestEveryMethodNeedsACaller(t *testing.T) {
+	s := &Server{Auth: Auth{Apps: []string{"app"}}}
+	ctx := context.Background()
+	calls := map[string]func() error{
+		"SendMessage":              func() error { _, err := s.SendMessage(ctx, nil); return err },
+		"PullMessages":             func() error { _, err := s.PullMessages(ctx, nil); return err },
+		"MarkRead":                 func() error { _, err := s.MarkRead(ctx, nil); return err },
+		"Typing":                   func() error { _, err := s.Typing(ctx, nil); return err },
+		"Sync":                     func() error { _, err := s.Sync(ctx, nil); return err },
+		"RecallMessage":            func() error { _, err := s.RecallMessage(ctx, nil); return err },
+		"EditMessage":              func() error { _, err := s.EditMessage(ctx, nil); return err },
+		"CreateDirectConversation": func() error { _, err := s.CreateDirectConversation(ctx, nil); return err },
+		"CreateGroup":              func() error { _, err := s.CreateGroup(ctx, nil); return err },
+		"GetConversation":          func() error { _, err := s.GetConversation(ctx, nil); return err },
+		"ListConversations":        func() error { _, err := s.ListConversations(ctx, nil); return err },
+		"UpdateGroup":              func() error { _, err := s.UpdateGroup(ctx, nil); return err },
+		"DisbandGroup":             func() error { _, err := s.DisbandGroup(ctx, nil); return err },
+		"HideConversation":         func() error { _, err := s.HideConversation(ctx, nil); return err },
+		"SetMuted":                 func() error { _, err := s.SetMuted(ctx, nil); return err },
+		"ListMembers":              func() error { _, err := s.ListMembers(ctx, nil); return err },
+		"AddMembers":               func() error { _, err := s.AddMembers(ctx, nil); return err },
+		"RemoveMember":             func() error { _, err := s.RemoveMember(ctx, nil); return err },
+		"LeaveConversation":        func() error { _, err := s.LeaveConversation(ctx, nil); return err },
+		"SetMemberRole":            func() error { _, err := s.SetMemberRole(ctx, nil); return err },
+		"TransferOwnership":        func() error { _, err := s.TransferOwnership(ctx, nil); return err },
+		"CreateUpload":             func() error { _, err := s.CreateUpload(ctx, nil); return err },
+		"GetDownloadURL":           func() error { _, err := s.GetDownloadURL(ctx, nil); return err },
+	}
+	for name, call := range calls {
+		if err := call(); !errors.Is(err, errNoApp) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

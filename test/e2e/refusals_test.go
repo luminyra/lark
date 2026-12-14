@@ -1,0 +1,69 @@
+//go:build integration
+
+package e2e
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+
+	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
+	"google.golang.org/protobuf/proto"
+)
+
+// TestStrangersAreRefused calls every method as a user who is not a member,
+// over both transports.
+func TestStrangersAreRefused(t *testing.T) {
+	e := start(t, settings{})
+	g := e.group("alice", "bob")
+	id := g.GetConversationId()
+	p := func(format string, args ...any) string {
+		return fmt.Sprintf("/v1/conversations/%d", id) + fmt.Sprintf(format, args...)
+	}
+	name := "x"
+	for _, c := range []struct {
+		method, path string
+		body         proto.Message
+	}{
+		{http.MethodPost, p("/messages"), &chatv1.SendMessageRequest{ClientMsgId: "1", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "x"}},
+		{http.MethodGet, p("/messages"), nil},
+		{http.MethodPost, p(":markRead"), &chatv1.MarkReadRequest{}},
+		{http.MethodPost, p(":typing"), &chatv1.TypingRequest{}},
+		{http.MethodPost, "/v1/sync", &chatv1.SyncRequest{Cursor: "x"}},
+		{http.MethodPost, p("/messages/1:recall"), &chatv1.RecallMessageRequest{}},
+		{http.MethodPost, p("/messages/1:edit"), &chatv1.EditMessageRequest{Text: "x"}},
+		{http.MethodPost, "/v1/conversations:direct", &chatv1.CreateDirectConversationRequest{PeerId: "mallory"}},
+		{http.MethodPost, "/v1/conversations:group", &chatv1.CreateGroupRequest{}},
+		{http.MethodGet, p(""), nil},
+		{http.MethodGet, "/v1/conversations?page_token=%25", nil},
+		{http.MethodPost, p(":update"), &chatv1.UpdateGroupRequest{Name: &name}},
+		{http.MethodPost, p(":disband"), &chatv1.DisbandGroupRequest{}},
+		{http.MethodPost, p(":hide"), &chatv1.HideConversationRequest{}},
+		{http.MethodPost, p(":setMuted"), &chatv1.SetMutedRequest{}},
+		{http.MethodGet, p("/members"), nil},
+		{http.MethodPost, p("/members"), &chatv1.AddMembersRequest{UserIds: []string{"x"}}},
+		{http.MethodPost, p("/members/bob:remove"), &chatv1.RemoveMemberRequest{}},
+		{http.MethodPost, p(":leave"), &chatv1.LeaveConversationRequest{}},
+		{http.MethodPost, p("/members/bob:setRole"), &chatv1.SetMemberRoleRequest{Role: chatv1.Role_ROLE_ADMIN}},
+		{http.MethodPost, p(":transferOwnership"), &chatv1.TransferOwnershipRequest{UserId: "bob"}},
+		{http.MethodPost, p("/uploads"), &chatv1.CreateUploadRequest{Kind: chatv1.MessageKind_MESSAGE_KIND_IMAGE, ContentType: "image/png", Size: 1}},
+		{http.MethodGet, p("/downloads?key=x"), nil},
+	} {
+		if status, _ := e.api("mallory", c.method, c.path, c.body, nil); status/100 != 4 {
+			t.Errorf("%s %s: %d", c.method, c.path, status)
+		}
+	}
+	for command, in := range map[chatv1.Command]proto.Message{
+		chatv1.Command_COMMAND_SEND_MESSAGE:   &chatv1.SendMessageRequest{ConversationId: id, ClientMsgId: "1", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "x"},
+		chatv1.Command_COMMAND_MARK_READ:      &chatv1.MarkReadRequest{ConversationId: id},
+		chatv1.Command_COMMAND_TYPING:         &chatv1.TypingRequest{ConversationId: id},
+		chatv1.Command_COMMAND_SYNC:           &chatv1.SyncRequest{Cursor: "x"},
+		chatv1.Command_COMMAND_PULL_MESSAGES:  &chatv1.PullMessagesRequest{ConversationId: id},
+		chatv1.Command_COMMAND_RECALL_MESSAGE: &chatv1.RecallMessageRequest{ConversationId: id, Seq: 1},
+		chatv1.Command_COMMAND_EDIT_MESSAGE:   &chatv1.EditMessageRequest{ConversationId: id, Seq: 1, Text: "x"},
+	} {
+		if err := e.call("mallory", "m1", command, in, nil); code(err) == "" {
+			t.Errorf("%v: %v", command, err)
+		}
+	}
+}

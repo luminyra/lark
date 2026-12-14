@@ -699,3 +699,25 @@ func (c *client) message(seq int64) *chatv1.MessagePush {
 		}
 	}
 }
+
+type moorFrame = moor.Frame
+
+const pushKind = moor.KindPush
+
+// isMessage reports whether f is a MessagePush of a system event.
+func isMessage(f moor.Frame, event chatv1.SystemEventType) bool {
+	if f.Kind != moor.KindPush || f.Command != uint32(chatv1.Command_COMMAND_MESSAGE_PUSH) {
+		return false
+	}
+	var p chatv1.MessagePush
+	return proto.Unmarshal(f.Payload, &p) == nil && p.GetMessage().GetSystem().GetType() == event
+}
+
+func decodeNotice(t testing.TB, f moor.Frame) *chatv1.ConversationNotice {
+	t.Helper()
+	var n chatv1.ConversationNotice
+	if err := proto.Unmarshal(f.Payload, &n); err != nil {
+		t.Fatal(err)
+	}
+	return &n
+}
