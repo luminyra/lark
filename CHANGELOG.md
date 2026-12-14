@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-15
+
+### Added
+
+- Metrics of the push token cache (`cache_*`, `cache_name="push_targets"`), the send limit (`resil_calls_total` and `resil_store_errors_total`, `resil_policy="send"`), outbox retries (`resil_retries_total`, `delivery` and `push`) and the Go runtime (`go_*`).
+- `telemetry.otlp_logs` sends log records to the OTLP collector as well, linked to their traces.
+
+### Dependencies
+
+- Requires memo v0.4.0, obs `telemetry` v0.6.0, `otelmemo` v0.1.0 and `otelresil` v0.1.0.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added

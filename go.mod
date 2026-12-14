@@ -15,13 +15,15 @@ require (
 	github.com/luminyra/dove/outbox v0.3.0
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.3.0
-	github.com/luminyra/memo v0.3.0
+	github.com/luminyra/memo v0.4.0
 	github.com/luminyra/moor v0.3.0
 	github.com/luminyra/moor/nats v0.2.0
 	github.com/luminyra/obs/otelcask v0.1.1
 	github.com/luminyra/obs/oteldove v0.2.0
+	github.com/luminyra/obs/otelmemo v0.1.0
+	github.com/luminyra/obs/otelresil v0.1.0
 	github.com/luminyra/obs/oteltrans v0.1.1
-	github.com/luminyra/obs/telemetry v0.5.0
+	github.com/luminyra/obs/telemetry v0.6.0
 	github.com/luminyra/ordo v0.1.0
 	github.com/luminyra/resil v0.5.0
 	github.com/luminyra/resil/nats v0.1.0
@@ -73,11 +75,13 @@ require (
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.72.0 // indirect
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0 // indirect
+	go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc v0.24.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc v1.48.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.48.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.48.0 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
 	go.opentelemetry.io/otel/sdk v1.48.0 // indirect
+	go.opentelemetry.io/otel/sdk/log v1.48.0 // indirect
 	go.opentelemetry.io/otel/sdk/metric v1.48.0 // indirect
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect

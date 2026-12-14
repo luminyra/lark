@@ -44,6 +44,8 @@ import (
 	moornats "github.com/luminyra/moor/nats"
 	"github.com/luminyra/obs/otelcask"
 	"github.com/luminyra/obs/oteldove"
+	"github.com/luminyra/obs/otelmemo"
+	"github.com/luminyra/obs/otelresil"
 	"github.com/luminyra/obs/oteltrans"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/ordo"
@@ -117,6 +119,10 @@ func Run(ctx context.Context, args []string, o Options) error {
 			logger.Warn("telemetry not flushed", slog.Any("error", err))
 		}
 	}()
+	// With telemetry.otlp_logs, records also go to the collector. The
+	// error logger above stays as it was, so failed exports are not exported.
+	logger = slog.New(ins.LogHandler(logger.Handler()))
+	slog.SetDefault(logger)
 	metrics := meter.New(ins.MeterProvider())
 
 	db, err := cask.Open("pgx", cfg.Database, cask.Config{Dialect: cask.Postgres, Hook: otelcask.Hook(ins)})
@@ -135,7 +141,7 @@ func Run(ctx context.Context, args []string, o Options) error {
 		return fmt.Errorf("nats: %w", err)
 	}
 
-	p := &process{cfg: cfg, logger: logger, ins: ins, metrics: metrics, db: db, nc: nc, js: js, options: o}
+	p := &process{cfg: cfg, logger: logger, ins: ins, metrics: metrics, resil: otelresil.New(ins), db: db, nc: nc, js: js, options: o}
 	return p.run(ctx)
 }
 
@@ -145,6 +151,7 @@ type process struct {
 	logger  *slog.Logger
 	ins     *telemetry.Instruments
 	metrics *meter.Metrics
+	resil   *otelresil.Metrics
 	db      *cask.DB
 	nc      *natsgo.Conn
 	js      jetstream.JetStream
@@ -220,14 +227,14 @@ func (p *process) run(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("limits: %w", err)
 		}
-		limiter, err := resil.NewSharedLimiter(counters, "send", resil.SharedLimiterConfig{
+		limiter, err := resil.NewSharedLimiter(counters, "send", p.resil.SharedLimiterConfig("send", resil.SharedLimiterConfig{
 			Limit: cfg.Limits.SendRate, Window: cfg.Limits.SendWindow,
 			OnStoreError: func(err error) { logger.Warn("send limit store failed", slog.Any("error", err)) },
-		})
+		}))
 		if err != nil {
 			return fmt.Errorf("limits: %w", err)
 		}
-		options.SendLimit = limiter
+		options.SendLimit = countedLimit{limiter, p.resil}
 	}
 	if cfg.Storage != nil {
 		bucket, err := silo.New(*cfg.Storage)
@@ -254,7 +261,7 @@ func (p *process) run(ctx context.Context) error {
 		Router: router, Locator: locator, Members: store, Stage: stagePush, FullPushLimit: cfg.Delivery.FullPushLimit, Metrics: p.metrics,
 	}, outbox.RelayConfig{
 		Interval: cfg.Delivery.Interval, BatchSize: cfg.Delivery.BatchSize, Concurrency: cfg.Delivery.Concurrency, Retention: cfg.Delivery.Retention,
-		Retry: resil.Retry{Delay: 100 * time.Millisecond, MaxDelay: 5 * time.Second}, Claimer: frames.Claimer(), Logger: logger,
+		Retry: p.resil.Retry("delivery", resil.Retry{Delay: 100 * time.Millisecond, MaxDelay: 5 * time.Second}), Claimer: frames.Claimer(), Logger: logger,
 	})
 	pushRelay := pushes.Relay(&delivery.Push{
 		Store: store, Targets: targets, Ward: client, Senders: senders, Stage: stagePush,
@@ -262,7 +269,7 @@ func (p *process) run(ctx context.Context) error {
 		Metrics: p.metrics, Logger: logger,
 	}, outbox.RelayConfig{
 		Interval: cfg.Push.Interval, BatchSize: cfg.Push.BatchSize, Concurrency: cfg.Push.Concurrency, Retention: cfg.Push.Retention,
-		Retry: resil.Retry{Delay: time.Second, MaxDelay: time.Minute}, Claimer: pushes.Claimer(), Logger: logger,
+		Retry: p.resil.Retry("push", resil.Retry{Delay: time.Second, MaxDelay: time.Minute}), Claimer: pushes.Claimer(), Logger: logger,
 	})
 
 	calls, err := exchange.Answer(cfg.NATS.Subject, cfg.NATS.Queue)
@@ -425,7 +432,30 @@ func (p *process) pushTargets() (*ward.Targets, *ward.Client, error) {
 	}
 	client := &ward.Client{URL: p.cfg.Ward.URL, Keys: p.cfg.SecretKeys(), HTTP: httpClient}
 	targets, err := ward.NewTargets(client, p.cfg.Ward.TargetsCapacity, p.cfg.Ward.TargetsTTL)
-	return targets, client, err
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := otelmemo.Observe(p.ins, "push_targets", targets); err != nil {
+		return nil, nil, fmt.Errorf("telemetry: %w", err)
+	}
+	return targets, client, nil
+}
+
+// countedLimit counts the send limit's decisions in resil.calls, as
+// otelresil names them.
+type countedLimit struct {
+	limit   chats.Limiter
+	metrics *otelresil.Metrics
+}
+
+func (c countedLimit) Allow(ctx context.Context, key string) bool {
+	ok := c.limit.Allow(ctx, key)
+	var err error
+	if !ok {
+		err = resil.ErrLimited
+	}
+	_ = c.metrics.Count(ctx, "send", err)
+	return ok
 }
 
 // senders returns a beam router per app with push providers.

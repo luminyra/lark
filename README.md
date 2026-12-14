@@ -300,6 +300,13 @@ lark reads a YAML file named by `-config` or `LARK_CONFIG`, then `LARK_` environ
 | `lark_push_results_total` | `provider`, `status` | `sent`, `unregistered`, `retryable` or `failed` |
 | `lark_push_skipped_total` | `reason` | `online`, `muted` or `no_targets` |
 | `lark_sync_duration_seconds` | `transport`, `result` | Syncs |
+| `cache_requests_total` | `cache_name="push_targets"`, `cache_result` | Push token lookups, `hit` or `miss`; with `cache_loads_total`, `cache_evictions_total` and `cache_entries` ([otelmemo](https://github.com/luminyra/obs/tree/main/otelmemo)) |
+| `resil_calls_total` | `resil_policy="send"`, `resil_outcome`, `resil_reason` | Send limit decisions, `success` or `rejected` with `limited` ([otelresil](https://github.com/luminyra/obs/tree/main/otelresil)) |
+| `resil_store_errors_total` | `resil_policy="send"` | Failures of the send limit's JetStream counters |
+| `resil_retries_total` | `resil_policy` | Outbox retries, `delivery` or `push` |
+| `go_*` | | Go runtime memory, allocations, goroutines, GC goal and limits |
+
+**Logs.** JSON on standard output; with `telemetry.otlp_logs` and an endpoint, each record also goes to the collector, linked to its trace.
 
 **Shutdown.** On `SIGTERM` lark stops taking requests, answers those it has, lets the relays finish their batch and gives back its snowflake node lease.
 

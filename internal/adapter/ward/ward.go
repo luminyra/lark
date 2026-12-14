@@ -136,6 +136,15 @@ type Targets struct {
 
 type userKey struct{ app, user string }
 
+// Stats returns the counters of the cache, for otelmemo.
+func (t *Targets) Stats() memo.Stats { return t.cache.Stats() }
+
+// Len returns the number of users cached.
+func (t *Targets) Len() int { return t.cache.Len() }
+
+// Cost is always zero: the cache has no Weigher.
+func (t *Targets) Cost() int64 { return t.cache.Cost() }
+
 // NewTargets caches up to capacity users' tokens from source for ttl.
 func NewTargets(source Source, capacity int, ttl time.Duration) (*Targets, error) {
 	t := &Targets{source: source}
