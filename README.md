@@ -27,7 +27,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 
 ## Status
 
-First release, not yet tagged. The configuration, the API and the error codes may still change before 1.0.
+Released as v0.x. The configuration, the API and the error codes may still change before 1.0.
 
 ```sh
 go install github.com/luminyra/lark/cmd/lark@latest
@@ -152,7 +152,7 @@ Frames are addressed to `<app>:<user>`, the key pier registers each connection u
 
 Each recipient's sessions get a notification unless they have a connection with the app in the foreground. The delivery relay decides it from the same lookup of routes that carried the frame, so each device gets the frame, the notification or, connected in the background, both. Muted members get none, and neither does the sender.
 
-- **Tokens** come from ward's push targets, read with the app's secret key and cached for `ward.targets_ttl`, a minute by default. A `session.ended` webhook drops the user's cached tokens on every replica, and so does `session.push_tokens_changed`, if ward sends it.
+- **Tokens** come from ward's push targets, read with the app's secret key and cached for `ward.targets_ttl`, a minute by default. A `session.ended` webhook drops the user's cached tokens on every replica, and so does `session.push_tokens_changed`, which ward v0.5.0 and later send when a session's push tokens change.
 - **Content** is the sender's name and the text, or a word from `push.texts` for attachments, with the group's name as the title in groups. Set `push.hide_previews` to send `push.texts.hidden` instead.
 - **Collapsing.** Notifications of one conversation share a collapse key and a thread, so each replaces the last on the device, and the badge is the user's unread count over the conversations they did not mute.
 - **Failures.** A token that its service reports as unregistered is dropped and reported to ward, which deletes it. A retryable failure is staged again for that token, to be sent after a growing delay, or the delay the service asked for, up to `push.max_attempts` times. The push outbox holds it until then.
@@ -168,7 +168,7 @@ ward has one webhook URL per app, which points at pier. Set pier's `webhook.forw
 | `user.created`, `user.updated` | Keeps the user's display name, for notifications |
 | `user.deleted` | Removes the user from their conversations. With `users.on_delete: anonymize` it also clears their ID from their messages |
 | `session.ended` | Drops the user's cached push tokens on every replica |
-| `session.push_tokens_changed` | The same, if ward sends it when a session's push tokens change (data: `appId`, `userId`, `sessionId`, `providers`) |
+| `session.push_tokens_changed` | The same. ward v0.5.0 and later send it when a session's push tokens change (data: `appId`, `userId`, `sessionId`, `providers`) |
 
 lark answers every other verified webhook with 204 and ignores it.
 
@@ -313,7 +313,7 @@ lark reads a YAML file named by `-config` or `LARK_CONFIG`, then `LARK_` environ
 ## Limitations
 
 - Frames arrive right after the commit when the replica that committed forwards them. An event that another replica's relay forwards, such as one whose lane that relay held at the time, waits for its next poll, up to `delivery.interval`.
-- A push token that a device registers with ward is used after at most `ward.targets_ttl`, unless ward sends `session.push_tokens_changed`.
+- With ward older than v0.5.0, which sends no `session.push_tokens_changed`, a push token that a device registers is used after at most `ward.targets_ttl`.
 - One conversation's sends take turns on its row, which bounds the message rate of a single conversation; see [Operating lark](#operating-lark).
 - There is no message search, no history beyond PostgreSQL, and no end-to-end encryption.
 
