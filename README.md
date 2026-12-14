@@ -1,23 +1,24 @@
-<img align="right" src="https://images.luminyra.dev/luminyra/github/lark/logo.webp" alt="A small brass lark perched on a teal speech bubble." width="96" height="96">
+<img align="right" src="https://images.luminyra.dev/luminyra/github/lark/logo.webp" alt="A skylark perched on an envelope sealed with coral wax." width="96" height="96">
 
 # lark
 
 lark is the message service of an instant messaging platform. It keeps the conversations and messages of your apps' users. Each message gets its number in its conversation, and lark delivers it at once to every connected device of the members, through [pier](https://github.com/luminyra/pier). Devices that are offline or in the background get a push notification. Clients on Android, iOS, macOS, Windows and the web send over their pier connection or over gRPC and HTTP/JSON, and catch up after time offline with one incremental sync.
 
 - **Direct conversations and groups.** A direct conversation is unique to a pair of users. A group has a name, a picture and an owner, and owners and admins add, remove, promote and mute. Every user ID is a [ward](https://github.com/luminyra/ward) user, and each ward app has conversations of its own.
-- **Numbered messages.** Each conversation numbers its messages 1, 2, 3, … with no gaps clients need to care about, so a device knows what it misses from the highest number it has. Message IDs are snowflakes, unique across conversations.
+- **Numbered messages.** Each conversation numbers its messages 1, 2, 3, … without gaps, in the transaction that stores them, so a device knows exactly what it misses from the highest number it has. Message IDs are [ordo](https://github.com/luminyra/ordo) snowflakes, unique across conversations.
 - **Sent once.** A client names each message with its own ID. A send retried after a lost answer returns the first message and does not post it again.
 - **Text, pictures, files, voice, video and your own kinds.** Attachments are uploaded straight to an S3-compatible bucket with presigned URLs. A message refers to the attachment by key and never carries the bytes.
 - **Recall and edit.** Senders take back a message within `messages.recall_window` and correct a text within `messages.edit_window`. Group moderators recall anything. Both are numbered events, so every device sees them in order.
 - **Read positions and receipts.** Each member has a read position. Unread counts follow from it, and the other side of a direct conversation sees it move.
 - **Incremental sync.** A device keeps an opaque cursor. One call returns what changed for its user since then: joins, removals, mutes, reads on other devices, and the conversations with new messages up to their newest number.
-- **Delivered after commit.** Frames and notifications are written in the transaction of the change that needs them and sent once it commits, in commit order for each conversation. A message that rolled back is never seen.
+- **Delivered after commit.** Frames and notifications are written in the transaction of the change that needs them and sent right after it commits, in commit order for each conversation. A message that rolled back is never seen.
 - **Push notifications.** lark sends APNs, FCM and WNS notifications to the tokens your users' devices register with ward. It skips devices that have the app open and members who muted the conversation. Notifications of one conversation replace each other, and the badge is the total unread count.
 - **Word filter.** lark checks texts against word lists. Matches are masked or the message is refused, and the lists reload when their files change.
 - **Limits.** lark limits each user's send rate across replicas, and also the size of messages, groups and attachments. Only members send.
 - **Replicas.** lark is stateless apart from PostgreSQL and NATS. Run as many replicas as you like.
+- **Apps kept apart.** Every frame is addressed by app and user, as pier keys connections, so apps that share ward's pool of users never see each other's messages.
 
-<p align="center"><img src="https://images.luminyra.dev/luminyra/github/lark/cover.webp" alt="A brass lark sings on a wire strung between two teal speech bubbles at dawn." width="640"></p>
+<p align="center"><img src="https://images.luminyra.dev/luminyra/github/lark/cover.webp" alt="A skylark perched on a teal letter rack holding cream envelopes, one sealed with coral wax." width="640"></p>
 
 ## Contents
 
@@ -33,8 +34,6 @@ go install github.com/luminyra/lark/cmd/lark@latest
 ```
 
 ## Quick start
-
-<p align="center"><a href="https://images.luminyra.dev/luminyra/github/lark/demo.webp"><img src="https://images.luminyra.dev/luminyra/github/lark/demo.webp" alt="A message sent over pier is numbered by lark, delivered to the other devices and pushed to the offline one." width="760"></a></p>
 
 lark needs PostgreSQL, the NATS cluster that pier uses with JetStream on, and a ward to sign users in. `make dev` runs lark, PostgreSQL and NATS with Compose. The first time, it writes `deploy/lark.local.yaml` from [deploy/lark.yaml](deploy/lark.yaml). Fill in the ward app first:
 
@@ -68,6 +67,8 @@ The same message over pier is command `0x00010001` with a `SendMessageRequest` p
 
 ## How it works
 
+<p align="center"><a href="https://images.luminyra.dev/luminyra/github/lark/demo.webp"><img src="https://images.luminyra.dev/luminyra/github/lark/demo.webp" alt="lark stores each message with the next sequence number, delivers it to online devices and sends offline push notifications." width="760"></a></p>
+
 ```
  clients ── pier ── NATS im.rpc.chat ──┐            ┌── NATS im.push.<node> ── pier ── clients
  clients ── HTTP/gRPC ─────────────────┤            │
@@ -78,8 +79,8 @@ The same message over pier is command `0x00010001` with a `SendMessageRequest` p
 ```
 
 1. A request comes in over pier, as a [dove](https://github.com/luminyra/dove) request on `im.rpc.chat` in queue group `lark`, or over HTTP or gRPC with a ward access token checked against ward's JWKS with [seal](https://github.com/luminyra/seal).
-2. lark writes the change in one PostgreSQL transaction: the message with its number, the conversation's counters, the changes to the members' logs, and the frames and notifications to send, in two outbox tables.
-3. After the commit, each replica's relays pick up the staged events in commit order. The delivery relay hands frames to a [moor](https://github.com/luminyra/moor) router, which publishes them to the pier nodes that hold the members' connections. The push relay sends notifications with [beam](https://github.com/luminyra/beam).
+2. lark writes the change in one PostgreSQL transaction: the message with the conversation's next number, taken from its row, the conversation's counters, the changes to the members' logs, and the events to deliver, in an outbox table.
+3. Right after the commit, the replica wakes its delivery relay, which forwards the staged events in commit order. For a message, it looks up the members' connections once with a [moor](https://github.com/luminyra/moor) locator, delivers the frame over those routes to the pier nodes that hold them, and stages a push notification for the members it did not find in the foreground in a second outbox. The push relay sends notifications with [beam](https://github.com/luminyra/beam).
 4. Devices that missed a frame, or were offline, sync and pull the messages they lack.
 
 ## Conversations
@@ -131,7 +132,7 @@ The cursor holds the position in the change log and a database timestamp. Activi
 
 ## Delivery
 
-Frames are delivered at most once and arrive within `delivery.interval` of the commit, in commit order per conversation. Each event is keyed by its conversation, so one conversation's frames never overtake each other. A device that misses a frame finds the gap by number and pulls.
+Frames are delivered at most once, in commit order per conversation. The replica that commits a change wakes its delivery relay, so the frames leave right after the commit. Relays also poll every `delivery.interval`, which bounds the wait of an event that the committing replica's relay could not take, such as one whose lane another replica's relay held at the time. Each event is keyed by its conversation, so one conversation's frames never overtake each other. A device that misses a frame finds the gap by number and pulls.
 
 | Frame | Command | Sent to |
 | --- | --- | --- |
@@ -145,14 +146,16 @@ Sending a 1,000-member group's every message in full would cost 1,000 frames eac
 
 The members are read when the event is relayed, not when it is staged, so a frame never reaches someone who has left. lark skips a member who joined after the message.
 
+Frames are addressed to `<app>:<user>`, the key pier registers each connection under, so a user ID that several apps of ward's pool share reaches only the connections of the conversation's app.
+
 ## Push notifications
 
-Each recipient's sessions get a notification unless they have a connection with the app in the foreground. A connected device in the background gets both the frame and the notification. Muted members get none, and neither does the sender.
+Each recipient's sessions get a notification unless they have a connection with the app in the foreground. The delivery relay decides it from the same lookup of routes that carried the frame, so each device gets the frame, the notification or, connected in the background, both. Muted members get none, and neither does the sender.
 
-- **Tokens** come from ward's push targets, read with the app's secret key and cached for `ward.targets_ttl`. A `session.ended` webhook drops the user's cached tokens on every replica.
+- **Tokens** come from ward's push targets, read with the app's secret key and cached for `ward.targets_ttl`, a minute by default. A `session.ended` webhook drops the user's cached tokens on every replica, and so does `session.push_tokens_changed`, if ward sends it.
 - **Content** is the sender's name and the text, or a word from `push.texts` for attachments, with the group's name as the title in groups. Set `push.hide_previews` to send `push.texts.hidden` instead.
 - **Collapsing.** Notifications of one conversation share a collapse key and a thread, so each replaces the last on the device, and the badge is the user's unread count over the conversations they did not mute.
-- **Failures.** A token that its service reports as unregistered is dropped and reported to ward, which deletes it. A retryable failure is sent again after a growing delay, up to `push.max_attempts` times.
+- **Failures.** A token that its service reports as unregistered is dropped and reported to ward, which deletes it. A retryable failure is staged again for that token, to be sent after a growing delay, or the delay the service asked for, up to `push.max_attempts` times. The push outbox holds it until then.
 
 Each app configures its own APNs, APNs sandbox, FCM and WNS credentials. A token of a provider the app does not configure gets nothing.
 
@@ -165,6 +168,9 @@ ward has one webhook URL per app, which points at pier. Set pier's `webhook.forw
 | `user.created`, `user.updated` | Keeps the user's display name, for notifications |
 | `user.deleted` | Removes the user from their conversations. With `users.on_delete: anonymize` it also clears their ID from their messages |
 | `session.ended` | Drops the user's cached push tokens on every replica |
+| `session.push_tokens_changed` | The same, if ward sends it when a session's push tokens change (data: `appId`, `userId`, `sessionId`, `providers`) |
+
+lark answers every other verified webhook with 204 and ignores it.
 
 ## API
 
@@ -234,14 +240,15 @@ lark reads a YAML file named by `-config` or `LARK_CONFIG`, then `LARK_` environ
 | `apps[]` | | `id`, `secret_key` (reads push tokens), `webhook_secrets`, and `push.{apns, apns_sandbox, fcm, wns}` |
 | `auth.issuer`, `auth.jwks_url` | required | ward's issuer and key set |
 | `ward.url` | required | ward's base URL, for push tokens |
-| `ward.targets_ttl` | `5m` | How long push tokens are cached |
+| `ward.targets_ttl` | `1m` | How long push tokens are cached, unless a webhook drops them |
 | `database.url`, `database.password` | required | PostgreSQL. lark migrates its schema at start |
 | `nats.url` | `nats://127.0.0.1:4222` | pier's NATS, with JetStream |
 | `nats.rpc_prefix`, `nats.subject`, `nats.queue` | `im.rpc`, `chat`, `lark` | Where pier's requests arrive |
 | `nats.push_prefix`, `nats.routes_bucket` | `im.push`, `moor_routes` | As in pier |
 | `http.addr`, `grpc.addr`, `internal.addr` | `:8080`, `:9090`, `:9100` | HTTP/JSON and webhooks, gRPC, and metrics and probes |
 | `delivery.full_push_limit` | `200` | Largest group that gets messages in full |
-| `delivery.interval`, `push.interval` | `50ms`, `250ms` | How often the relays look for committed events |
+| `delivery.interval`, `push.interval` | `200ms`, `500ms` | How often the relays poll the outboxes, besides being woken on commit: the delay of events another replica's relay left, and of push retries that came due |
+| `delivery.concurrency`, `push.concurrency` | `4`, `4` | Outbox lanes each relay forwards in parallel, each lane in order and on a database connection of its own |
 | `push.hide_previews`, `push.texts` | off | Notification wording |
 | `push.ttl`, `push.max_attempts` | `24h`, `5` | How long services keep a notification, and how often lark tries |
 | `groups.max_members` | `1000` | Group size |
@@ -261,12 +268,14 @@ lark reads a YAML file named by `-config` or `LARK_CONFIG`, then `LARK_` environ
 **Replicas.** Run several replicas behind any load balancer. They share the work in these ways:
 
 - They answer pier's requests as one NATS queue group.
-- A conversation's numbers come from its row, locked for the transaction, so concurrent sends to one conversation commit in number order on any replica. Each user's change log is numbered under a PostgreSQL advisory lock.
+- A conversation's numbers come from its row: a send increments `max_seq` in its transaction, which locks the row until it commits. Concurrent sends to one conversation therefore take turns on every replica, commit in number order and leave no gap, since a send that rolls back gives its number back. Each user's change log is numbered the same way, from the user's row in `user_logs`.
 - Each replica leases its own snowflake node from `id_nodes`.
 - The send rate is counted in a JetStream stream.
 - Every replica runs both outbox relays, and they share the events by conversation without sending one twice.
 
-**Database.** lark creates and migrates its tables at start. A send takes two connections, so size `database.max_open_conns` for twice the concurrent sends.
+**Throughput.** Sends to one conversation are serialized by its row lock for as long as a send's transaction lasts, typically a few milliseconds, so a single conversation takes in the order of a few hundred messages a second, however many replicas run. Different conversations do not wait for each other. A change that reaches many users, such as adding members, locks their logs one after another in the order of their IDs.
+
+**Database.** lark creates and migrates its tables at start. A send takes one connection for its transaction, and each relay up to `delivery.concurrency` or `push.concurrency` more, so set `database.max_open_conns`, 20 by default, above the two together plus the sends and reads a replica serves at once; lark refuses a pool no larger than the relays' share.
 
 | Table | Holds |
 | --- | --- |
@@ -274,8 +283,9 @@ lark reads a YAML file named by `-config` or `LARK_CONFIG`, then `LARK_` environ
 | `members` | Role, read position (`read_seq`, `read_count`), `join_seq`, muted and hidden |
 | `messages` | Keyed by conversation and `seq`, with the snowflake `id`, `client_msg_id` (unique per sender) and the content as JSON |
 | `user_changes` | Each user's numbered change log, kept for `sync.retention` |
+| `user_logs` | The newest number of each user's change log |
 | `users` | Display names from ward's webhooks |
-| `ordo_seq`, `id_nodes` | The sequencers' high-water marks and the snowflake node leases |
+| `id_nodes` | The snowflake node leases |
 | `lark_delivery*`, `lark_push*` | The two outboxes, kept for `delivery.retention` and `push.retention` once relayed |
 
 **Probes.** `/livez` and `/readyz` on `internal.addr`. Readiness needs PostgreSQL and NATS.
@@ -295,9 +305,9 @@ lark reads a YAML file named by `-config` or `LARK_CONFIG`, then `LARK_` environ
 
 ## Limitations
 
-- Frames reach devices within `delivery.interval` of the commit, not at once: the relays poll the outbox.
-- moor's routes do not name an app. If several apps share a ward user pool, a user's frames reach their connections in every app of the pool.
-- A push token that a device registers with ward is used after at most `ward.targets_ttl`: ward sends no webhook for new tokens.
+- Frames arrive right after the commit when the replica that committed forwards them. An event that another replica's relay forwards, such as one whose lane that relay held at the time, waits for its next poll, up to `delivery.interval`.
+- A push token that a device registers with ward is used after at most `ward.targets_ttl`, unless ward sends `session.push_tokens_changed`.
+- One conversation's sends take turns on its row, which bounds the message rate of a single conversation; see [Operating lark](#operating-lark).
 - There is no message search, no history beyond PostgreSQL, and no end-to-end encryption.
 
 ## Development
@@ -305,7 +315,7 @@ lark reads a YAML file named by `-config` or `LARK_CONFIG`, then `LARK_` environ
 lark needs Go 1.27 and builds against the other Luminyra modules through the workspace's `go.work`, which the Makefile finds by itself.
 
 ```sh
-make check        # Formatting, module, vet and go fix checks; race tests with at least 90% coverage
+make check        # Formatting, module, vet, go fix and caskvet checks; race tests with at least 90% coverage
 make integration  # Integration and end-to-end tests against a disposable PostgreSQL
 make run          # Run lark with deploy/lark.local.yaml, or CONFIG=<file>
 make build        # bin/lark
