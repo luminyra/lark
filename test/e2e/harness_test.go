@@ -236,6 +236,9 @@ type settings struct {
 	filterMode    string
 	onDelete      string
 	sendRate      int
+	// extra is YAML appended to the configuration, such as an events
+	// section.
+	extra string
 }
 
 func start(t testing.TB, s settings) *env {
@@ -335,7 +338,7 @@ log:
 lifecycle:
   shutdown_timeout: 10s
 `, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, dbtest.URL(t), natsURL, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
-		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr)
+		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr) + s.extra
 	path := filepath.Join(dir, "lark.yaml")
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)

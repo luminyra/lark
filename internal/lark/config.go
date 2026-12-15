@@ -54,6 +54,7 @@ type Config struct {
 	Internal Internal        `yaml:"internal" env:"INTERNAL" reload:"restart"`
 	Delivery Delivery        `yaml:"delivery" env:"DELIVERY" reload:"restart"`
 	Push     Push            `yaml:"push" env:"PUSH" reload:"restart"`
+	Events   Events          `yaml:"events" env:"EVENTS" reload:"restart"`
 	Groups   Groups          `yaml:"groups" env:"GROUPS" reload:"restart"`
 	Messages Messages        `yaml:"messages" env:"MESSAGES" reload:"restart"`
 	Filter   Filter          `yaml:"filter" env:"FILTER" reload:"restart"`
@@ -250,6 +251,48 @@ type Push struct {
 	// MaxAttempts bounds the sends of one notification to one token.
 	MaxAttempts int            `yaml:"max_attempts" env:"MAX_ATTEMPTS" default:"5"`
 	Texts       delivery.Texts `yaml:"texts" env:"TEXTS"`
+}
+
+// Events publishes what happens in conversations to NATS JetStream, for
+// other backends: messages sent, edited and recalled, members added,
+// removed and given roles, and conversations created, updated and
+// disbanded, as github.com/luminyra/lark/event describes them. Each is
+// staged in the events outbox with the change it tells of and published
+// once that commits, at least once, in commit order per conversation.
+type Events struct {
+	// Enabled turns them on.
+	Enabled bool `yaml:"enabled" env:"ENABLED"`
+	// SubjectPrefix comes before the app and the type in each subject:
+	// <subject_prefix>.<app>.<type>.
+	SubjectPrefix string `yaml:"subject_prefix" env:"SUBJECT_PREFIX" default:"lark.events"`
+	// Stream is the JetStream stream of the events, which lark creates over
+	// <subject_prefix>.> when it is missing. An existing stream is left as
+	// it is.
+	Stream string `yaml:"stream" env:"STREAM" default:"LARK_EVENTS"`
+	// MaxAge is how long a stream that lark creates keeps an event.
+	MaxAge time.Duration `yaml:"max_age" env:"MAX_AGE" default:"168h"`
+	// IncludeContent puts what messages say in message.created, and the new
+	// text in message.edited. Off, receivers get everything else and read
+	// the content from lark's API.
+	IncludeContent bool `yaml:"include_content" env:"INCLUDE_CONTENT" default:"true"`
+	// Interval is how often the relay looks for committed events. The
+	// replica that commits an event wakes its relay at once.
+	Interval time.Duration `yaml:"interval" env:"INTERVAL" default:"1s"`
+	// Concurrency is how many conversations' lanes the relay publishes at
+	// once, each taking a database connection.
+	Concurrency int `yaml:"concurrency" env:"CONCURRENCY" default:"2"`
+	// Retention is how long published events stay in the outbox.
+	Retention time.Duration `yaml:"retention" env:"RETENTION" default:"1h"`
+}
+
+// relays returns the database connections that the outbox relays may hold
+// at once.
+func (c *Config) relays() int {
+	n := c.Delivery.Concurrency + c.Push.Concurrency
+	if c.Events.Enabled {
+		n += c.Events.Concurrency
+	}
+	return n
 }
 
 // Groups limits groups.
@@ -480,10 +523,11 @@ func (c *Config) Validate() error {
 	if c.Delivery.Interval <= 0 || c.Push.Interval <= 0 {
 		p.add("delivery.interval", "delivery.interval and push.interval must be positive")
 	}
+	c.validateEvents(&p)
 	if c.Delivery.Concurrency < 1 || c.Push.Concurrency < 1 {
 		p.add("delivery.concurrency", "delivery.concurrency and push.concurrency must be positive")
-	} else if open := cmp.Or(c.Database.MaxOpenConns, 20); open > 0 && open <= c.Delivery.Concurrency+c.Push.Concurrency {
-		p.add("database.max_open_conns", "must be above delivery.concurrency and push.concurrency together, which the relays may hold at once")
+	} else if open := cmp.Or(c.Database.MaxOpenConns, 20); open > 0 && open <= c.relays() {
+		p.add("database.max_open_conns", "must be above delivery.concurrency, push.concurrency and, with events, events.concurrency together, which the relays may hold at once")
 	}
 	if c.Groups.MaxMembers < 2 {
 		p.add("groups.max_members", "must be at least 2")
@@ -591,6 +635,30 @@ func (c *Config) validateWard(p *problems, apps map[string]bool) {
 	}
 	if h.Configured() && c.Internal.Disabled {
 		p.add("ward.webhook", "is served on the internal listener, which is disabled")
+	}
+}
+
+func (c *Config) validateEvents(p *problems) {
+	e := c.Events
+	if !e.Enabled {
+		return
+	}
+	if !validSubject(e.SubjectPrefix) {
+		p.add("events.subject_prefix", "must be a NATS subject without wildcards")
+	}
+	if !validToken(e.Stream) {
+		p.add("events.stream", "must be a stream name without '.', '*', '>' or spaces")
+	}
+	if e.MaxAge < 0 {
+		p.add("events.max_age", "must not be negative")
+	}
+	if e.Interval <= 0 || e.Concurrency < 1 {
+		p.add("events.interval", "interval and concurrency must be positive")
+	}
+	for i, a := range c.Apps {
+		if a.ID != "" && !validToken(a.ID) {
+			p.add(at("apps", i)+".id", "must be a NATS subject token, without '.', '*' or '>', with events on")
+		}
 	}
 }
 

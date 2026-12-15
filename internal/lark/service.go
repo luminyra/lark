@@ -39,8 +39,9 @@ import (
 
 // Service is the assembled lark process. srv runs it: the internal
 // listener first, so that lark answers /livez while it migrates; then the
-// migrations, the message IDs, the relays of frames and notifications,
-// housekeeping, ward's events, the socket responder and the API server.
+// migrations, the message IDs, the relays of frames, notifications and,
+// with events on, events, housekeeping, ward's events, the socket
+// responder and the API server.
 // The container closes the resources after Run returns.
 type Service struct {
 	lifecycle       *srv.App
@@ -133,6 +134,9 @@ func registerService(c *ioc.Container) {
 			srv.Serve("push", pushes),
 			srv.Worker("housekeeping", func(ctx context.Context) error { return housekeep(ctx, service, cfg.Sync.Housekeeping, logger) }),
 		)
+		if cfg.Events.Enabled {
+			lifecycle.Add(srv.Serve("events", newEventRelay(c)))
+		}
 		if !cfg.Ward.Events.Disabled {
 			lifecycle.Add(eventWorkers(cfg.Ward.Events, c.Need[jetstream.JetStream](), service, logger)...)
 		}

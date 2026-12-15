@@ -36,10 +36,12 @@ type natsConn struct{ *natsgo.Conn }
 
 func (c natsConn) Close() error { c.Conn.Close(); return nil }
 
-// The two outboxes: frames for connected devices, and push notifications.
+// The three outboxes: frames for connected devices, push notifications,
+// and the events other backends hear of.
 type (
 	frameOutbox struct{ *outbox.Outbox }
 	pushOutbox  struct{ *outbox.Outbox }
+	eventOutbox struct{ *outbox.Outbox }
 )
 
 // senders are the push providers of each app.
@@ -78,6 +80,10 @@ func registerAdapters(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (pushOutbox, error) {
 		box, err := outbox.New(c.Need[*cask.DB]().Pool(), outbox.Config{Table: "lark_push", Dialect: outbox.Postgres})
 		return pushOutbox{box}, err
+	})
+	c.Provide(func(c *ioc.Container) (eventOutbox, error) {
+		box, err := outbox.New(c.Need[*cask.DB]().Pool(), outbox.Config{Table: "lark_events", Dialect: outbox.Postgres})
+		return eventOutbox{box}, err
 	})
 
 	c.Provide(func(c *ioc.Container) (natsConn, error) {

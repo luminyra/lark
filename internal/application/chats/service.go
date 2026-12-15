@@ -32,6 +32,9 @@ type Options struct {
 	Storage Storage
 	// PushTargets is told when a user's push tokens may have changed.
 	PushTargets PushTargets
+	// Feed stages the events that other backends hear of; nil stages
+	// none.
+	Feed Feed
 
 	Limits chat.Limits
 	Groups chat.GroupRules
@@ -139,7 +142,24 @@ func (s *Service) post(ctx context.Context, c *chat.Conversation, m chat.Message
 			event.Notify.Preview = m.Content.Preview()
 		}
 	}
-	return m, s.o.Events.Message(ctx, event)
+	if err := s.o.Events.Message(ctx, event); err != nil {
+		return chat.Message{}, err
+	}
+	if s.o.Feed != nil {
+		if err := s.o.Feed.Message(ctx, event); err != nil {
+			return chat.Message{}, err
+		}
+	}
+	return m, nil
+}
+
+// announce stages e in the feed, if there is one.
+func (s *Service) announce(ctx context.Context, e ConversationEvent) error {
+	if s.o.Feed == nil {
+		return nil
+	}
+	e.At = s.now()
+	return s.o.Feed.Conversation(ctx, e)
 }
 
 // system posts a System message by actor.

@@ -67,6 +67,10 @@ func TestLoad(t *testing.T) {
 		cfg.Ward.TargetsTTL.Minutes() != 1 || cfg.Delivery.Concurrency != 4 || cfg.Push.Concurrency != 4 {
 		t.Errorf("defaults %+v", cfg)
 	}
+	if e := cfg.Events; e.Enabled || e.SubjectPrefix != "lark.events" || e.Stream != "LARK_EVENTS" || e.MaxAge.Hours() != 168 || !e.IncludeContent ||
+		e.Interval.Seconds() != 1 || e.Concurrency != 2 || e.Retention.Hours() != 1 {
+		t.Errorf("events %+v", e)
+	}
 	if ids := cfg.AppIDs(); len(ids) != 1 || ids[0] != "app-1" || cfg.SecretKeys()["app-1"] != "sk_1" {
 		t.Errorf("apps %v", ids)
 	}
@@ -128,12 +132,24 @@ func valid() Config {
 	return cfg
 }
 
+// eventsOn is events with their defaults, turned on.
+func eventsOn() Events {
+	return Events{Enabled: true, SubjectPrefix: "lark.events", Stream: "LARK_EVENTS", MaxAge: 1, IncludeContent: true, Interval: 1, Concurrency: 2}
+}
+
 func TestValidate(t *testing.T) {
 	if err := (&Config{}).Validate(); err == nil {
 		t.Fatal("empty configuration accepted")
 	}
 	if cfg := valid(); cfg.Validate() != nil {
 		t.Fatalf("valid: %v", cfg.Validate())
+	}
+	if cfg := valid(); func() error { cfg.Events = eventsOn(); return cfg.Validate() }() != nil {
+		t.Fatalf("events on: %v", cfg.Validate())
+	}
+	// Events that are off are not checked, nor are the app IDs for them.
+	if cfg := valid(); func() error { cfg.Events.Concurrency = 18; cfg.Apps[0].ID = "app.1"; return cfg.Validate() }() != nil {
+		t.Fatalf("events off: %v", cfg.Validate())
 	}
 	cases := map[string]func(*Config){
 		"no apps":        func(c *Config) { c.Apps = nil },
@@ -180,6 +196,12 @@ func TestValidate(t *testing.T) {
 		"sync":             func(c *Config) { c.Sync.Retention = 1 },
 		"on delete":        func(c *Config) { c.Users.OnDelete = "keep" },
 		"node":             func(c *Config) { c.IDs.Node = 1024 },
+		"events prefix":    func(c *Config) { c.Events = eventsOn(); c.Events.SubjectPrefix = "lark.*" },
+		"events stream":    func(c *Config) { c.Events = eventsOn(); c.Events.Stream = "" },
+		"events max age":   func(c *Config) { c.Events = eventsOn(); c.Events.MaxAge = -1 },
+		"events interval":  func(c *Config) { c.Events = eventsOn(); c.Events.Interval = 0 },
+		"events app token": func(c *Config) { c.Events = eventsOn(); c.Apps[0].ID = "app.1" },
+		"events pool":      func(c *Config) { c.Events = eventsOn(); c.Events.Concurrency = 18 },
 	}
 	for name, change := range cases {
 		cfg := valid()

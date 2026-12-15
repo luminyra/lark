@@ -67,6 +67,17 @@ type NotifyEvent struct {
 	At      time.Time `json:"at"`
 }
 
+// ConversationEvent tells other backends of a direct conversation created,
+// with Members, or of a group disbanded by Actor, its owner or its last
+// member.
+type ConversationEvent struct {
+	Conversation chat.Conversation
+	Disbanded    bool
+	Actor        string
+	Members      []string
+	At           time.Time
+}
+
 // TypingEvent tells Users that a member is typing, or stopped.
 type TypingEvent struct {
 	App            string

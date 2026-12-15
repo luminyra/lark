@@ -52,8 +52,8 @@ ward:
 database:
   url: postgres://lark@postgres:5432/lark?sslmode=disable
   password: ""
-  # One per send in progress, plus up to delivery.concurrency and
-  # push.concurrency for the relays.
+  # One per send in progress, plus up to delivery.concurrency,
+  # push.concurrency and, with events on, events.concurrency for the relays.
   max_open_conns: 40
 
 nats:
@@ -68,6 +68,20 @@ internal:
 
 delivery:
   full_push_limit: 200
+
+# What happens in conversations, published to NATS JetStream for other
+# backends: messages sent, edited and recalled, members and conversations.
+# An event is staged in the database with the change it tells of and
+# published once that commits, at least once, in commit order per
+# conversation, on <subject_prefix>.<app>.<type>, such as
+# lark.events.<app>.message.created, in stream, which lark creates over
+# <subject_prefix>.> when it is missing.
+events:
+  enabled: false
+  subject_prefix: lark.events
+  stream: LARK_EVENTS
+  max_age: 168h           # how long a stream lark creates keeps an event
+  include_content: true   # false leaves what messages say out
 
 groups:
   max_members: 1000

@@ -142,6 +142,19 @@ type Events interface {
 	Changes(ctx context.Context, e ChangeEvent) error
 }
 
+// Feed stages the events that other backends hear of, in the transaction
+// of ctx, so that they go out once it commits and never when it rolls
+// back. The use cases call it while they hold the conversation's lock, so
+// a conversation's events are staged in the order they commit.
+type Feed interface {
+	// Message is told of every message and event that a conversation
+	// numbers: what members send, edits, recalls and System messages.
+	Message(ctx context.Context, e MessageEvent) error
+	// Conversation is told of what numbers no message: a direct
+	// conversation created and a group disbanded.
+	Conversation(ctx context.Context, e ConversationEvent) error
+}
+
 // Typing delivers typing notices, which are not stored, at once.
 type Typing interface {
 	Typing(ctx context.Context, e TypingEvent) error

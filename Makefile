@@ -25,12 +25,17 @@ fmt-check: ## Verify Go source formatting
 
 tidy: ## Verify module metadata against the selected dependencies
 	GOWORK=off $(GO) mod tidy -diff
+	cd event && GOWORK=off $(GO) mod tidy -diff
 
 vet: ## Run Go static analysis, the integration tests included
 	$(GO) vet -tags=integration ./...
+	cd event && $(GO) vet ./...
 
-fix: ## Fail if go fix would change a file (the CI gate)
-	@out=$$($(GO) fix -diff ./...); if [ -n "$$out" ]; then printf '%s\n' "$$out"; exit 1; fi
+fix: ## Fail if go fix would change a file in any module (the CI gate)
+	@status=0; for dir in . event; do \
+		out=$$(cd "$$dir" && $(GO) fix -diff ./...); \
+		if [ -n "$$out" ]; then printf '%s\n' "$$out"; status=1; fi; \
+	done; exit $$status
 
 caskvet: ## Check transaction context propagation, the integration tests included
 	$(GO) tool caskvet -tags=integration ./...
@@ -38,8 +43,11 @@ caskvet: ## Check transaction context propagation, the integration tests include
 lint: ## Run golangci-lint with .golangci.yml (not part of check)
 	golangci-lint run ./...
 
-test: ## Run unit tests
+test: ## Run unit tests, the event module's with the race detector and full coverage
 	$(GO) test -count=1 ./...
+	@set -eu; out=$$(mktemp); trap 'rm -f "$$out"' EXIT; \
+	cd event; $(GO) test -race -shuffle=on -count=1 -coverprofile="$$out" ./...; \
+	$(GO) tool cover -func="$$out" | awk '/^total:/ { print "event coverage: " $$NF; found = 1; pass = $$NF+0 >= 100 } END { exit !(found && pass) }'
 
 cover: ## Check unit, integration and end-to-end statement coverage with the race detector
 	@set -eu; out=$$(mktemp); source=$$(mktemp); trap 'rm -f "$$out" "$$source"' EXIT; \

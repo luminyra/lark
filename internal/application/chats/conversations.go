@@ -44,7 +44,10 @@ func (s *Service) CreateDirect(ctx context.Context, caller Caller, peer string) 
 			return err
 		}
 		view = chat.View{Conversation: c, Member: members[0]}
-		return s.record(ctx, caller, joined(c, members[0]), joined(c, members[1]))
+		if err := s.record(ctx, caller, joined(c, members[0]), joined(c, members[1])); err != nil {
+			return err
+		}
+		return s.announce(ctx, ConversationEvent{Conversation: c, Actor: caller.User, Members: []string{caller.User, peer}})
 	})
 	return view, err
 }
@@ -264,7 +267,10 @@ func (s *Service) disband(ctx context.Context, actor Caller, c chat.Conversation
 	if err := s.o.Store.DeleteConversation(ctx, c.ID); err != nil {
 		return err
 	}
-	return s.record(ctx, actor, changes...)
+	if err := s.record(ctx, actor, changes...); err != nil {
+		return err
+	}
+	return s.announce(ctx, ConversationEvent{Conversation: c, Disbanded: true, Actor: actor.User})
 }
 
 // Hide takes a conversation off the caller's list until its next message.

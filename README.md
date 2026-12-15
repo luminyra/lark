@@ -16,6 +16,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 - **Word filter.** lark checks texts against word lists. Matches are masked or the message is refused, and the lists reload when their files change.
 - **Limits.** lark limits each user's send rate across replicas, and also the size of messages, groups and attachments. Only members send.
 - **Replicas.** lark is stateless apart from PostgreSQL and NATS. Run as many replicas as you like.
+- **Events for other backends.** With `events.enabled`, lark publishes what happens in conversations to NATS JetStream, committed with the change, at least once and in order per conversation, so that a backend such as a bot or an agent platform hears of new messages without connecting to pier. The event types are in the dependency-free module [`github.com/luminyra/lark/event`](event).
 - **Apps kept apart.** Every frame is addressed by app and user, as pier keys connections, so apps that share ward's pool of users never see each other's messages.
 
 <p align="center"><img src="https://images.luminyra.dev/luminyra/github/lark/cover-v4.webp" alt="A singing skylark sends speech bubbles along a curved line like musical notes." width="640"></p>
@@ -23,7 +24,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 ## Contents
 
 - [Status](#status) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Conversations](#conversations) · [Messages](#messages) · [Unread counts](#unread-counts) · [Syncing](#syncing)
-- [Delivery](#delivery) · [Push notifications](#push-notifications) · [Hearing from ward](#hearing-from-ward) · [API](#api) · [Errors](#errors) · [Configuration](#configuration) · [Operating lark](#operating-lark) · [Limitations](#limitations) · [Development](#development)
+- [Delivery](#delivery) · [Push notifications](#push-notifications) · [Hearing from ward](#hearing-from-ward) · [Telling other backends](#telling-other-backends) · [API](#api) · [Errors](#errors) · [Configuration](#configuration) · [Operating lark](#operating-lark) · [Limitations](#limitations) · [Development](#development)
 
 ## Status
 
@@ -174,6 +175,88 @@ An event that fails is redelivered with a growing delay, up to 10 times. ward cr
 
 A ward that does not share lark's NATS can send webhooks instead. Add a webhook for the app in ward that points at lark's internal listener, `POST /hooks/ward` on `internal.addr` (`ward.webhook.path`), through whatever route your network gives ward to it, and put its secret in `ward.webhook.secrets`, or in `ward.webhook.app_secrets.<app>` for one app. lark verifies each with [hail](https://github.com/luminyra/hail) and handles every event type above. The secrets reload without a restart. Without any, the path answers 404. The public `http.addr` serves no webhook.
 
+## Telling other backends
+
+With `events.enabled`, lark publishes an event to NATS JetStream for each of these:
+
+| Type | When | Data |
+| --- | --- | --- |
+| `message.created` | A member sends text, an attachment or a custom message | `MessageData`: the conversation, `seq`, `messageId`, `senderId`, `kind`, `clientMsgId`, `createdAt` and, unless `events.include_content` is off, `content` |
+| `message.edited`, `message.recalled` | A sender edits a text; a sender or moderator recalls a message | `MessageChangeData`: the conversation, the `seq` and `messageId` of the edit or recall itself, `actorId`, `targetSeq`, `at` and, for an edit, the new text in `content` |
+| `members.added`, `members.removed`, `members.role_changed` | Users are added to a group; members leave or are removed (`reason` `left` or `removed`); members get another role, a new owner included | `MembersData`: the conversation, the `seq` and `messageId` of the System message, `actorId`, `userIds`, `reason`, `role`, `at` |
+| `conversation.created`, `conversation.updated`, `conversation.disbanded` | A direct conversation or group is created; a group is renamed or gets another picture; a group is disbanded | `ConversationData`: the conversation, `actorId`, `name`, `avatarKey`, `memberIds` of a new conversation, `at`, and the `seq` and `messageId` of the System message where there is one |
+
+Every data starts with `appId`, `conversationId` and `conversationType`, `direct` or `group`. Snowflakes and seqs travel as decimal strings, as in lark's HTTP API, so JavaScript reads them whole; the Go types read them as `int64`. Receipts, typing, mutes and hides are not told: they matter only to the user's own devices.
+
+```json
+{
+  "type": "message.created",
+  "timestamp": "2026-12-15T09:30:00Z",
+  "data": {
+    "appId": "app-1", "conversationId": "7340…", "conversationType": "group",
+    "seq": "12", "messageId": "7351…", "senderId": "ada", "kind": "text", "clientMsgId": "c-1",
+    "createdAt": "2026-12-15T09:30:00Z",
+    "content": {"text": "@helper summarize this thread"}
+  }
+}
+```
+
+| | |
+| --- | --- |
+| Subject | `<events.subject_prefix>.<app>.<type>`, such as `lark.events.<app>.message.created`. Subscribe to `lark.events.<app>.>` for one app's events, `lark.events.<app>.message.>` for its messages, or `lark.events.>` for every app |
+| Stream | `events.stream`, `LARK_EVENTS`, which lark creates over `<prefix>.>` when it first publishes and finds none, keeping events `events.max_age`, 7 days, and dropping a copy published again within two minutes. An existing stream is left as it is |
+| Headers | `Lark-Event-Type`, the type; `Lark-App-Id`, the app; `Lark-Conversation-Id`, the conversation; `Dove-Id`, the event's ID; `Dove-Key`, `c:<conversation>` |
+| Body | `type`, `timestamp` and `data` |
+
+**Guarantees.** An event is staged in the `lark_events` outbox, in the transaction of the change it tells of, and the outbox's relay publishes it once that commits; a change that rolls back tells nothing. The replica that commits wakes its relay at once, and relays also poll every `events.interval`. Nothing is lost when NATS or lark is down: the relay publishes what waits when NATS is back. Each event arrives **at least once**: a relay that crashes between publishing and recording it publishes it again, with the same `Dove-Id`, which JetStream drops within its two-minute window. Consumers should drop repeats by that ID all the same. A conversation's events are staged while its row is locked and relayed in that order, so they reach the stream **in commit order per conversation**; `seq` numbers a conversation's messages, edits, recalls, member changes and renames without gaps, each of which has an event, so a receiver of every type that sees a seq skip knows it missed one, such as an event published before it subscribed, or older than the stream keeps. Events of different conversations have no order between them. A NATS outage holds up only events, never frames or push notifications, which have outboxes of their own.
+
+**Consuming in Go.** `event.Handlers` gives each event to a function of its type, with dove reading the stream and `dove.Dedup` dropping repeats:
+
+```go
+import (
+    "github.com/luminyra/dove"
+    "github.com/luminyra/dove/nats"
+    "github.com/luminyra/lark/event"
+)
+
+handlers := event.Handlers{
+    Message: func(ctx context.Context, m event.Message[event.MessageData]) error {
+        d := m.Data
+        if d.Content == nil || !mentionsAgent(d.Content.Text) {
+            return nil
+        }
+        return agents.Forward(ctx, d.AppID, d.ConversationID, d.Seq, d.SenderID, d.Content.Text)
+    },
+    MessageChanged: func(ctx context.Context, m event.Message[event.MessageChangeData]) error {
+        if m.Type == event.MessageRecalled {
+            return agents.Withdraw(ctx, m.Data.ConversationID, m.Data.TargetSeq)
+        }
+        return nil
+    },
+}
+src, err := nats.NewSubscription(nats.Config{JS: js, Stream: "LARK_EVENTS"},
+    nats.Subscription{Topic: event.Subjects("", appID), Group: "agents"}) // lark.events.<app>.>
+if err != nil {
+    return err
+}
+seen, err := dove.NewMemoryDedup(100_000) // or outbox.DedupStore, in your own transaction
+if err != nil {
+    return err
+}
+consumer := dove.NewConsumer(src, func(ctx context.Context, m dove.Message) error {
+    err := handlers.Handle(ctx, m.ID, m.Payload)
+    if errors.Is(err, event.ErrMalformed) {
+        return dove.Permanent(err) // a body that is not an event is dropped
+    }
+    return err // any other error is delivered again
+}, dove.ConsumerConfig{Middleware: []dove.Middleware{dove.Dedup(seen, dove.DedupConfig{})}})
+// Start it, or run it with srv.
+```
+
+The group's durable shares the events among the backend's replicas. With dove's default `Concurrency` of one, a replica handles them in stream order, so one conversation's events in commit order; with more, use a partitioned subscription, or put the events of a conversation back in order by `seq`. A durable effect, such as a row in your database, is effectively once when the dedup record commits with it, with `outbox.DedupStore` of [dove's outbox](https://github.com/luminyra/dove). `event.Decode` and `event.TypeOf` decode a body without `Handlers`; a consumer in another language reads the same JSON and the ID from the `Dove-Id` header.
+
+**Permissions.** lark publishes on `<events.subject_prefix>.>` and, to create the stream, calls JetStream's API; create the stream yourself to withhold that. A consumer needs to create or bind its durable on the stream.
+
 ## API
 
 The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1), and the generated Go code is in `api/gen/go`. Over pier, the high 16 bits of a command are lark's service, 1, and the payload is the request message:
@@ -260,6 +343,10 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `nats.rpc_prefix`, `nats.subject`, `nats.queue` | `im.rpc`, `chat`, `lark` | Where pier's requests arrive |
 | `nats.push_prefix`, `nats.routes_bucket` | `im.push`, `moor_routes` | As in pier |
 | `http.addr`, `grpc.addr`, `internal.addr` | `:8080`, `:9090`, `:9100` | HTTP/JSON, gRPC, and metrics, probes and ward's webhooks |
+| `events.enabled` | off | Publish events to NATS JetStream. See [Telling other backends](#telling-other-backends) |
+| `events.subject_prefix`, `events.stream`, `events.max_age` | `lark.events`, `LARK_EVENTS`, `168h` | The subjects, `<prefix>.<app>.<type>`, and the stream lark creates when it is missing. With events on, app IDs must be NATS subject tokens, without `.`, `*` or `>` |
+| `events.include_content` | on | Put what messages say in `message.created` and the new text in `message.edited` |
+| `events.interval`, `events.concurrency`, `events.retention` | `1s`, `2`, `1h` | How often the events relay polls, besides being woken on commit, how many conversations' lanes it publishes at once, and how long published events stay in `lark_events` |
 | `delivery.full_push_limit` | `200` | Largest group that gets messages in full |
 | `delivery.interval`, `push.interval` | `200ms`, `500ms` | How often the relays poll the outboxes, besides being woken on commit: the delay of events another replica's relay left, and of push retries that came due |
 | `delivery.concurrency`, `push.concurrency` | `4`, `4` | Outbox lanes each relay forwards in parallel, each lane in order and on a database connection of its own |
@@ -285,13 +372,13 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 - A conversation's numbers come from its row: a send increments `max_seq` in its transaction, which locks the row until it commits. Concurrent sends to one conversation therefore take turns on every replica, commit in number order and leave no gap, since a send that rolls back gives its number back. Each user's change log is numbered the same way, from the user's row in `user_logs`.
 - Each replica leases its own snowflake node from `id_nodes`.
 - The send rate is counted in a JetStream stream.
-- Every replica runs both outbox relays, and they share the events by conversation without sending one twice.
+- Every replica runs the outbox relays, and they share the events by conversation without sending one twice.
 
 **Throughput.** Sends to one conversation are serialized by its row lock for as long as a send's transaction lasts, typically a few milliseconds, so a single conversation takes in the order of a few hundred messages a second, however many replicas run. Different conversations do not wait for each other. A change that reaches many users, such as adding members, locks their logs one after another in the order of their IDs.
 
 **Upgrade to migration 0004.** The migration uses cask:no-transaction for three concurrent indexes. Run it once on a single migrating instance before scaling out. Writes can continue during index builds. Legacy edits of recalled messages are hidden on read and remain on disk until separately erased. New recalls erase edit content. A download now requires a visible reference at or after the member’s join sequence, including for thumbnails. Grant the new NATS subject before rollout (default memo.invalidate.ward.events.lark.push_targets). After retiring old workers, retire their old session durable. User durables stay unchanged.
 
-**Database.** lark creates and migrates its tables at start. A send takes one connection for its transaction, and each relay up to `delivery.concurrency` or `push.concurrency` more, so set `database.max_open_conns`, 20 by default, above the two together plus the sends and reads a replica serves at once; lark refuses a pool no larger than the relays' share.
+**Database.** lark creates and migrates its tables at start. A send takes one connection for its transaction, and each relay up to `delivery.concurrency`, `push.concurrency` or, with events on, `events.concurrency` more, so set `database.max_open_conns`, 20 by default, above them together plus the sends and reads a replica serves at once; lark refuses a pool no larger than the relays' share.
 
 | Table | Holds |
 | --- | --- |
@@ -302,7 +389,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `user_logs` | The newest number of each user's change log |
 | `users` | Display names from ward's events |
 | `id_nodes` | The snowflake node leases |
-| `lark_delivery*`, `lark_push*` | The two outboxes, kept for `delivery.retention` and `push.retention` once relayed |
+| `lark_delivery*`, `lark_push*`, `lark_events*` | The outboxes of frames, push notifications and events, kept for `delivery.retention`, `push.retention` and `events.retention` once relayed |
 
 Member page tokens retain the join time and user ID, so paging can continue after the member leaves. Anonymizing a sender also removes their client message IDs. Attachment and avatar keys must be relative paths without empty or dot segments.
 
@@ -323,7 +410,7 @@ Push delivery fetches unread counts in batches of up to 1,000 users and runs up 
 | `cache_requests_total` | `cache_name="push_targets"`, `cache_result` | Push token lookups, `hit` or `miss`; with `cache_loads_total`, `cache_evictions_total` and `cache_entries` ([otelmemo](https://github.com/luminyra/obs/tree/main/otelmemo)) |
 | `resil_calls_total` | `resil_policy="send"`, `resil_outcome`, `resil_reason` | Send limit decisions, `success` or `rejected` with `limited` ([otelresil](https://github.com/luminyra/obs/tree/main/otelresil)) |
 | `resil_store_errors_total` | `resil_policy="send"` | Failures of the send limit's JetStream counters |
-| `resil_retries_total` | `resil_policy` | Outbox retries, `delivery` or `push` |
+| `resil_retries_total` | `resil_policy` | Outbox retries, `delivery`, `push` or `events` |
 | `go_*` | | Go runtime memory, allocations, goroutines, GC goal and limits |
 
 **Logs.** JSON on standard output; with `telemetry.otlp_logs` and an endpoint, each record also goes to the collector, linked to its trace.
@@ -335,6 +422,7 @@ Push delivery fetches unread counts in batches of up to 1,000 users and runs up 
 - Frames arrive right after the commit when the replica that committed forwards them. An event that another replica's relay forwards, such as one whose lane that relay held at the time, waits for its next poll, up to `delivery.interval`.
 - With `ward.events.disabled` and no webhook, a push token that a device registers is used after at most `ward.targets_ttl`.
 - One conversation's sends take turns on its row, which bounds the message rate of a single conversation; see [Operating lark](#operating-lark).
+- Events tell nothing of a direct conversation whose other user ward deleted: hear ward's `user.deleted` for that. Messages carry no mentions or reply-to fields of their own; a receiver finds a mention in the text, or in a custom kind of the app's.
 - There is no message search, no history beyond PostgreSQL, and no end-to-end encryption.
 
 ## Development
@@ -351,7 +439,7 @@ make image        # The lark:dev image, built from the workspace root
 make help         # Every target
 ```
 
-The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, recall and edit, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, and ward's events and webhooks against a fake ward.
+The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, recall and edit, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, and lark's own events as a backend consumes them.
 
 ## License
 

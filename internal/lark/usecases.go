@@ -16,6 +16,7 @@ import (
 	"github.com/luminyra/conf"
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/lark/internal/adapter/delivery"
+	"github.com/luminyra/lark/internal/adapter/feed"
 	"github.com/luminyra/lark/internal/adapter/filter"
 	"github.com/luminyra/lark/internal/adapter/idgen"
 	"github.com/luminyra/lark/internal/adapter/meter"
@@ -69,6 +70,10 @@ func registerUseCases(c *ioc.Container) {
 			AnonymizeDeleted: cfg.Users.OnDelete == "anonymize",
 			SyncMargin:       cfg.Sync.Margin, SyncRetention: cfg.Sync.Retention, TypingTTL: cfg.Messages.TypingTTL,
 			Uploads: uploadRules(cfg.Uploads), Logger: logger,
+		}
+		if e := cfg.Events; e.Enabled {
+			box := c.Need[eventOutbox]()
+			options.Feed = feed.Feed{Publisher: box.TxPublisher(db.TxOf), Prefix: e.SubjectPrefix, Content: e.IncludeContent, AfterCommit: db.AfterCommit, Wake: box.Wake}
 		}
 		if words := c.Need[wordList](); words.Live != nil {
 			options.Filter = filter.Filter{Live: words.Live, Mode: cfg.Filter.Mode}
