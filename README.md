@@ -336,6 +336,7 @@ lark needs Go 1.27 and builds against the other Luminyra modules through the wor
 ```sh
 make check        # Formatting, module, vet, go fix and caskvet checks; race tests with at least 90% coverage
 make integration  # Integration and end-to-end tests against a disposable PostgreSQL
+make lint         # golangci-lint with .golangci.yml; needs golangci-lint v2, and is not part of check
 make run          # Run lark with deploy/lark.local.yaml, or CONFIG=<file>
 make build        # bin/lark
 make image        # The lark:dev image, built from the workspace root
