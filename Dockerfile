@@ -24,4 +24,4 @@ COPY --from=build /out/lark /lark
 USER 65532:65532
 EXPOSE 8080/tcp 9090/tcp 9100/tcp
 ENTRYPOINT ["/lark"]
-CMD ["-config", "/etc/lark/lark.yaml"]
+CMD ["-config", "/etc/lark/lark.toml"]

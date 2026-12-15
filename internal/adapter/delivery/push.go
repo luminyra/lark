@@ -52,12 +52,12 @@ type Sender interface {
 type Texts struct {
 	// Hidden is the title of every notification when previews are
 	// hidden.
-	Hidden string `yaml:"hidden" env:"HIDDEN" default:"New message"`
-	Image  string `yaml:"image" env:"IMAGE" default:"[Image]"`
-	File   string `yaml:"file" env:"FILE" default:"[File]"`
-	Audio  string `yaml:"audio" env:"AUDIO" default:"[Voice message]"`
-	Video  string `yaml:"video" env:"VIDEO" default:"[Video]"`
-	Custom string `yaml:"custom" env:"CUSTOM" default:"[Message]"`
+	Hidden string `toml:"hidden" env:"HIDDEN" default:"New message"`
+	Image  string `toml:"image" env:"IMAGE" default:"[Image]"`
+	File   string `toml:"file" env:"FILE" default:"[File]"`
+	Audio  string `toml:"audio" env:"AUDIO" default:"[Voice message]"`
+	Video  string `toml:"video" env:"VIDEO" default:"[Video]"`
+	Custom string `toml:"custom" env:"CUSTOM" default:"[Message]"`
 }
 
 func (t Texts) of(kind chat.Kind) string {

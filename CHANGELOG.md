@@ -6,6 +6,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-16
+
+Released as `v0.11.0`, with `sdk/v0.2.0`.
+
+### Changed
+
+- **Breaking:** the configuration file, and the Consul key, are TOML. `deploy/lark.yaml` is now `deploy/lark.toml`, `deploy/dev.sh` writes `lark.local.toml`, and the image runs `-config /etc/lark/lark.toml`. Sections become tables such as `[database]`, and each app is an `[[apps]]` table. Environment variables and flags are unchanged.
+- sdk: **Breaking:** `ClientConfig` carries `toml` tags instead of `yaml` tags. It requires api v0.2.0, so every method reaches lark's newest API, and seal v0.7.0.
+- Requires ward/sdk v0.6.0, seal v0.7.0, conf v0.5.0, cask v0.5.0, beam v0.2.0, silo v0.2.0, sl v0.7.0, srv v0.7.0, dove nats/v0.7.0, outbox/v0.4.0 and obs/telemetry v0.7.0.
+
 ## [0.10.0] - 2026-12-16
 
 Released as `v0.10.0`, with `api/v0.2.0`.

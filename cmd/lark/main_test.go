@@ -21,11 +21,11 @@ func TestVersion(t *testing.T) {
 }
 
 func TestCheck(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "lark.yaml")
+	path := filepath.Join(t.TempDir(), "lark.toml")
 	config := `
-apps: [{id: app-1}]
-auth: {issuer: https://ward.test}
-database: {url: postgres://lark@localhost/lark}
+apps = [{ id = "app-1" }]
+auth = { issuer = "https://ward.test" }
+database = { url = "postgres://lark@localhost/lark" }
 `
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
@@ -37,10 +37,10 @@ database: {url: postgres://lark@localhost/lark}
 	if err := run(context.Background(), []string{"check", "-h"}, &out, lookup); !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("help: %v", err)
 	}
-	if err := run(context.Background(), []string{"check", "-config", filepath.Join(t.TempDir(), "none.yaml")}, &out, lookup); err == nil {
+	if err := run(context.Background(), []string{"check", "-config", filepath.Join(t.TempDir(), "none.toml")}, &out, lookup); err == nil {
 		t.Fatal("missing file accepted")
 	}
-	if err := run(context.Background(), []string{"-config", filepath.Join(t.TempDir(), "none.yaml")}, &out, lookup); err == nil {
+	if err := run(context.Background(), []string{"-config", filepath.Join(t.TempDir(), "none.toml")}, &out, lookup); err == nil {
 		t.Fatal("serve without a configuration")
 	}
 }

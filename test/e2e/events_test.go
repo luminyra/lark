@@ -125,7 +125,7 @@ func types(hs []heard, conversation int64) []event.Type {
 }
 
 func TestEventsReachOtherBackends(t *testing.T) {
-	e := start(t, settings{extra: "events:\n  enabled: true\n  interval: 100ms\n"})
+	e := start(t, settings{extra: "\n[events]\nenabled = true\ninterval = \"100ms\"\n"})
 
 	// A message that mentions an agent, to a new direct conversation.
 	var first chatv1.SendMessageResponse
@@ -224,7 +224,7 @@ func TestEventsReachOtherBackends(t *testing.T) {
 }
 
 func TestEventsWithoutContent(t *testing.T) {
-	e := start(t, settings{extra: "events:\n  enabled: true\n  include_content: false\n  subject_prefix: im.events\n  stream: LARK_EVENTS\n"})
+	e := start(t, settings{extra: "\n[events]\nenabled = true\ninclude_content = false\nsubject_prefix = \"im.events\"\nstream = \"LARK_EVENTS\"\n"})
 	var first chatv1.SendMessageResponse
 	e.must("alice", "a1", chatv1.Command_COMMAND_SEND_MESSAGE, &chatv1.SendMessageRequest{
 		PeerId: "bob", ClientMsgId: "m1", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "private",
@@ -258,7 +258,7 @@ func TestEventsWithoutContent(t *testing.T) {
 // TestMentionsAndReplies follows mentions and a reply through every way
 // out of lark: the answer, frames, history, push notifications and events.
 func TestMentionsAndReplies(t *testing.T) {
-	e := start(t, settings{extra: "events:\n  enabled: true\n  interval: 100ms\n"})
+	e := start(t, settings{extra: "\n[events]\nenabled = true\ninterval = \"100ms\"\n"})
 	e.ward.setTargets("carol", target("c1", "fcm", "tok-c1", ""))
 	g := e.group("alice", "bob", "carol")
 	id := g.GetConversationId()

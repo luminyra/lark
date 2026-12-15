@@ -31,23 +31,15 @@ import (
 )
 
 const minimal = `
-apps:
-  - id: app-1
-    secret_key: sk_1
-auth:
-  issuer: https://ward.test
-  jwks_url: https://ward.internal/.well-known/jwks.json
-ward:
-  address: ward.internal:9090
-  webhook:
-    secrets: [%s]
-database:
-  url: postgres://lark@localhost/lark
+apps = [{ id = "app-1", secret_key = "sk_1" }]
+auth = { issuer = "https://ward.test", jwks_url = "https://ward.internal/.well-known/jwks.json" }
+ward = { address = "ward.internal:9090", webhook = { secrets = ["%s"] } }
+database = { url = "postgres://lark@localhost/lark" }
 `
 
 func writeConfig(t *testing.T, body string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "lark.yaml")
+	path := filepath.Join(t.TempDir(), "lark.toml")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -83,10 +75,10 @@ func TestLoad(t *testing.T) {
 	if _, err := Load([]string{"-h"}, noEnv, &bytes.Buffer{}); !errors.Is(err, flag.ErrHelp) {
 		t.Errorf("help: %v", err)
 	}
-	if _, err := Load([]string{"-config", writeConfig(t, "apps: [\n")}, noEnv, &bytes.Buffer{}); err == nil {
-		t.Error("bad YAML accepted")
+	if _, err := Load([]string{"-config", writeConfig(t, "apps = [\n")}, noEnv, &bytes.Buffer{}); err == nil {
+		t.Error("bad TOML accepted")
 	}
-	if _, err := Load([]string{"-config", writeConfig(t, "nonsense: 1\n")}, noEnv, &bytes.Buffer{}); err == nil {
+	if _, err := Load([]string{"-config", writeConfig(t, "nonsense = 1\n")}, noEnv, &bytes.Buffer{}); err == nil {
 		t.Error("unknown key accepted")
 	}
 	program, triggers := Program(func(key string) (string, bool) {
@@ -102,7 +94,7 @@ func TestLoad(t *testing.T) {
 	if err != nil || live.Get().Apps[0].ID != "app-1" {
 		t.Fatalf("watch: %v", err)
 	}
-	if _, err := WatchConfig([]string{"-config", writeConfig(t, "nonsense: 1\n")}, noEnv, &bytes.Buffer{}); err == nil {
+	if _, err := WatchConfig([]string{"-config", writeConfig(t, "nonsense = 1\n")}, noEnv, &bytes.Buffer{}); err == nil {
 		t.Error("unknown key watched")
 	}
 }
@@ -256,7 +248,7 @@ func TestWordLists(t *testing.T) {
 
 func TestRunFailsWithoutNATS(t *testing.T) {
 	secret := hail.NewSecret().Encode()
-	path := writeConfig(t, strings.Replace(minimal, "%s", secret, 1)+"nats:\n  url: nats://127.0.0.1:1\n")
+	path := writeConfig(t, strings.Replace(minimal, "%s", secret, 1)+"nats = { url = \"nats://127.0.0.1:1\" }\n")
 	var log bytes.Buffer
 	err := Run(context.Background(), []string{"-config", path}, Options{Log: &log, Lookup: noEnv})
 	if err == nil || !strings.Contains(err.Error(), "nats") {

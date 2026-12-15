@@ -38,20 +38,23 @@ go install github.com/luminyra/lark/cmd/lark@latest
 
 ## Quick start
 
-lark needs PostgreSQL, the NATS cluster that pier uses with JetStream on, and a ward to sign users in. `make dev` runs lark, PostgreSQL and NATS with Compose. The first time, it writes `deploy/lark.local.yaml` from [deploy/lark.yaml](deploy/lark.yaml). Fill in the ward app first:
+lark needs PostgreSQL, the NATS cluster that pier uses with JetStream on, and a ward to sign users in. `make dev` runs lark, PostgreSQL and NATS with Compose. The first time, it writes `deploy/lark.local.toml` from [deploy/lark.toml](deploy/lark.toml). Fill in the ward app first:
 
 ```sh
-make dev                        # Writes deploy/lark.local.yaml and stops
-$EDITOR deploy/lark.local.yaml  # The app's ID, its sk_ secret key and ward's address
+make dev                        # Writes deploy/lark.local.toml and stops
+$EDITOR deploy/lark.local.toml  # The app's ID, its sk_ secret key and ward's address
 make dev                        # lark on :8080 (HTTP), :9090 (gRPC) and :9100 (metrics, probes)
 ```
 
 Then point pier's service 1 at lark:
 
-```yaml
-# pier.yaml
-services:
-  - {id: 1, name: chat, subject: chat, timeout: 5s}
+```toml
+# pier.toml
+[[services]]
+id = 1
+name = "chat"
+subject = "chat"
+timeout = "5s"
 ```
 
 With an access token from ward, a user talks to lark over HTTP:
@@ -386,7 +389,7 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 
 ## Configuration
 
-lark reads a YAML file named by `-config` or `LARK_CONFIG`, then `LARK_` environment variables. Each variable can also be read from the file that `<NAME>_FILE` names. With `LARK_CONSUL_KEY` set, the file comes from that Consul key instead, at `LARK_CONSUL_ADDR` with `LARK_CONSUL_TOKEN`. `lark -h` lists every variable, and `lark check` validates the configuration and exits. [deploy/lark.yaml](deploy/lark.yaml) is a complete example.
+lark reads a TOML file named by `-config` or `LARK_CONFIG`, then `LARK_` environment variables. Each variable can also be read from the file that `<NAME>_FILE` names. With `LARK_CONSUL_KEY` set, the file comes from that Consul key instead, at `LARK_CONSUL_ADDR` with `LARK_CONSUL_TOKEN`. `lark -h` lists every variable, and `lark check` validates the configuration and exits. [deploy/lark.toml](deploy/lark.toml) is a complete example.
 
 lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It applies `ward.webhook.secrets` and `ward.webhook.app_secrets` at once; a change to any other setting is logged and waits for a restart. A configuration that fails to validate is logged and ignored. The word lists reload on their own, every `filter.reload`.
 
@@ -495,7 +498,7 @@ lark needs Go 1.27 and builds against the other Luminyra modules through the wor
 make check        # Formatting, module, vet, go fix and caskvet checks; race tests with at least 90% coverage
 make integration  # Integration and end-to-end tests against a disposable PostgreSQL
 make lint         # golangci-lint with .golangci.yml; needs golangci-lint v2, and is not part of check
-make run          # Run lark with deploy/lark.local.yaml, or CONFIG=<file>
+make run          # Run lark with deploy/lark.local.toml, or CONFIG=<file>
 make build        # bin/lark
 make image        # The lark:dev image, built from the workspace root
 make help         # Every target

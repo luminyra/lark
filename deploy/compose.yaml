@@ -7,10 +7,10 @@ services:
       args:
         GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
     # lark reads its whole configuration, secrets included, from one file:
-    # lark.local.yaml, which dev.sh writes for local development.
-    command: ["-config", "/etc/lark/lark.yaml"]
+    # lark.local.toml, which dev.sh writes for local development.
+    command: ["-config", "/etc/lark/lark.toml"]
     volumes:
-      - ./lark.local.yaml:/etc/lark/lark.yaml:ro
+      - ./lark.local.toml:/etc/lark/lark.toml:ro
     ports:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:9090:9090"
@@ -27,7 +27,7 @@ services:
     environment:
       POSTGRES_DB: lark
       POSTGRES_USER: lark
-      # The password in lark.local.yaml's database.password.
+      # The password in lark.local.toml's database.password.
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     secrets:
       - postgres_password

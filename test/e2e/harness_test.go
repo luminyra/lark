@@ -236,7 +236,7 @@ type settings struct {
 	filterMode    string
 	onDelete      string
 	sendRate      int
-	// extra is YAML appended to the configuration, such as an events
+	// extra is TOML tables appended to the configuration, such as an events
 	// section.
 	extra string
 }
@@ -281,65 +281,85 @@ func start(t testing.TB, s settings) *env {
 		t.Fatal(err)
 	}
 	config := fmt.Sprintf(`
-apps:
-  - id: %[1]s
-    secret_key: %[2]s
-  - id: app-2
-auth:
-  issuer: %[4]s
-  jwks_url: %[5]s/.well-known/jwks.json
-  gateway_secrets: [%[13]s]
-ward:
-  address: %[14]s
-  insecure: true
-  targets_ttl: 1h
-  webhook:
-    secrets: [%[3]s]
-database:
-  url: %[6]s
-nats:
-  url: %[7]s
-http:
-  addr: 127.0.0.1:0
-grpc:
-  addr: 127.0.0.1:0
-internal:
-  addr: 127.0.0.1:0
+[[apps]]
+id = "%[1]s"
+secret_key = "%[2]s"
+
+[[apps]]
+id = "app-2"
+
+[auth]
+issuer = "%[4]s"
+jwks_url = "%[5]s/.well-known/jwks.json"
+gateway_secrets = ["%[13]s"]
+
+[ward]
+address = "%[14]s"
+insecure = true
+targets_ttl = "1h"
+
+[ward.webhook]
+secrets = ["%[3]s"]
+
+[database]
+url = "%[6]s"
+
+[nats]
+url = "%[7]s"
+
+[http]
+addr = "127.0.0.1:0"
+
+[grpc]
+addr = "127.0.0.1:0"
+
+[internal]
+addr = "127.0.0.1:0"
+
 # The relays are woken on commit; their polls only pick up retries and
 # what other replicas staged, so a frame that waited for one would fail
 # the tests.
-delivery:
-  full_push_limit: %[8]d
-  interval: 1m
-push:
-  interval: 500ms
-groups:
-  max_members: 6
-  read_receipts: true
-messages:
-  recall_window: 1h
-  edit_window: 1h
-filter:
-  mode: %[9]s
-  words: [%[10]s]
-  reload: 50ms
-limits:
-  send_rate: %[11]d
-  send_window: 1s
-storage:
-  endpoint: http://127.0.0.1:9000
-  bucket: lark
-  access_key_id: test
-  secret_access_key: test-secret
-users:
-  on_delete: %[12]s
-log:
-  level: debug
-lifecycle:
-  shutdown_timeout: 10s
+[delivery]
+full_push_limit = %[8]d
+interval = "1m"
+
+[push]
+interval = "500ms"
+
+[groups]
+max_members = 6
+read_receipts = true
+
+[messages]
+recall_window = "1h"
+edit_window = "1h"
+
+[filter]
+mode = "%[9]s"
+words = ["%[10]s"]
+reload = "50ms"
+
+[limits]
+send_rate = %[11]d
+send_window = "1s"
+
+[storage]
+endpoint = "http://127.0.0.1:9000"
+bucket = "lark"
+access_key_id = "test"
+secret_access_key = "test-secret"
+
+[users]
+on_delete = "%[12]s"
+
+[log]
+level = "debug"
+
+[lifecycle]
+shutdown_timeout = "10s"
 `, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, dbtest.URL(t), natsURL, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
 		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr) + s.extra
-	path := filepath.Join(dir, "lark.yaml")
+	path := filepath.Join(dir, "lark.toml")
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}

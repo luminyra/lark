@@ -28,18 +28,18 @@ var ErrNoIdentitySecret = errors.New("lark: As needs ClientConfig.IdentitySecret
 // ClientConfig says how a backend reaches lark.
 type ClientConfig struct {
 	// Address is lark's gRPC address, its grpc.addr, host:port.
-	Address string `yaml:"address" json:"address" env:"ADDRESS" required:"true" usage:"lark's gRPC address, host:port"`
+	Address string `toml:"address" json:"address" env:"ADDRESS" required:"true" usage:"lark's gRPC address, host:port"`
 	// IdentitySecret is one of lark's auth.gateway_secrets, base64 of at
 	// least 32 bytes, with which the client signs the identity of the calls
 	// made with As. Whoever holds it can act as any user of lark's apps:
 	// keep it to trusted backends. Empty allows AsUser alone.
-	IdentitySecret string `yaml:"identity_secret" json:"identity_secret" env:"IDENTITY_SECRET" secret:"true" usage:"one of lark's auth.gateway_secrets, to call as any user with As"`
+	IdentitySecret string `toml:"identity_secret" json:"identity_secret" env:"IDENTITY_SECRET" secret:"true" usage:"one of lark's auth.gateway_secrets, to call as any user with As"`
 	// Issuer is written in Identity-Issuer of the calls made with As, such
 	// as ward's issuer URL. Empty sends none.
-	Issuer string `yaml:"issuer" json:"issuer" env:"ISSUER" usage:"the issuer named in signed identities"`
+	Issuer string `toml:"issuer" json:"issuer" env:"ISSUER" usage:"the issuer named in signed identities"`
 	// Insecure connects without TLS, inside a private network only: access
 	// tokens and signed identities are sent in the clear.
-	Insecure bool `yaml:"insecure" json:"insecure" env:"INSECURE" usage:"connect without TLS, inside a private network only"`
+	Insecure bool `toml:"insecure" json:"insecure" env:"INSECURE" usage:"connect without TLS, inside a private network only"`
 }
 
 // Client calls lark over one connection. It is safe for concurrent use.

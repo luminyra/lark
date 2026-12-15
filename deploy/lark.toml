@@ -1,0 +1,116 @@
+# lark's configuration for deploy/compose.yaml. dev.sh copies it to
+# lark.local.toml with a fresh database password; fill in the apps from
+# ward, then run make dev. Every setting can also be set with a LARK_
+# variable, such as LARK_DATABASE_PASSWORD; lark -h lists them all.
+
+# The ward apps lark serves, with the app's sk_ secret key, which reads push
+# tokens over ward's gRPC API. Push credentials go in the app's push table:
+#   push.apns = { topic = "com.example.chat", team_id = "...", key_id = "...", key = """
+#   -----BEGIN PRIVATE KEY-----
+#   ...""" }
+#   push.apns_sandbox = { topic = "com.example.chat", team_id = "...", key_id = "...", key = "..." }
+#   push.fcm = { credentials = '{"type":"service_account",...}' }
+#   push.wns = { tenant_id = "...", client_id = "...", client_secret = "..." }
+[[apps]]
+id = ""
+secret_key = ""
+
+[auth]
+issuer = "http://localhost:8081"
+# Optional: where to fetch the keys when <issuer>/.well-known/jwks.json is
+# not reachable from lark, as here from inside Compose.
+jwks_url = "http://host.docker.internal:8081/.well-known/jwks.json"
+# The secrets with which pier and quay sign the Identity-* headers, base64
+# of at least 32 bytes, such as openssl rand -base64 32. Empty takes pier's
+# unsigned headers as they come.
+gateway_secrets = []
+
+# Only for a local ward; production keys come over HTTPS.
+[auth.jwks]
+allow_http = true
+
+[ward]
+# ward's gRPC address, for push tokens: a local ward with its ports moved
+# to 8081 and 9091, clear of lark's.
+address = "host.docker.internal:9091"
+# Only for a local ward; production uses TLS.
+insecure = true
+
+# ward publishes its events to the WARD_EVENTS stream of the NATS in
+# nats.url; point ward's nats.url at the same NATS.
+[ward.events]
+stream = "WARD_EVENTS"
+subject_prefix = "ward.events"
+group = "lark"
+
+# Optional: ward's webhooks, on the internal listener, for a ward that does
+# not share lark's NATS. Secrets reload without a restart.
+[ward.webhook]
+path = "/hooks/ward"
+secrets = []
+# app_secrets = { app_id = ["whsec_..."] }
+
+[database]
+url = "postgres://lark@postgres:5432/lark?sslmode=disable"
+password = ""
+# One per send in progress, plus up to delivery.concurrency,
+# push.concurrency and, with events on, events.concurrency for the relays.
+max_open_conns = 40
+
+[nats]
+url = "nats://nats:4222"
+
+[http]
+addr = ":8080"
+
+[grpc]
+addr = ":9090"
+
+[internal]
+addr = ":9100"
+
+[delivery]
+full_push_limit = 200
+
+# What happens in conversations, published to NATS JetStream for other
+# backends: messages sent, edited and recalled, members and conversations.
+# An event is staged in the database with the change it tells of and
+# published once that commits, at least once, in commit order per
+# conversation, on <subject_prefix>.<app>.<type>, such as
+# lark.events.<app>.message.created, in stream, which lark creates over
+# <subject_prefix>.> when it is missing.
+[events]
+enabled = false
+subject_prefix = "lark.events"
+stream = "LARK_EVENTS"
+max_age = "168h"  # how long a stream lark creates keeps an event
+include_content = true  # false leaves what messages say out
+
+[groups]
+max_members = 1000
+members_can_mention_all = false  # true lets every member mention everyone, not just the owner and admins
+
+[messages]
+max_mentions = 50  # users one message may mention
+recall_window = "2m"
+edit_window = "24h"
+
+[filter]
+mode = "off"
+
+[limits]
+send_rate = 20
+send_window = "10s"
+
+# [storage]
+# endpoint = "http://minio:9000"
+# bucket = "lark"
+# access_key_id = "..."
+# secret_access_key = "..."
+# path_style = true
+
+[users]
+on_delete = "remove"
+
+[log]
+level = "info"

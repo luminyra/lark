@@ -73,8 +73,8 @@ dev: ## Run lark, PostgreSQL and NATS with Compose, with local secrets from depl
 	./deploy/dev.sh
 	docker compose --file deploy/compose.yaml up --build --wait
 
-run: ## Run lark with the configuration file CONFIG, deploy/lark.local.yaml by default
-	$(GO) run ./cmd/lark -config $(or $(CONFIG),deploy/lark.local.yaml)
+run: ## Run lark with the configuration file CONFIG, deploy/lark.local.toml by default
+	$(GO) run ./cmd/lark -config $(or $(CONFIG),deploy/lark.local.toml)
 
 build: ## Build bin/lark
 	CGO_ENABLED=0 $(GO) build -trimpath -o bin/lark ./cmd/lark

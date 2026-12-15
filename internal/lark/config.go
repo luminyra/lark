@@ -22,7 +22,7 @@ import (
 	"github.com/luminyra/beam/fcm"
 	"github.com/luminyra/beam/wns"
 	"github.com/luminyra/cask"
-	"github.com/luminyra/codec/yaml"
+	"github.com/luminyra/codec/toml"
 	"github.com/luminyra/conf"
 	"github.com/luminyra/conf/consul"
 	"github.com/luminyra/hail"
@@ -44,53 +44,53 @@ import (
 type Config struct {
 	// Apps are the ward apps lark serves. Each has its own users and
 	// conversations.
-	Apps     []App           `yaml:"apps" reload:"restart"`
-	Auth     Auth            `yaml:"auth" env:"AUTH" reload:"restart"`
-	Ward     Ward            `yaml:"ward" env:"WARD"`
-	Database cask.PoolConfig `yaml:"database" env:"DATABASE" reload:"restart"`
-	NATS     NATS            `yaml:"nats" env:"NATS" reload:"restart"`
-	HTTP     HTTP            `yaml:"http" env:"HTTP" reload:"restart"`
-	GRPC     GRPC            `yaml:"grpc" env:"GRPC" reload:"restart"`
-	Internal Internal        `yaml:"internal" env:"INTERNAL" reload:"restart"`
-	Delivery Delivery        `yaml:"delivery" env:"DELIVERY" reload:"restart"`
-	Push     Push            `yaml:"push" env:"PUSH" reload:"restart"`
-	Events   Events          `yaml:"events" env:"EVENTS" reload:"restart"`
-	Groups   Groups          `yaml:"groups" env:"GROUPS" reload:"restart"`
-	Messages Messages        `yaml:"messages" env:"MESSAGES" reload:"restart"`
-	Filter   Filter          `yaml:"filter" env:"FILTER" reload:"restart"`
-	Limits   Limits          `yaml:"limits" env:"LIMITS" reload:"restart"`
-	Uploads  Uploads         `yaml:"uploads" env:"UPLOADS" reload:"restart"`
+	Apps     []App           `toml:"apps" reload:"restart"`
+	Auth     Auth            `toml:"auth" env:"AUTH" reload:"restart"`
+	Ward     Ward            `toml:"ward" env:"WARD"`
+	Database cask.PoolConfig `toml:"database" env:"DATABASE" reload:"restart"`
+	NATS     NATS            `toml:"nats" env:"NATS" reload:"restart"`
+	HTTP     HTTP            `toml:"http" env:"HTTP" reload:"restart"`
+	GRPC     GRPC            `toml:"grpc" env:"GRPC" reload:"restart"`
+	Internal Internal        `toml:"internal" env:"INTERNAL" reload:"restart"`
+	Delivery Delivery        `toml:"delivery" env:"DELIVERY" reload:"restart"`
+	Push     Push            `toml:"push" env:"PUSH" reload:"restart"`
+	Events   Events          `toml:"events" env:"EVENTS" reload:"restart"`
+	Groups   Groups          `toml:"groups" env:"GROUPS" reload:"restart"`
+	Messages Messages        `toml:"messages" env:"MESSAGES" reload:"restart"`
+	Filter   Filter          `toml:"filter" env:"FILTER" reload:"restart"`
+	Limits   Limits          `toml:"limits" env:"LIMITS" reload:"restart"`
+	Uploads  Uploads         `toml:"uploads" env:"UPLOADS" reload:"restart"`
 	// Storage is the bucket of attachments. Without it, uploads are off.
-	Storage   *silo.Config     `yaml:"storage" reload:"restart"`
-	Sync      Sync             `yaml:"sync" env:"SYNC" reload:"restart"`
-	Users     Users            `yaml:"users" env:"USERS" reload:"restart"`
-	IDs       IDs              `yaml:"ids" env:"IDS" reload:"restart"`
-	Log       sl.Config        `yaml:"log" env:"LOG" reload:"restart"`
-	Telemetry telemetry.Config `yaml:"telemetry" env:"TELEMETRY" reload:"restart"`
-	Lifecycle srv.Config       `yaml:"lifecycle" env:"LIFECYCLE" reload:"restart"`
+	Storage   *silo.Config     `toml:"storage" reload:"restart"`
+	Sync      Sync             `toml:"sync" env:"SYNC" reload:"restart"`
+	Users     Users            `toml:"users" env:"USERS" reload:"restart"`
+	IDs       IDs              `toml:"ids" env:"IDS" reload:"restart"`
+	Log       sl.Config        `toml:"log" env:"LOG" reload:"restart"`
+	Telemetry telemetry.Config `toml:"telemetry" env:"TELEMETRY" reload:"restart"`
+	Lifecycle srv.Config       `toml:"lifecycle" env:"LIFECYCLE" reload:"restart"`
 }
 
 // App is a ward app that lark serves.
 type App struct {
 	// ID is the app's ID, the aud of its access tokens.
-	ID string `yaml:"id"`
+	ID string `toml:"id"`
 	// SecretKey is one of the app's ward secret keys (sk_...), with which
 	// lark reads push tokens over ward's gRPC API.
-	SecretKey string `yaml:"secret_key" secret:"true"`
+	SecretKey string `toml:"secret_key" secret:"true"`
 	// Push sends the app's push notifications. Each provider is optional;
 	// tokens of a provider that is not set get none.
-	Push AppPush `yaml:"push"`
+	Push AppPush `toml:"push"`
 }
 
 // AppPush configures the push services of an app.
 type AppPush struct {
 	// APNs sends to tokens of the production environment.
-	APNs *apns.Config `yaml:"apns"`
+	APNs *apns.Config `toml:"apns"`
 	// APNsSandbox sends to tokens of the sandbox environment, from builds
 	// with a development profile. Its development setting is forced on.
-	APNsSandbox *apns.Config `yaml:"apns_sandbox"`
-	FCM         *fcm.Config  `yaml:"fcm"`
-	WNS         *wns.Config  `yaml:"wns"`
+	APNsSandbox *apns.Config `toml:"apns_sandbox"`
+	FCM         *fcm.Config  `toml:"fcm"`
+	WNS         *wns.Config  `toml:"wns"`
 }
 
 // Auth says who may call lark: users with ward's access tokens, and the
@@ -99,38 +99,38 @@ type AppPush struct {
 type Auth struct {
 	// Issuer is ward's issuer setting. ward's keys are read from
 	// <issuer>/.well-known/jwks.json, unless JWKSURL says otherwise.
-	Issuer string `yaml:"issuer" env:"ISSUER" required:"true"`
+	Issuer string `toml:"issuer" env:"ISSUER" required:"true"`
 	// JWKSURL, when set, is where lark fetches ward's keys instead, such as
 	// ward's internal address, http://ward:8080/.well-known/jwks.json.
-	JWKSURL string          `yaml:"jwks_url" env:"JWKS_URL"`
-	JWKS    seal.JWKSConfig `yaml:"jwks" env:"JWKS"`
-	Leeway  time.Duration   `yaml:"leeway" env:"LEEWAY" default:"30s"`
+	JWKSURL string          `toml:"jwks_url" env:"JWKS_URL"`
+	JWKS    seal.JWKSConfig `toml:"jwks" env:"JWKS"`
+	Leeway  time.Duration   `toml:"leeway" env:"LEEWAY" default:"30s"`
 	// GatewaySecrets are the secrets with which quay and pier sign the
 	// Identity-* headers, each base64 of at least 32 bytes. A request that
 	// carries a signature is taken as the gateway says. Several allow
 	// rotation. Empty accepts access tokens over HTTP and gRPC alone, and
 	// takes pier's unsigned headers as they come.
-	GatewaySecrets []string `yaml:"gateway_secrets" env:"GATEWAY_SECRETS" secret:"true"`
+	GatewaySecrets []string `toml:"gateway_secrets" env:"GATEWAY_SECRETS" secret:"true"`
 }
 
 // Ward is where lark reads push tokens and hears of users and sessions.
 type Ward struct {
 	// Address is ward's gRPC address, host:port. Required when an app has a
 	// secret key.
-	Address string `yaml:"address" env:"ADDRESS" reload:"restart"`
+	Address string `toml:"address" env:"ADDRESS" reload:"restart"`
 	// Insecure calls ward without TLS, inside a private network only.
-	Insecure bool          `yaml:"insecure" env:"INSECURE" reload:"restart"`
-	Timeout  time.Duration `yaml:"timeout" env:"TIMEOUT" default:"5s" reload:"restart"`
+	Insecure bool          `toml:"insecure" env:"INSECURE" reload:"restart"`
+	Timeout  time.Duration `toml:"timeout" env:"TIMEOUT" default:"5s" reload:"restart"`
 	// TargetsTTL is how long a user's push tokens are cached. ward's
 	// session events drop a user's entry at once; without them, a token a
 	// device registers is used after at most this long.
-	TargetsTTL time.Duration `yaml:"targets_ttl" env:"TARGETS_TTL" default:"1m" reload:"restart"`
+	TargetsTTL time.Duration `toml:"targets_ttl" env:"TARGETS_TTL" default:"1m" reload:"restart"`
 	// TargetsCapacity bounds the users whose tokens are cached.
-	TargetsCapacity int `yaml:"targets_capacity" env:"TARGETS_CAPACITY" default:"100000" reload:"restart"`
+	TargetsCapacity int `toml:"targets_capacity" env:"TARGETS_CAPACITY" default:"100000" reload:"restart"`
 	// Events are ward's events over NATS JetStream.
-	Events WardEvents `yaml:"events" env:"EVENTS" reload:"restart"`
+	Events WardEvents `toml:"events" env:"EVENTS" reload:"restart"`
 	// Webhook receives ward's webhooks on the internal listener.
-	Webhook Webhook `yaml:"webhook" env:"WEBHOOK"`
+	Webhook Webhook `toml:"webhook" env:"WEBHOOK"`
 }
 
 // WardEvents reads the events that ward publishes to NATS JetStream, with
@@ -138,14 +138,14 @@ type Ward struct {
 type WardEvents struct {
 	// Disabled turns them off, for a ward that does not publish to this
 	// NATS; use webhooks then.
-	Disabled bool `yaml:"disabled" env:"DISABLED"`
+	Disabled bool `toml:"disabled" env:"DISABLED"`
 	// Stream is ward's stream.
-	Stream string `yaml:"stream" env:"STREAM" default:"WARD_EVENTS"`
+	Stream string `toml:"stream" env:"STREAM" default:"WARD_EVENTS"`
 	// SubjectPrefix is ward's nats.subject_prefix.
-	SubjectPrefix string `yaml:"subject_prefix" env:"SUBJECT_PREFIX" default:"ward.events"`
+	SubjectPrefix string `toml:"subject_prefix" env:"SUBJECT_PREFIX" default:"ward.events"`
 	// Group names the shared user durable. The new-only session durable
 	// adds the suffix -sessions-v2.
-	Group string `yaml:"group" env:"GROUP" default:"lark"`
+	Group string `toml:"group" env:"GROUP" default:"lark"`
 }
 
 // Webhook receives ward's webhooks, for deployments where ward does not
@@ -153,13 +153,13 @@ type WardEvents struct {
 // and broadcasts the key to the other replicas.
 type Webhook struct {
 	// Path is where ward posts, on the internal listener.
-	Path string `yaml:"path" env:"PATH" default:"/hooks/ward" reload:"restart"`
+	Path string `toml:"path" env:"PATH" default:"/hooks/ward" reload:"restart"`
 	// Secrets are the whsec_ secrets of webhooks that take the events of
 	// every app lark serves. Secrets and AppSecrets reload at once.
-	Secrets []string `yaml:"secrets" env:"SECRETS" secret:"true"`
+	Secrets []string `toml:"secrets" env:"SECRETS" secret:"true"`
 	// AppSecrets are the whsec_ secrets of each app's own webhooks, by app
 	// ID.
-	AppSecrets map[string][]string `yaml:"app_secrets" secret:"true"`
+	AppSecrets map[string][]string `toml:"app_secrets" secret:"true"`
 }
 
 // Configured reports whether a secret is set, which turns the webhook on.
@@ -178,39 +178,39 @@ func (w Webhook) Configured() bool {
 // NATS carries requests from pier, frames to pier's nodes, routes, rate
 // limits and, with ward.events, ward's events.
 type NATS struct {
-	URL       string `yaml:"url" env:"URL" default:"nats://127.0.0.1:4222"`
-	CredsFile string `yaml:"creds_file" env:"CREDS_FILE"`
+	URL       string `toml:"url" env:"URL" default:"nats://127.0.0.1:4222"`
+	CredsFile string `toml:"creds_file" env:"CREDS_FILE"`
 	// RPCPrefix and Subject make the subject of lark's requests,
 	// <rpc_prefix>.<subject>, as pier's service 1 names it.
-	RPCPrefix string `yaml:"rpc_prefix" env:"RPC_PREFIX" default:"im.rpc"` // pier.DefaultRPCPrefix
-	Subject   string `yaml:"subject" env:"SUBJECT" default:"chat"`
+	RPCPrefix string `toml:"rpc_prefix" env:"RPC_PREFIX" default:"im.rpc"` // pier.DefaultRPCPrefix
+	Subject   string `toml:"subject" env:"SUBJECT" default:"chat"`
 	// Queue is the queue group of lark's replicas.
-	Queue string `yaml:"queue" env:"QUEUE" default:"lark"`
+	Queue string `toml:"queue" env:"QUEUE" default:"lark"`
 	// Concurrency bounds the requests a replica answers at once.
-	Concurrency int `yaml:"concurrency" env:"CONCURRENCY" default:"64"`
+	Concurrency int `toml:"concurrency" env:"CONCURRENCY" default:"64"`
 	// PushPrefix comes before pier's node IDs, as in pier.
-	PushPrefix string `yaml:"push_prefix" env:"PUSH_PREFIX" default:"im.push"` // pier.DefaultPushPrefix
+	PushPrefix string `toml:"push_prefix" env:"PUSH_PREFIX" default:"im.push"` // pier.DefaultPushPrefix
 	// RoutesBucket is pier's routes bucket.
-	RoutesBucket string `yaml:"routes_bucket" env:"ROUTES_BUCKET" default:"moor_routes"` // pier.DefaultRoutesBucket
+	RoutesBucket string `toml:"routes_bucket" env:"ROUTES_BUCKET" default:"moor_routes"` // pier.DefaultRoutesBucket
 }
 
 // HTTP serves the HTTP/JSON API.
 type HTTP struct {
-	Addr string `yaml:"addr" env:"ADDR" default:":8080"`
+	Addr string `toml:"addr" env:"ADDR" default:":8080"`
 	// TrustedProxies are the proxies whose X-Forwarded-For is believed.
-	TrustedProxies []netip.Prefix `yaml:"trusted_proxies" env:"TRUSTED_PROXIES"`
+	TrustedProxies []netip.Prefix `toml:"trusted_proxies" env:"TRUSTED_PROXIES"`
 }
 
 // GRPC serves the gRPC API.
 type GRPC struct {
-	Addr string `yaml:"addr" env:"ADDR" default:":9090"`
+	Addr string `toml:"addr" env:"ADDR" default:":9090"`
 }
 
 // Internal serves /metrics, /livez, /readyz and ward's webhooks, which
 // clients must not reach.
 type Internal struct {
-	Addr     string `yaml:"addr" env:"ADDR" default:":9100"`
-	Disabled bool   `yaml:"disabled" env:"DISABLED"`
+	Addr     string `toml:"addr" env:"ADDR" default:":9100"`
+	Disabled bool   `toml:"disabled" env:"DISABLED"`
 }
 
 // Delivery tunes the relay of frames to connected devices.
@@ -218,17 +218,17 @@ type Delivery struct {
 	// FullPushLimit is the largest group whose members get each message in
 	// full; the members of larger ones get the new max_seq and pull. Read
 	// receipts and typing notices stop above it too.
-	FullPushLimit int `yaml:"full_push_limit" env:"FULL_PUSH_LIMIT" default:"200"`
+	FullPushLimit int `toml:"full_push_limit" env:"FULL_PUSH_LIMIT" default:"200"`
 	// Interval is how often the relay looks for committed events. The
 	// replica that commits an event wakes its relay at once, so this
 	// bounds the delay of events that other replicas committed.
-	Interval  time.Duration `yaml:"interval" env:"INTERVAL" default:"200ms"`
-	BatchSize int           `yaml:"batch_size" env:"BATCH_SIZE" default:"200"`
+	Interval  time.Duration `toml:"interval" env:"INTERVAL" default:"200ms"`
+	BatchSize int           `toml:"batch_size" env:"BATCH_SIZE" default:"200"`
 	// Concurrency is how many conversations' lanes the relay forwards at
 	// once, each taking a database connection.
-	Concurrency int `yaml:"concurrency" env:"CONCURRENCY" default:"4"`
+	Concurrency int `toml:"concurrency" env:"CONCURRENCY" default:"4"`
 	// Retention is how long relayed events are kept.
-	Retention time.Duration `yaml:"retention" env:"RETENTION" default:"1h"`
+	Retention time.Duration `toml:"retention" env:"RETENTION" default:"1h"`
 }
 
 // Push tunes push notifications.
@@ -236,21 +236,21 @@ type Push struct {
 	// Interval is how often the relay looks for staged notifications,
 	// and for retries that came due. The replica that stages a
 	// notification wakes its relay at once.
-	Interval  time.Duration `yaml:"interval" env:"INTERVAL" default:"500ms"`
-	BatchSize int           `yaml:"batch_size" env:"BATCH_SIZE" default:"100"`
+	Interval  time.Duration `toml:"interval" env:"INTERVAL" default:"500ms"`
+	BatchSize int           `toml:"batch_size" env:"BATCH_SIZE" default:"100"`
 	// Concurrency is how many lanes the relay sends at once, each taking
 	// a database connection.
-	Concurrency int           `yaml:"concurrency" env:"CONCURRENCY" default:"4"`
-	Retention   time.Duration `yaml:"retention" env:"RETENTION" default:"1h"`
+	Concurrency int           `toml:"concurrency" env:"CONCURRENCY" default:"4"`
+	Retention   time.Duration `toml:"retention" env:"RETENTION" default:"1h"`
 	// HidePreviews keeps names and message content out of notifications,
 	// which then say texts.hidden.
-	HidePreviews bool `yaml:"hide_previews" env:"HIDE_PREVIEWS"`
+	HidePreviews bool `toml:"hide_previews" env:"HIDE_PREVIEWS"`
 	// TTL is how long push services keep a notification for an offline
 	// device.
-	TTL time.Duration `yaml:"ttl" env:"TTL" default:"24h"`
+	TTL time.Duration `toml:"ttl" env:"TTL" default:"24h"`
 	// MaxAttempts bounds the sends of one notification to one token.
-	MaxAttempts int            `yaml:"max_attempts" env:"MAX_ATTEMPTS" default:"5"`
-	Texts       delivery.Texts `yaml:"texts" env:"TEXTS"`
+	MaxAttempts int            `toml:"max_attempts" env:"MAX_ATTEMPTS" default:"5"`
+	Texts       delivery.Texts `toml:"texts" env:"TEXTS"`
 }
 
 // Events publishes what happens in conversations to NATS JetStream, for
@@ -261,28 +261,28 @@ type Push struct {
 // once that commits, at least once, in commit order per conversation.
 type Events struct {
 	// Enabled turns them on.
-	Enabled bool `yaml:"enabled" env:"ENABLED"`
+	Enabled bool `toml:"enabled" env:"ENABLED"`
 	// SubjectPrefix comes before the app and the type in each subject:
 	// <subject_prefix>.<app>.<type>.
-	SubjectPrefix string `yaml:"subject_prefix" env:"SUBJECT_PREFIX" default:"lark.events"`
+	SubjectPrefix string `toml:"subject_prefix" env:"SUBJECT_PREFIX" default:"lark.events"`
 	// Stream is the JetStream stream of the events, which lark creates over
 	// <subject_prefix>.> when it is missing. An existing stream is left as
 	// it is.
-	Stream string `yaml:"stream" env:"STREAM" default:"LARK_EVENTS"`
+	Stream string `toml:"stream" env:"STREAM" default:"LARK_EVENTS"`
 	// MaxAge is how long a stream that lark creates keeps an event.
-	MaxAge time.Duration `yaml:"max_age" env:"MAX_AGE" default:"168h"`
+	MaxAge time.Duration `toml:"max_age" env:"MAX_AGE" default:"168h"`
 	// IncludeContent puts what messages say in message.created, and the new
 	// text in message.edited. Off, receivers get everything else and read
 	// the content from lark's API.
-	IncludeContent bool `yaml:"include_content" env:"INCLUDE_CONTENT" default:"true"`
+	IncludeContent bool `toml:"include_content" env:"INCLUDE_CONTENT" default:"true"`
 	// Interval is how often the relay looks for committed events. The
 	// replica that commits an event wakes its relay at once.
-	Interval time.Duration `yaml:"interval" env:"INTERVAL" default:"1s"`
+	Interval time.Duration `toml:"interval" env:"INTERVAL" default:"1s"`
 	// Concurrency is how many conversations' lanes the relay publishes at
 	// once, each taking a database connection.
-	Concurrency int `yaml:"concurrency" env:"CONCURRENCY" default:"2"`
+	Concurrency int `toml:"concurrency" env:"CONCURRENCY" default:"2"`
 	// Retention is how long published events stay in the outbox.
-	Retention time.Duration `yaml:"retention" env:"RETENTION" default:"1h"`
+	Retention time.Duration `toml:"retention" env:"RETENTION" default:"1h"`
 }
 
 // relays returns the database connections that the outbox relays may hold
@@ -297,72 +297,72 @@ func (c *Config) relays() int {
 
 // Groups limits groups.
 type Groups struct {
-	MaxMembers int `yaml:"max_members" env:"MAX_MEMBERS" default:"1000"`
+	MaxMembers int `toml:"max_members" env:"MAX_MEMBERS" default:"1000"`
 	// MembersCanAdd lets members who are not admins add members.
-	MembersCanAdd bool `yaml:"members_can_add" env:"MEMBERS_CAN_ADD" default:"true"`
+	MembersCanAdd bool `toml:"members_can_add" env:"MEMBERS_CAN_ADD" default:"true"`
 	// MembersCanMentionAll lets members who are not admins mention
 	// everyone in a group.
-	MembersCanMentionAll bool `yaml:"members_can_mention_all" env:"MEMBERS_CAN_MENTION_ALL"`
+	MembersCanMentionAll bool `toml:"members_can_mention_all" env:"MEMBERS_CAN_MENTION_ALL"`
 	// ReadReceipts sends read receipts in groups up to
 	// delivery.full_push_limit members, as in direct conversations.
-	ReadReceipts bool `yaml:"read_receipts" env:"READ_RECEIPTS"`
+	ReadReceipts bool `toml:"read_receipts" env:"READ_RECEIPTS"`
 }
 
 // Messages limits messages.
 type Messages struct {
-	MaxTextBytes   int `yaml:"max_text_bytes" env:"MAX_TEXT_BYTES" default:"16384"`
-	MaxCustomBytes int `yaml:"max_custom_bytes" env:"MAX_CUSTOM_BYTES" default:"32768"`
+	MaxTextBytes   int `toml:"max_text_bytes" env:"MAX_TEXT_BYTES" default:"16384"`
+	MaxCustomBytes int `toml:"max_custom_bytes" env:"MAX_CUSTOM_BYTES" default:"32768"`
 	// MaxMentions bounds the users one message mentions.
-	MaxMentions int `yaml:"max_mentions" env:"MAX_MENTIONS" default:"50"`
+	MaxMentions int `toml:"max_mentions" env:"MAX_MENTIONS" default:"50"`
 	// RecallWindow is how long a sender may recall; zero is always.
-	RecallWindow time.Duration `yaml:"recall_window" env:"RECALL_WINDOW" default:"2m"`
+	RecallWindow time.Duration `toml:"recall_window" env:"RECALL_WINDOW" default:"2m"`
 	// EditWindow is how long a sender may edit a text; zero is always.
-	EditWindow time.Duration `yaml:"edit_window" env:"EDIT_WINDOW" default:"24h"`
+	EditWindow time.Duration `toml:"edit_window" env:"EDIT_WINDOW" default:"24h"`
 	// ModeratorsRecall lets group owners and admins recall any message.
-	ModeratorsRecall bool `yaml:"moderators_recall" env:"MODERATORS_RECALL" default:"true"`
+	ModeratorsRecall bool `toml:"moderators_recall" env:"MODERATORS_RECALL" default:"true"`
 	// TypingTTL is how long a typing notice lasts.
-	TypingTTL time.Duration `yaml:"typing_ttl" env:"TYPING_TTL" default:"6s"`
+	TypingTTL time.Duration `toml:"typing_ttl" env:"TYPING_TTL" default:"6s"`
 }
 
 // Filter checks texts against word lists.
 type Filter struct {
 	// Mode is mask, reject or off.
-	Mode filter.Mode `yaml:"mode" env:"MODE" default:"off"`
+	Mode filter.Mode `toml:"mode" env:"MODE" default:"off"`
 	// Words are glob patterns of comb word list files.
-	Words []string `yaml:"words" env:"WORDS"`
+	Words []string `toml:"words" env:"WORDS"`
 	// Reload is how often the files are checked for changes; zero never.
-	Reload time.Duration `yaml:"reload" env:"RELOAD" default:"1m"`
+	Reload time.Duration `toml:"reload" env:"RELOAD" default:"1m"`
 }
 
 // Limits limit each user.
 type Limits struct {
 	// SendRate is how many messages, edits and recalls a user may send per
 	// send_window, across replicas. Zero turns the limit off.
-	SendRate   int           `yaml:"send_rate" env:"SEND_RATE" default:"20"`
-	SendWindow time.Duration `yaml:"send_window" env:"SEND_WINDOW" default:"10s"`
+	SendRate   int           `toml:"send_rate" env:"SEND_RATE" default:"20"`
+	SendWindow time.Duration `toml:"send_window" env:"SEND_WINDOW" default:"10s"`
 	// Stream is the JetStream stream that counts sends.
-	Stream string `yaml:"stream" env:"STREAM" default:"lark_limits"`
+	Stream string `toml:"stream" env:"STREAM" default:"lark_limits"`
 }
 
 // Uploads limits attachments by kind.
 type Uploads struct {
-	Image Upload `yaml:"image" env:"IMAGE"`
-	File  Upload `yaml:"file" env:"FILE"`
-	Audio Upload `yaml:"audio" env:"AUDIO"`
-	Video Upload `yaml:"video" env:"VIDEO"`
+	Image Upload `toml:"image" env:"IMAGE"`
+	File  Upload `toml:"file" env:"FILE"`
+	Audio Upload `toml:"audio" env:"AUDIO"`
+	Video Upload `toml:"video" env:"VIDEO"`
 	// UploadTTL and DownloadTTL are how long presigned URLs last.
-	UploadTTL   time.Duration `yaml:"upload_ttl" env:"UPLOAD_TTL" default:"15m"`
-	DownloadTTL time.Duration `yaml:"download_ttl" env:"DOWNLOAD_TTL" default:"1h"`
+	UploadTTL   time.Duration `toml:"upload_ttl" env:"UPLOAD_TTL" default:"15m"`
+	DownloadTTL time.Duration `toml:"download_ttl" env:"DOWNLOAD_TTL" default:"1h"`
 }
 
 // Upload limits the attachments of one kind. Zero max_size takes the
 // kind's default: 20 MiB for images and audio, 100 MiB for files and 200
 // MiB for videos.
 type Upload struct {
-	MaxSize int64 `yaml:"max_size" env:"MAX_SIZE"`
+	MaxSize int64 `toml:"max_size" env:"MAX_SIZE"`
 	// ContentTypes are media type patterns, such as image/*. Empty takes
 	// the kind's default: image/*, audio/* or video/*, and any for files.
-	ContentTypes []string `yaml:"content_types" env:"CONTENT_TYPES"`
+	ContentTypes []string `toml:"content_types" env:"CONTENT_TYPES"`
 }
 
 // Sync tunes syncing.
@@ -370,12 +370,12 @@ type Sync struct {
 	// Margin is how far before a cursor's time conversations are read
 	// again, to see writes that committed late. It must exceed the longest
 	// transaction.
-	Margin time.Duration `yaml:"margin" env:"MARGIN" default:"1m"`
+	Margin time.Duration `toml:"margin" env:"MARGIN" default:"1m"`
 	// Retention is how long change logs are kept; an older cursor
 	// expires.
-	Retention time.Duration `yaml:"retention" env:"RETENTION" default:"720h"`
+	Retention time.Duration `toml:"retention" env:"RETENTION" default:"720h"`
 	// Housekeeping is how often old change log entries are deleted.
-	Housekeeping time.Duration `yaml:"housekeeping" env:"HOUSEKEEPING" default:"1h"`
+	Housekeeping time.Duration `toml:"housekeeping" env:"HOUSEKEEPING" default:"1h"`
 }
 
 // Users says what happens to deleted users.
@@ -383,18 +383,18 @@ type Users struct {
 	// OnDelete is remove, which takes a deleted user out of their
 	// conversations and leaves their messages, or anonymize, which also
 	// removes their ID from those messages.
-	OnDelete string `yaml:"on_delete" env:"ON_DELETE" default:"remove"`
+	OnDelete string `toml:"on_delete" env:"ON_DELETE" default:"remove"`
 }
 
 // IDs configures message IDs.
 type IDs struct {
 	// Node is this replica's node ID, 0 to 1023, which no other replica
 	// may use. -1 leases a free one from the database.
-	Node int64 `yaml:"node" env:"NODE" default:"-1"`
+	Node int64 `toml:"node" env:"NODE" default:"-1"`
 }
 
-// Decode decodes a YAML document strictly.
-func Decode(data []byte, v any) error { return yaml.Unmarshal(data, v) }
+// Decode decodes a TOML document strictly.
+func Decode(data []byte, v any) error { return toml.Unmarshal(data, v) }
 
 // Program returns how lark loads its configuration: from a Consul key when
 // LARK_CONSUL_KEY is set, then the file that -config or LARK_CONFIG names,
@@ -403,7 +403,7 @@ func Program(lookup func(string) (string, bool)) (conf.Program, []conf.Trigger) 
 	if lookup == nil {
 		lookup = os.LookupEnv
 	}
-	program := conf.Program{Name: "lark", Decode: Decode, Keys: "yaml", Env: true, Lookup: lookup}
+	program := conf.Program{Name: "lark", Decode: Decode, Keys: "toml", Env: true, Lookup: lookup}
 	key, ok := lookup("LARK_CONSUL_KEY")
 	if !ok || key == "" {
 		return program, nil

@@ -1,7 +1,7 @@
 // Command lark is the message service of an instant messaging platform.
 //
-//	lark -config lark.yaml        serve
-//	lark check -config lark.yaml  validate the configuration and exit
+//	lark -config lark.toml        serve
+//	lark check -config lark.toml  validate the configuration and exit
 //	lark version                  print the version
 package main
 
