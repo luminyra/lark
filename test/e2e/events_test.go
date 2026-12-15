@@ -133,7 +133,7 @@ func TestEventsReachOtherBackends(t *testing.T) {
 		PeerId: "bob", ClientMsgId: "m1", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "@helper what is new?",
 	}, &first)
 	direct := first.GetMessage().GetConversationId()
-	b := e.backend("aha")
+	b := e.backend("consumer")
 	e.must("alice", "a1", chatv1.Command_COMMAND_EDIT_MESSAGE, &chatv1.EditMessageRequest{ConversationId: direct, Seq: 1, Text: "@helper what changed?"}, &chatv1.EditMessageResponse{})
 	e.must("alice", "a1", chatv1.Command_COMMAND_RECALL_MESSAGE, &chatv1.RecallMessageRequest{ConversationId: direct, Seq: 1}, &chatv1.RecallMessageResponse{})
 	// A message that is refused tells nothing.
@@ -234,7 +234,7 @@ func TestEventsWithoutContent(t *testing.T) {
 		return err == nil && slices.Equal(s.CachedInfo().Config.Subjects, []string{"im.events.>"})
 	})
 	src, err := dovenats.NewSubscription(dovenats.Config{JS: e.js, Stream: "LARK_EVENTS"},
-		dovenats.Subscription{Topic: event.Subject("im.events", appID, event.MessageCreated), Group: "aha"})
+		dovenats.Subscription{Topic: event.Subject("im.events", appID, event.MessageCreated), Group: "consumer"})
 	if err != nil {
 		t.Fatal(err)
 	}
