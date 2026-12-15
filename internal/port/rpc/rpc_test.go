@@ -10,7 +10,7 @@ import (
 
 func TestToPublic(t *testing.T) {
 	plain := errors.New("plain")
-	if ToPublic(plain) != plain {
+	if ToPublic(plain) != plain { //nolint:errorlint // the very same error must come back, not one that wraps it
 		t.Error("an internal error changed")
 	}
 	err := ToPublic(chat.Invalid("text", "text is required"))

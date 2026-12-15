@@ -457,7 +457,8 @@ func (e *env) connect(user, sid string) *client { return e.connectApp(appID, use
 func (e *env) connectApp(app, user, sid string) *client {
 	t := e.t
 	t.Helper()
-	conn, err := net.DialTimeout("tcp", e.node.TCPAddr().String(), 5*time.Second)
+	dialer := net.Dialer{Timeout: 5 * time.Second}
+	conn, err := dialer.DialContext(t.Context(), "tcp", e.node.TCPAddr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -634,7 +635,7 @@ func (e *env) api(user, method, path string, in proto.Message, out proto.Message
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequest(method, "http://"+e.addrs["http"].String()+path, body)
+	req, err := http.NewRequestWithContext(e.t.Context(), method, "http://"+e.addrs["http"].String()+path, body)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -654,8 +655,13 @@ func (e *env) api(user, method, path string, in proto.Message, out proto.Message
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	defer resp.Body.Close()
-	data, _ := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if err := resp.Body.Close(); err != nil {
+		e.t.Fatal(err)
+	}
 	if resp.StatusCode/100 != 2 {
 		var problem map[string]any
 		_ = json.Unmarshal(data, &problem)
@@ -683,8 +689,11 @@ func (e *env) group(owner string, members ...string) *chatv1.Conversation {
 func (e *env) webhook(kind string, data map[string]any) int {
 	e.t.Helper()
 	data["appId"] = appID
-	body, _ := json.Marshal(map[string]any{"type": kind, "timestamp": time.Now().UTC().Format(time.RFC3339), "data": data})
-	req, err := http.NewRequest(http.MethodPost, "http://"+e.addrs["internal"].String()+"/hooks/ward", bytes.NewReader(body))
+	body, err := json.Marshal(map[string]any{"type": kind, "timestamp": time.Now().UTC().Format(time.RFC3339), "data": data})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(e.t.Context(), http.MethodPost, "http://"+e.addrs["internal"].String()+"/hooks/ward", bytes.NewReader(body))
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -693,7 +702,9 @@ func (e *env) webhook(kind string, data map[string]any) int {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	resp.Body.Close()
+	if err := resp.Body.Close(); err != nil {
+		e.t.Fatal(err)
+	}
 	return resp.StatusCode
 }
 
@@ -701,7 +712,10 @@ func (e *env) webhook(kind string, data map[string]any) int {
 func (e *env) event(kind string, data map[string]any) {
 	e.t.Helper()
 	data["appId"] = appID
-	body, _ := json.Marshal(map[string]any{"type": kind, "timestamp": time.Now().UTC().Format(time.RFC3339), "data": data})
+	body, err := json.Marshal(map[string]any{"type": kind, "timestamp": time.Now().UTC().Format(time.RFC3339), "data": data})
+	if err != nil {
+		e.t.Fatal(err)
+	}
 	id := "evt_" + strconv.FormatInt(time.Now().UnixNano(), 10)
 	if err := dovenats.NewPublisher(e.js).Publish(e.t.Context(), dove.Message{
 		ID: id, Topic: "ward.events." + kind, Payload: body,

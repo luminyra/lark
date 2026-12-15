@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 
@@ -14,11 +15,11 @@ func TestStorage(t *testing.T) {
 	}
 	s := Storage{Client: client}
 	put, err := s.PresignPut("app/1/x", 10, "image/png")
-	if err != nil || put.Method != "PUT" || !strings.Contains(put.URL, "/bucket/app/1/x") {
+	if err != nil || put.Method != http.MethodPut || !strings.Contains(put.URL, "/bucket/app/1/x") {
 		t.Fatalf("put %+v, %v", put, err)
 	}
 	post, err := s.PresignPost("app/1/y", 10, "image/png")
-	if err != nil || post.Method != "POST" || post.Fields["key"] != "app/1/y" {
+	if err != nil || post.Method != http.MethodPost || post.Fields["key"] != "app/1/y" {
 		t.Fatalf("post %+v, %v", post, err)
 	}
 	url, expires, err := s.PresignGet("app/1/x")

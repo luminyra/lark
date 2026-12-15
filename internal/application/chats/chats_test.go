@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -507,7 +508,7 @@ func TestRefusals(t *testing.T) {
 	_, err = fx.svc.CreateUpload(ctx, alice, chats.UploadInput{Kind: chat.File, ContentType: "text/plain", Size: 1})
 	wantErr(t, "file without a conversation", err, chat.ErrInvalid)
 	u, err := fx.svc.CreateUpload(ctx, alice, chats.UploadInput{Kind: chat.Image, ContentType: "image/png", Size: 1, Post: true})
-	if err != nil || u.Method != "POST" || !strings.HasPrefix(u.Key, "app/avatars/") {
+	if err != nil || u.Method != http.MethodPost || !strings.HasPrefix(u.Key, "app/avatars/") {
 		t.Fatalf("avatar upload %+v, %v", u, err)
 	}
 	_, _, err = fx.svc.DownloadURL(ctx, alice, id, "app/2/x")

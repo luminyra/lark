@@ -170,24 +170,13 @@ func TestWebhooks(t *testing.T) {
 	}
 
 	// The webhook is on the internal listener alone.
-	public, err := http.Post("http://"+e.addrs["http"].String()+"/hooks/ward", "application/json", strings.NewReader("{}"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	public.Body.Close()
-	if public.StatusCode == http.StatusNoContent || public.StatusCode == http.StatusUnauthorized {
-		t.Fatalf("webhook served on the API: %d", public.StatusCode)
+	if status := post(t, "http://"+e.addrs["http"].String()+"/hooks/ward", "{}"); status == http.StatusNoContent || status == http.StatusUnauthorized {
+		t.Fatalf("webhook served on the API: %d", status)
 	}
 
 	// Unsigned: refused.
-	req, _ := http.NewRequest(http.MethodPost, "http://"+e.addrs["internal"].String()+"/hooks/ward", strings.NewReader(`{"type":"user.deleted","data":{"appId":"app-1","user":{"userId":"alice"}}}`))
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("unsigned webhook: %d", resp.StatusCode)
+	if status := post(t, "http://"+e.addrs["internal"].String()+"/hooks/ward", `{"type":"user.deleted","data":{"appId":"app-1","user":{"userId":"alice"}}}`); status != http.StatusUnauthorized {
+		t.Fatalf("unsigned webhook: %d", status)
 	}
 	if status := e.webhook("something.else", map[string]any{}); status != http.StatusNoContent {
 		t.Fatalf("other webhook: %d", status)
@@ -246,4 +235,22 @@ func TestWardEvents(t *testing.T) {
 func pushesTo(e *env, g *chatv1.Conversation, token string) bool {
 	e.send("alice", "a1", g.GetConversationId(), "p"+strconv.FormatInt(time.Now().UnixNano(), 10), "ping")
 	return e.push.next(e.t).Token == token
+}
+
+// post posts a JSON body to url and returns the status.
+func post(t *testing.T, url, body string) int {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resp.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode
 }

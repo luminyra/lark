@@ -75,7 +75,7 @@ func TestWebhookSecretsReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/hooks/ward", nil))
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/hooks/ward", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("without secrets: %d", rec.Code)
 	}
@@ -83,7 +83,7 @@ func TestWebhookSecretsReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/hooks/ward", strings.NewReader("{}")))
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/hooks/ward", strings.NewReader("{}")))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("unsigned: %d", rec.Code)
 	}

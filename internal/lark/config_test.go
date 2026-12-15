@@ -254,10 +254,13 @@ func TestSenders(t *testing.T) {
 		t.Fatal(err)
 	}
 	der, _ = x509.MarshalPKCS8PrivateKey(rsaKey)
-	credentials, _ := json.Marshal(map[string]string{
+	credentials, err := json.Marshal(map[string]string{
 		"type": "service_account", "project_id": "p", "client_email": "a@p.iam.gserviceaccount.com",
 		"private_key": string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})), "token_uri": "https://oauth2.googleapis.com/token",
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	key := apns.Config{Topic: "com.example", TeamID: "ABCDE12345", KeyID: "ABCDE12345", Key: p8}
 	cfg := valid()
 	cfg.Apps = append(cfg.Apps, App{ID: "quiet"})

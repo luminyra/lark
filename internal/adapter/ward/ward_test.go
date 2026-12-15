@@ -20,7 +20,11 @@ func TestClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() {
+		if err := c.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	ctx := t.Context()
 	targets, err := c.PushTargets(ctx, "app", "u1")
 	if err != nil || len(targets) != 1 || targets[0].Token != "t" || targets[0].Environment != "sandbox" || targets[0].SessionID != "s" {
@@ -78,7 +82,11 @@ func TestTargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer targets.Close()
+	defer func() {
+		if err := targets.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	ctx := t.Context()
 	for range 2 {
 		if got, err := targets.Get(ctx, "app", "u"); err != nil || len(got) != 1 {
