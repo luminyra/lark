@@ -6,6 +6,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-15
+
+Released as `v0.8.1`.
+
+- NATS is opened with dove/nats `Connect`, with the same reconnection and logging; requires ward sdk v0.5.0, hail v0.7.0, memo v0.7.0, otelresil v0.2.0 and seal v0.6.0.
+
 ## [0.8.0] - 2026-12-15
 
 Released as `v0.8.0`.
