@@ -26,7 +26,7 @@ require (
 	github.com/luminyra/obs/oteltrans v0.1.1
 	github.com/luminyra/obs/telemetry v0.6.0
 	github.com/luminyra/ordo v0.1.0
-	github.com/luminyra/pier/api v0.1.0
+	github.com/luminyra/pier/api v0.1.1
 	github.com/luminyra/resil v0.5.0
 	github.com/luminyra/resil/nats v0.1.0
 	github.com/luminyra/seal v0.4.0
