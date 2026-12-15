@@ -16,7 +16,7 @@ require (
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.6.0
 	github.com/luminyra/ioc v0.2.0
-	github.com/luminyra/lark/event v0.1.0
+	github.com/luminyra/lark/event v0.2.0
 	github.com/luminyra/memo v0.6.0
 	github.com/luminyra/memo/nats v0.2.0
 	github.com/luminyra/moor v0.4.0

@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-15
+
+Released as `v0.7.0`, with `event/v0.2.0`.
+
 Release `event/v0.2.0` first, then bump the root module's requirement of `github.com/luminyra/lark/event` to v0.2.0 and release lark.
 
 ### Added
