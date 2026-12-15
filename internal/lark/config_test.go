@@ -140,6 +140,7 @@ func TestValidate(t *testing.T) {
 		"bad secret key": func(c *Config) { c.Apps[0].SecretKey = "key" },
 		"issuer":         func(c *Config) { c.Auth.Issuer = "ward" },
 		"jwks url":       func(c *Config) { c.Auth.JWKSURL = "ftp://x" },
+		"jwks over http": func(c *Config) { c.Auth.JWKSURL = "http://ward.internal/.well-known/jwks.json" },
 		"jwks":           func(c *Config) { c.Auth.JWKS.TTL = -1 },
 		"leeway":         func(c *Config) { c.Auth.Leeway = -1 },
 		"gateway secret": func(c *Config) { c.Auth.GatewaySecrets = []string{"c2hvcnQ="} },

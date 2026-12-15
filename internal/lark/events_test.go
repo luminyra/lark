@@ -92,25 +92,6 @@ func TestWebhookSecretsReload(t *testing.T) {
 	}
 }
 
-func TestKeysClient(t *testing.T) {
-	keys := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(r.URL.Path)) }))
-	defer keys.Close()
-	client := keysClient("https://ward.test/.well-known/jwks.json", keys.URL+"/internal/jwks.json")
-	resp, err := client.Get("https://ward.test/.well-known/jwks.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var body bytes.Buffer
-	_, _ = body.ReadFrom(resp.Body)
-	resp.Body.Close()
-	if body.String() != "/internal/jwks.json" {
-		t.Fatalf("fetched %q", body.String())
-	}
-	if _, err := keysClient("https://a/", "::").Get("https://a/"); err == nil {
-		t.Fatal("a bad URL fetched")
-	}
-}
-
 // lockedBuffer is a log sink safe to read while a worker writes to it.
 type lockedBuffer struct {
 	mu  sync.Mutex

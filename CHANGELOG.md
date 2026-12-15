@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-15
+
+### Changed
+
+- `auth.jwks_url` is passed to ward's SDK (`VerifierConfig.JWKSURL`, sdk v0.4.2) instead of being reached by rewriting requests in the key-set client. seal's rule for key URLs now applies to it, so a plain `http` URL outside loopback needs `auth.jwks.allow_http`, which `lark check` and startup now say, as pier does.
+
+### Dependencies
+
+- Requires ward `sdk` v0.4.2.
+
 ## [0.3.0] - 2026-12-15
 
 ### Changed

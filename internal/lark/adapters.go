@@ -4,9 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/http"
-	"strings"
-	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers pgx
 	"github.com/luminyra/beam"
@@ -164,40 +161,10 @@ func registerAdapters(c *ioc.Container) {
 // verifierConfig is what ward's verifier takes of cfg. Without jwks_url, the
 // keys come from <issuer>/.well-known/jwks.json; with it, from jwks_url.
 func verifierConfig(cfg Config) wardsdk.VerifierConfig {
-	jwks := cfg.Auth.JWKS
-	if cfg.Auth.JWKSURL != "" {
-		jwks.Client = keysClient(strings.TrimSuffix(cfg.Auth.Issuer, "/")+"/.well-known/jwks.json", cfg.Auth.JWKSURL)
-	}
 	return wardsdk.VerifierConfig{
-		Issuer: cfg.Auth.Issuer, Apps: cfg.AppIDs(), JWKS: jwks, Leeway: cfg.Auth.Leeway, GatewaySecrets: cfg.Auth.GatewaySecrets,
+		Issuer: cfg.Auth.Issuer, Apps: cfg.AppIDs(), JWKSURL: cfg.Auth.JWKSURL, JWKS: cfg.Auth.JWKS, Leeway: cfg.Auth.Leeway,
+		GatewaySecrets: cfg.Auth.GatewaySecrets,
 	}
-}
-
-// keysClient fetches the keys at to when asked for those at from. ward's
-// SDK reads them from the issuer's URL, which a service inside the network
-// may not reach.
-func keysClient(from, to string) *http.Client {
-	return &http.Client{Timeout: defaultKeysTimeout, Transport: rewrite{from: from, to: to, next: http.DefaultTransport}}
-}
-
-const defaultKeysTimeout = 10 * time.Second // as seal's own client
-
-type rewrite struct {
-	from, to string
-	next     http.RoundTripper
-}
-
-func (r rewrite) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.String() == r.from {
-		out := req.Clone(req.Context())
-		u, err := out.URL.Parse(r.to)
-		if err != nil {
-			return nil, err
-		}
-		out.URL, out.Host = u, u.Host
-		req = out
-	}
-	return r.next.RoundTrip(req)
 }
 
 // newSenders returns a beam router per app with push providers.

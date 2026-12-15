@@ -247,8 +247,8 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | --- | --- | --- |
 | `apps[]` | | `id`, `secret_key` (ward's `sk_` key, which reads push tokens), and `push.{apns, apns_sandbox, fcm, wns}` |
 | `auth.issuer` | required | ward's issuer |
-| `auth.jwks_url`, `auth.jwks`, `auth.leeway` | `<issuer>/.well-known/jwks.json`, [seal](https://github.com/luminyra/seal)'s, `30s` | Where ward's keys are fetched, how, and the clock skew allowed |
-| `auth.gateway_secrets` | none | Secrets that pier and quay sign `Identity-*` headers with, base64 of at least 32 bytes. See [Callers](#callers) |
+| `auth.jwks_url`, `auth.jwks`, `auth.leeway` | `<issuer>/.well-known/jwks.json`, [seal](https://github.com/luminyra/seal)'s, `30s` | Where ward's keys are fetched, how, and the clock skew allowed. A plain `http` `jwks_url` outside loopback needs `auth.jwks.allow_http` |
+| `auth.gateway_secrets` | none | Secrets that pier and quay sign `Identity-*` headers with: base64 (standard or URL-safe, padded or not) of at least 32 bytes, the same string as their `auth.identity.secret` (quay v0.4.0 and later). See [Callers](#callers) |
 | `ward.address`, `ward.insecure`, `ward.timeout` | required with a `secret_key`, off, `5s` | ward's gRPC API, for push tokens. `insecure` turns TLS off, for a local ward |
 | `ward.targets_ttl`, `ward.targets_capacity` | `1m`, `100000` | How long push tokens are cached, unless an event drops them, and for how many users |
 | `ward.events.stream`, `.subject_prefix`, `.group`, `.disabled` | `WARD_EVENTS`, `ward.events`, `lark`, off | ward's events. See [Hearing from ward](#hearing-from-ward) |

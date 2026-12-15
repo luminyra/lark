@@ -530,8 +530,11 @@ func (c *Config) validateAuth(p *problems) {
 		p.add("auth.issuer", "must be ward's public URL, such as https://auth.example.com")
 	}
 	if c.Auth.JWKSURL != "" {
-		if u, err := url.Parse(c.Auth.JWKSURL); err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" {
+		switch u, err := url.Parse(c.Auth.JWKSURL); {
+		case err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "":
 			p.add("auth.jwks_url", "must be an http or https URL")
+		case u.Scheme == "http" && !c.Auth.JWKS.AllowHTTP && !loopback(u.Hostname()):
+			p.add("auth.jwks_url", "must be https, or set auth.jwks.allow_http")
 		}
 	}
 	p.check("auth.jwks", c.Auth.JWKS.Validate())
@@ -619,4 +622,14 @@ func validSubject(s string) bool {
 		}
 	}
 	return true
+}
+
+// loopback reports whether host is localhost or a loopback address, where
+// seal fetches keys over plain http without allow_http.
+func loopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.IsLoopback()
 }
