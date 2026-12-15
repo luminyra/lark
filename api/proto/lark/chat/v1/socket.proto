@@ -30,6 +30,38 @@ enum Command {
   COMMAND_RECALL_MESSAGE = 65542; // 0x00010006
   // EditMessageRequest, answered with EditMessageResponse.
   COMMAND_EDIT_MESSAGE = 65543; // 0x00010007
+  // CreateDirectConversationRequest, answered with Conversation.
+  COMMAND_CREATE_DIRECT_CONVERSATION = 65544; // 0x00010008
+  // CreateGroupRequest, answered with Conversation.
+  COMMAND_CREATE_GROUP = 65545; // 0x00010009
+  // GetConversationRequest, answered with Conversation.
+  COMMAND_GET_CONVERSATION = 65546; // 0x0001000a
+  // ListConversationsRequest, answered with ListConversationsResponse.
+  COMMAND_LIST_CONVERSATIONS = 65547; // 0x0001000b
+  // UpdateGroupRequest, answered with Conversation.
+  COMMAND_UPDATE_GROUP = 65548; // 0x0001000c
+  // DisbandGroupRequest, answered with DisbandGroupResponse.
+  COMMAND_DISBAND_GROUP = 65549; // 0x0001000d
+  // HideConversationRequest, answered with HideConversationResponse.
+  COMMAND_HIDE_CONVERSATION = 65550; // 0x0001000e
+  // SetMutedRequest, answered with SetMutedResponse.
+  COMMAND_SET_MUTED = 65551; // 0x0001000f
+  // ListMembersRequest, answered with ListMembersResponse.
+  COMMAND_LIST_MEMBERS = 65552; // 0x00010010
+  // AddMembersRequest, answered with AddMembersResponse.
+  COMMAND_ADD_MEMBERS = 65553; // 0x00010011
+  // RemoveMemberRequest, answered with RemoveMemberResponse.
+  COMMAND_REMOVE_MEMBER = 65554; // 0x00010012
+  // LeaveConversationRequest, answered with LeaveConversationResponse.
+  COMMAND_LEAVE_CONVERSATION = 65555; // 0x00010013
+  // SetMemberRoleRequest, answered with SetMemberRoleResponse.
+  COMMAND_SET_MEMBER_ROLE = 65556; // 0x00010014
+  // TransferOwnershipRequest, answered with TransferOwnershipResponse.
+  COMMAND_TRANSFER_OWNERSHIP = 65557; // 0x00010015
+  // CreateUploadRequest, answered with CreateUploadResponse.
+  COMMAND_CREATE_UPLOAD = 65558; // 0x00010016
+  // GetDownloadURLRequest, answered with GetDownloadURLResponse.
+  COMMAND_GET_DOWNLOAD_URL = 65559; // 0x00010017
 
   // Pushes, 0x00018xxx.
 

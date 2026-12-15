@@ -20,6 +20,7 @@ import (
 	"github.com/luminyra/lark/internal/adapter/meter"
 	"github.com/luminyra/lark/internal/adapter/wire"
 	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/lark/internal/port/rpc"
 	pier "github.com/luminyra/pier/api"
 	"github.com/luminyra/seal/pass"
@@ -108,6 +109,38 @@ func (h *Handler) Reply(ctx context.Context, req dove.Message) (dove.Message, er
 		out, err = handle(ctx, req, caller, h.recall)
 	case chatv1.Command_COMMAND_EDIT_MESSAGE:
 		out, err = handle(ctx, req, caller, h.edit)
+	case chatv1.Command_COMMAND_CREATE_DIRECT_CONVERSATION:
+		out, err = handle(ctx, req, caller, h.createDirect)
+	case chatv1.Command_COMMAND_CREATE_GROUP:
+		out, err = handle(ctx, req, caller, h.createGroup)
+	case chatv1.Command_COMMAND_GET_CONVERSATION:
+		out, err = handle(ctx, req, caller, h.getConversation)
+	case chatv1.Command_COMMAND_LIST_CONVERSATIONS:
+		out, err = handle(ctx, req, caller, h.listConversations)
+	case chatv1.Command_COMMAND_UPDATE_GROUP:
+		out, err = handle(ctx, req, caller, h.updateGroup)
+	case chatv1.Command_COMMAND_DISBAND_GROUP:
+		out, err = handle(ctx, req, caller, h.disband)
+	case chatv1.Command_COMMAND_HIDE_CONVERSATION:
+		out, err = handle(ctx, req, caller, h.hide)
+	case chatv1.Command_COMMAND_SET_MUTED:
+		out, err = handle(ctx, req, caller, h.setMuted)
+	case chatv1.Command_COMMAND_LIST_MEMBERS:
+		out, err = handle(ctx, req, caller, h.listMembers)
+	case chatv1.Command_COMMAND_ADD_MEMBERS:
+		out, err = handle(ctx, req, caller, h.addMembers)
+	case chatv1.Command_COMMAND_REMOVE_MEMBER:
+		out, err = handle(ctx, req, caller, h.removeMember)
+	case chatv1.Command_COMMAND_LEAVE_CONVERSATION:
+		out, err = handle(ctx, req, caller, h.leave)
+	case chatv1.Command_COMMAND_SET_MEMBER_ROLE:
+		out, err = handle(ctx, req, caller, h.setRole)
+	case chatv1.Command_COMMAND_TRANSFER_OWNERSHIP:
+		out, err = handle(ctx, req, caller, h.transfer)
+	case chatv1.Command_COMMAND_CREATE_UPLOAD:
+		out, err = handle(ctx, req, caller, h.createUpload)
+	case chatv1.Command_COMMAND_GET_DOWNLOAD_URL:
+		out, err = handle(ctx, req, caller, h.downloadURL)
 	default:
 		return dove.Message{}, errs.Wrap(ErrUnknownCommand, "method "+strconv.Itoa(method))
 	}
@@ -188,4 +221,104 @@ func (h *Handler) edit(ctx context.Context, caller chats.Caller, r *chatv1.EditM
 		return nil, err
 	}
 	return &chatv1.EditMessageResponse{Event: wire.Message(m)}, nil
+}
+
+func (h *Handler) createDirect(ctx context.Context, caller chats.Caller, r *chatv1.CreateDirectConversationRequest) (*chatv1.Conversation, error) {
+	v, err := h.Chats.CreateDirect(ctx, caller, r.GetPeerId())
+	if err != nil {
+		return nil, err
+	}
+	return wire.Conversation(v), nil
+}
+
+func (h *Handler) createGroup(ctx context.Context, caller chats.Caller, r *chatv1.CreateGroupRequest) (*chatv1.Conversation, error) {
+	v, err := h.Chats.CreateGroup(ctx, caller, chats.GroupInput{Name: r.GetName(), AvatarKey: r.GetAvatarKey(), MemberIDs: r.GetMemberIds()})
+	if err != nil {
+		return nil, err
+	}
+	return wire.Conversation(v), nil
+}
+
+func (h *Handler) getConversation(ctx context.Context, caller chats.Caller, r *chatv1.GetConversationRequest) (*chatv1.Conversation, error) {
+	v, err := h.Chats.Get(ctx, caller, r.GetConversationId())
+	if err != nil {
+		return nil, err
+	}
+	return wire.Conversation(v), nil
+}
+
+func (h *Handler) listConversations(ctx context.Context, caller chats.Caller, r *chatv1.ListConversationsRequest) (*chatv1.ListConversationsResponse, error) {
+	views, next, err := h.Chats.List(ctx, caller, int(r.GetPageSize()), r.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.ListConversationsResponse{Conversations: wire.Conversations(views), NextPageToken: next}, nil
+}
+
+func (h *Handler) updateGroup(ctx context.Context, caller chats.Caller, r *chatv1.UpdateGroupRequest) (*chatv1.Conversation, error) {
+	v, err := h.Chats.UpdateGroup(ctx, caller, r.GetConversationId(), r.Name, r.AvatarKey)
+	if err != nil {
+		return nil, err
+	}
+	return wire.Conversation(v), nil
+}
+
+func (h *Handler) disband(ctx context.Context, caller chats.Caller, r *chatv1.DisbandGroupRequest) (*chatv1.DisbandGroupResponse, error) {
+	return &chatv1.DisbandGroupResponse{}, h.Chats.Disband(ctx, caller, r.GetConversationId())
+}
+
+func (h *Handler) hide(ctx context.Context, caller chats.Caller, r *chatv1.HideConversationRequest) (*chatv1.HideConversationResponse, error) {
+	return &chatv1.HideConversationResponse{}, h.Chats.Hide(ctx, caller, r.GetConversationId())
+}
+
+func (h *Handler) setMuted(ctx context.Context, caller chats.Caller, r *chatv1.SetMutedRequest) (*chatv1.SetMutedResponse, error) {
+	return &chatv1.SetMutedResponse{}, h.Chats.SetMuted(ctx, caller, r.GetConversationId(), r.GetMuted())
+}
+
+func (h *Handler) listMembers(ctx context.Context, caller chats.Caller, r *chatv1.ListMembersRequest) (*chatv1.ListMembersResponse, error) {
+	members, next, err := h.Chats.ListMembers(ctx, caller, r.GetConversationId(), int(r.GetPageSize()), r.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.ListMembersResponse{Members: wire.Members(members), NextPageToken: next}, nil
+}
+
+func (h *Handler) addMembers(ctx context.Context, caller chats.Caller, r *chatv1.AddMembersRequest) (*chatv1.AddMembersResponse, error) {
+	added, err := h.Chats.AddMembers(ctx, caller, r.GetConversationId(), r.GetUserIds())
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.AddMembersResponse{AddedIds: added}, nil
+}
+
+func (h *Handler) removeMember(ctx context.Context, caller chats.Caller, r *chatv1.RemoveMemberRequest) (*chatv1.RemoveMemberResponse, error) {
+	return &chatv1.RemoveMemberResponse{}, h.Chats.RemoveMember(ctx, caller, r.GetConversationId(), r.GetUserId())
+}
+
+func (h *Handler) leave(ctx context.Context, caller chats.Caller, r *chatv1.LeaveConversationRequest) (*chatv1.LeaveConversationResponse, error) {
+	return &chatv1.LeaveConversationResponse{}, h.Chats.Leave(ctx, caller, r.GetConversationId())
+}
+
+func (h *Handler) setRole(ctx context.Context, caller chats.Caller, r *chatv1.SetMemberRoleRequest) (*chatv1.SetMemberRoleResponse, error) {
+	return &chatv1.SetMemberRoleResponse{}, h.Chats.SetRole(ctx, caller, r.GetConversationId(), r.GetUserId(), chat.Enum[chat.Role](r.GetRole()))
+}
+
+func (h *Handler) transfer(ctx context.Context, caller chats.Caller, r *chatv1.TransferOwnershipRequest) (*chatv1.TransferOwnershipResponse, error) {
+	return &chatv1.TransferOwnershipResponse{}, h.Chats.Transfer(ctx, caller, r.GetConversationId(), r.GetUserId())
+}
+
+func (h *Handler) createUpload(ctx context.Context, caller chats.Caller, r *chatv1.CreateUploadRequest) (*chatv1.CreateUploadResponse, error) {
+	u, err := h.Chats.CreateUpload(ctx, caller, wire.UploadInput(r))
+	if err != nil {
+		return nil, err
+	}
+	return wire.Upload(u), nil
+}
+
+func (h *Handler) downloadURL(ctx context.Context, caller chats.Caller, r *chatv1.GetDownloadURLRequest) (*chatv1.GetDownloadURLResponse, error) {
+	url, expires, err := h.Chats.DownloadURL(ctx, caller, r.GetConversationId(), r.GetKey())
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.GetDownloadURLResponse{Url: url, ExpireTime: wire.Timestamp(expires)}, nil
 }

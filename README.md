@@ -278,7 +278,7 @@ The group's durable shares the events among the backend's replicas. With dove's 
 
 ## API
 
-The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1), and the generated Go code, `chatv1`, is in `api/gen/go`, in the module `github.com/luminyra/lark/api`, which needs only gRPC, protobuf and trans. Over pier, the high 16 bits of a command are lark's service, 1, and the payload is the request message:
+The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1), and the generated Go code, `chatv1`, is in `api/gen/go`, in the module `github.com/luminyra/lark/api`, which needs only gRPC, protobuf and trans. Every method is served over pier as well as over gRPC and HTTP/JSON, so a client that keeps a pier connection needs no other. Over pier, the high 16 bits of a command are lark's service, 1, the payload is the request message, and a failed call answers with pier's error payload and lark's code:
 
 | Command | Method | Request → response |
 | --- | --- | --- |
@@ -289,6 +289,22 @@ The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1)
 | `0x00010005` | PullMessages | `PullMessagesRequest` → `PullMessagesResponse` |
 | `0x00010006` | RecallMessage | `RecallMessageRequest` → `RecallMessageResponse` |
 | `0x00010007` | EditMessage | `EditMessageRequest` → `EditMessageResponse` |
+| `0x00010008` | CreateDirectConversation | `CreateDirectConversationRequest` → `Conversation` |
+| `0x00010009` | CreateGroup | `CreateGroupRequest` → `Conversation` |
+| `0x0001000a` | GetConversation | `GetConversationRequest` → `Conversation` |
+| `0x0001000b` | ListConversations | `ListConversationsRequest` → `ListConversationsResponse` |
+| `0x0001000c` | UpdateGroup | `UpdateGroupRequest` → `Conversation` |
+| `0x0001000d` | DisbandGroup | `DisbandGroupRequest` → `DisbandGroupResponse` |
+| `0x0001000e` | HideConversation | `HideConversationRequest` → `HideConversationResponse` |
+| `0x0001000f` | SetMuted | `SetMutedRequest` → `SetMutedResponse` |
+| `0x00010010` | ListMembers | `ListMembersRequest` → `ListMembersResponse` |
+| `0x00010011` | AddMembers | `AddMembersRequest` → `AddMembersResponse` |
+| `0x00010012` | RemoveMember | `RemoveMemberRequest` → `RemoveMemberResponse` |
+| `0x00010013` | LeaveConversation | `LeaveConversationRequest` → `LeaveConversationResponse` |
+| `0x00010014` | SetMemberRole | `SetMemberRoleRequest` → `SetMemberRoleResponse` |
+| `0x00010015` | TransferOwnership | `TransferOwnershipRequest` → `TransferOwnershipResponse` |
+| `0x00010016` | CreateUpload | `CreateUploadRequest` → `CreateUploadResponse` |
+| `0x00010017` | GetDownloadURL | `GetDownloadURLRequest` → `GetDownloadURLResponse` |
 
 ### From a Go backend
 

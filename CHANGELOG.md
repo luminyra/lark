@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-16
+
+Released as `v0.10.0`, with `api/v0.2.0`.
+
+### Added
+
+- Every `ChatService` method is a pier command: conversations, groups, members, mute, hide, uploads and download links (`0x00010008` to `0x00010017`), so clients that keep a pier connection need no HTTP calls. `api`: the new `Command` values.
+
 ## [0.9.0] - 2026-12-15
 
 Released as `v0.9.0`, with `api/v0.1.0` and `sdk/v0.1.0`.

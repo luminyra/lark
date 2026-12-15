@@ -44,6 +44,38 @@ const (
 	Command_COMMAND_RECALL_MESSAGE Command = 65542 // 0x00010006
 	// EditMessageRequest, answered with EditMessageResponse.
 	Command_COMMAND_EDIT_MESSAGE Command = 65543 // 0x00010007
+	// CreateDirectConversationRequest, answered with Conversation.
+	Command_COMMAND_CREATE_DIRECT_CONVERSATION Command = 65544 // 0x00010008
+	// CreateGroupRequest, answered with Conversation.
+	Command_COMMAND_CREATE_GROUP Command = 65545 // 0x00010009
+	// GetConversationRequest, answered with Conversation.
+	Command_COMMAND_GET_CONVERSATION Command = 65546 // 0x0001000a
+	// ListConversationsRequest, answered with ListConversationsResponse.
+	Command_COMMAND_LIST_CONVERSATIONS Command = 65547 // 0x0001000b
+	// UpdateGroupRequest, answered with Conversation.
+	Command_COMMAND_UPDATE_GROUP Command = 65548 // 0x0001000c
+	// DisbandGroupRequest, answered with DisbandGroupResponse.
+	Command_COMMAND_DISBAND_GROUP Command = 65549 // 0x0001000d
+	// HideConversationRequest, answered with HideConversationResponse.
+	Command_COMMAND_HIDE_CONVERSATION Command = 65550 // 0x0001000e
+	// SetMutedRequest, answered with SetMutedResponse.
+	Command_COMMAND_SET_MUTED Command = 65551 // 0x0001000f
+	// ListMembersRequest, answered with ListMembersResponse.
+	Command_COMMAND_LIST_MEMBERS Command = 65552 // 0x00010010
+	// AddMembersRequest, answered with AddMembersResponse.
+	Command_COMMAND_ADD_MEMBERS Command = 65553 // 0x00010011
+	// RemoveMemberRequest, answered with RemoveMemberResponse.
+	Command_COMMAND_REMOVE_MEMBER Command = 65554 // 0x00010012
+	// LeaveConversationRequest, answered with LeaveConversationResponse.
+	Command_COMMAND_LEAVE_CONVERSATION Command = 65555 // 0x00010013
+	// SetMemberRoleRequest, answered with SetMemberRoleResponse.
+	Command_COMMAND_SET_MEMBER_ROLE Command = 65556 // 0x00010014
+	// TransferOwnershipRequest, answered with TransferOwnershipResponse.
+	Command_COMMAND_TRANSFER_OWNERSHIP Command = 65557 // 0x00010015
+	// CreateUploadRequest, answered with CreateUploadResponse.
+	Command_COMMAND_CREATE_UPLOAD Command = 65558 // 0x00010016
+	// GetDownloadURLRequest, answered with GetDownloadURLResponse.
+	Command_COMMAND_GET_DOWNLOAD_URL Command = 65559 // 0x00010017
 	// MessagePush: a message or event of a conversation, with its seq.
 	Command_COMMAND_MESSAGE_PUSH Command = 98305 // 0x00018001
 	// ConversationNotice: a large group has new messages up to max_seq.
@@ -67,6 +99,22 @@ var (
 		65541: "COMMAND_PULL_MESSAGES",
 		65542: "COMMAND_RECALL_MESSAGE",
 		65543: "COMMAND_EDIT_MESSAGE",
+		65544: "COMMAND_CREATE_DIRECT_CONVERSATION",
+		65545: "COMMAND_CREATE_GROUP",
+		65546: "COMMAND_GET_CONVERSATION",
+		65547: "COMMAND_LIST_CONVERSATIONS",
+		65548: "COMMAND_UPDATE_GROUP",
+		65549: "COMMAND_DISBAND_GROUP",
+		65550: "COMMAND_HIDE_CONVERSATION",
+		65551: "COMMAND_SET_MUTED",
+		65552: "COMMAND_LIST_MEMBERS",
+		65553: "COMMAND_ADD_MEMBERS",
+		65554: "COMMAND_REMOVE_MEMBER",
+		65555: "COMMAND_LEAVE_CONVERSATION",
+		65556: "COMMAND_SET_MEMBER_ROLE",
+		65557: "COMMAND_TRANSFER_OWNERSHIP",
+		65558: "COMMAND_CREATE_UPLOAD",
+		65559: "COMMAND_GET_DOWNLOAD_URL",
 		98305: "COMMAND_MESSAGE_PUSH",
 		98306: "COMMAND_CONVERSATION_NOTICE",
 		98307: "COMMAND_READ_RECEIPT",
@@ -74,19 +122,35 @@ var (
 		98309: "COMMAND_CHANGE_NOTICE",
 	}
 	Command_value = map[string]int32{
-		"COMMAND_UNSPECIFIED":         0,
-		"COMMAND_SEND_MESSAGE":        65537,
-		"COMMAND_MARK_READ":           65538,
-		"COMMAND_TYPING":              65539,
-		"COMMAND_SYNC":                65540,
-		"COMMAND_PULL_MESSAGES":       65541,
-		"COMMAND_RECALL_MESSAGE":      65542,
-		"COMMAND_EDIT_MESSAGE":        65543,
-		"COMMAND_MESSAGE_PUSH":        98305,
-		"COMMAND_CONVERSATION_NOTICE": 98306,
-		"COMMAND_READ_RECEIPT":        98307,
-		"COMMAND_TYPING_NOTICE":       98308,
-		"COMMAND_CHANGE_NOTICE":       98309,
+		"COMMAND_UNSPECIFIED":                0,
+		"COMMAND_SEND_MESSAGE":               65537,
+		"COMMAND_MARK_READ":                  65538,
+		"COMMAND_TYPING":                     65539,
+		"COMMAND_SYNC":                       65540,
+		"COMMAND_PULL_MESSAGES":              65541,
+		"COMMAND_RECALL_MESSAGE":             65542,
+		"COMMAND_EDIT_MESSAGE":               65543,
+		"COMMAND_CREATE_DIRECT_CONVERSATION": 65544,
+		"COMMAND_CREATE_GROUP":               65545,
+		"COMMAND_GET_CONVERSATION":           65546,
+		"COMMAND_LIST_CONVERSATIONS":         65547,
+		"COMMAND_UPDATE_GROUP":               65548,
+		"COMMAND_DISBAND_GROUP":              65549,
+		"COMMAND_HIDE_CONVERSATION":          65550,
+		"COMMAND_SET_MUTED":                  65551,
+		"COMMAND_LIST_MEMBERS":               65552,
+		"COMMAND_ADD_MEMBERS":                65553,
+		"COMMAND_REMOVE_MEMBER":              65554,
+		"COMMAND_LEAVE_CONVERSATION":         65555,
+		"COMMAND_SET_MEMBER_ROLE":            65556,
+		"COMMAND_TRANSFER_OWNERSHIP":         65557,
+		"COMMAND_CREATE_UPLOAD":              65558,
+		"COMMAND_GET_DOWNLOAD_URL":           65559,
+		"COMMAND_MESSAGE_PUSH":               98305,
+		"COMMAND_CONVERSATION_NOTICE":        98306,
+		"COMMAND_READ_RECEIPT":               98307,
+		"COMMAND_TYPING_NOTICE":              98308,
+		"COMMAND_CHANGE_NOTICE":              98309,
 	}
 )
 
@@ -456,7 +520,7 @@ const file_lark_chat_v1_socket_proto_rawDesc = "" +
 	"expireTime\"e\n" +
 	"\fChangeNotice\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x12,\n" +
-	"\x04type\x18\x02 \x01(\x0e2\x18.lark.chat.v1.ChangeTypeR\x04type*\xed\x02\n" +
+	"\x04type\x18\x02 \x01(\x0e2\x18.lark.chat.v1.ChangeTypeR\x04type*\xdc\x06\n" +
 	"\aCommand\x12\x17\n" +
 	"\x13COMMAND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x14COMMAND_SEND_MESSAGE\x10\x81\x80\x04\x12\x17\n" +
@@ -465,7 +529,23 @@ const file_lark_chat_v1_socket_proto_rawDesc = "" +
 	"\fCOMMAND_SYNC\x10\x84\x80\x04\x12\x1b\n" +
 	"\x15COMMAND_PULL_MESSAGES\x10\x85\x80\x04\x12\x1c\n" +
 	"\x16COMMAND_RECALL_MESSAGE\x10\x86\x80\x04\x12\x1a\n" +
-	"\x14COMMAND_EDIT_MESSAGE\x10\x87\x80\x04\x12\x1a\n" +
+	"\x14COMMAND_EDIT_MESSAGE\x10\x87\x80\x04\x12(\n" +
+	"\"COMMAND_CREATE_DIRECT_CONVERSATION\x10\x88\x80\x04\x12\x1a\n" +
+	"\x14COMMAND_CREATE_GROUP\x10\x89\x80\x04\x12\x1e\n" +
+	"\x18COMMAND_GET_CONVERSATION\x10\x8a\x80\x04\x12 \n" +
+	"\x1aCOMMAND_LIST_CONVERSATIONS\x10\x8b\x80\x04\x12\x1a\n" +
+	"\x14COMMAND_UPDATE_GROUP\x10\x8c\x80\x04\x12\x1b\n" +
+	"\x15COMMAND_DISBAND_GROUP\x10\x8d\x80\x04\x12\x1f\n" +
+	"\x19COMMAND_HIDE_CONVERSATION\x10\x8e\x80\x04\x12\x17\n" +
+	"\x11COMMAND_SET_MUTED\x10\x8f\x80\x04\x12\x1a\n" +
+	"\x14COMMAND_LIST_MEMBERS\x10\x90\x80\x04\x12\x19\n" +
+	"\x13COMMAND_ADD_MEMBERS\x10\x91\x80\x04\x12\x1b\n" +
+	"\x15COMMAND_REMOVE_MEMBER\x10\x92\x80\x04\x12 \n" +
+	"\x1aCOMMAND_LEAVE_CONVERSATION\x10\x93\x80\x04\x12\x1d\n" +
+	"\x17COMMAND_SET_MEMBER_ROLE\x10\x94\x80\x04\x12 \n" +
+	"\x1aCOMMAND_TRANSFER_OWNERSHIP\x10\x95\x80\x04\x12\x1b\n" +
+	"\x15COMMAND_CREATE_UPLOAD\x10\x96\x80\x04\x12\x1e\n" +
+	"\x18COMMAND_GET_DOWNLOAD_URL\x10\x97\x80\x04\x12\x1a\n" +
 	"\x14COMMAND_MESSAGE_PUSH\x10\x81\x80\x06\x12!\n" +
 	"\x1bCOMMAND_CONVERSATION_NOTICE\x10\x82\x80\x06\x12\x1a\n" +
 	"\x14COMMAND_READ_RECEIPT\x10\x83\x80\x06\x12\x1b\n" +
