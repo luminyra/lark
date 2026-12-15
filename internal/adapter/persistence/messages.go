@@ -39,6 +39,15 @@ func (po messagePO) domain() chat.Message {
 	return m
 }
 
+// Earlier releases retained edit text after a recall. Mask those legacy
+// rows without a deployment-time rewrite. New recalls also erase it at rest.
+const visibleMessageColumns = `conversation_id, seq, id, sender_id, kind, client_msg_id,
+ CASE WHEN kind = 9 AND EXISTS (
+    SELECT FROM messages original WHERE original.conversation_id=messages.conversation_id
+    AND original.seq=messages.target_seq AND original.recalled
+ ) THEN '{}'::jsonb ELSE content END AS content,
+ target_seq, msg_count, recalled, edited_at, created_at`
+
 func (s *Store) InsertMessage(ctx context.Context, m chat.Message) error {
 	_, err := s.db.Exec(ctx, "INSERT INTO messages ("+messageColumns+`)
 		VALUES (@c, @seq, @id, @sender, @kind, @client, @content, @target, @count, @recalled, @edited, @created)`, cask.Args{
@@ -51,7 +60,7 @@ func (s *Store) InsertMessage(ctx context.Context, m chat.Message) error {
 }
 
 func (s *Store) message(ctx context.Context, where string, args cask.Args) (chat.Message, error) {
-	po, err := s.db.Get[messagePO](ctx, "SELECT "+messageColumns+" FROM messages WHERE "+where, args)
+	po, err := s.db.Get[messagePO](ctx, "SELECT "+visibleMessageColumns+" FROM messages WHERE "+where, args)
 	if errors.Is(err, cask.ErrNotFound) {
 		return chat.Message{}, chat.ErrMessageNotFound
 	}
@@ -80,17 +89,17 @@ func (s *Store) UpdateMessage(ctx context.Context, m chat.Message) error {
 	return err
 }
 
-func (s *Store) HasAttachment(ctx context.Context, conversation int64, key string) (bool, error) {
+func (s *Store) HasAttachment(ctx context.Context, conversation, floor int64, key string) (bool, error) {
 	return s.db.Get[bool](ctx, `SELECT EXISTS(SELECT FROM messages
- WHERE conversation_id = @c AND NOT recalled AND
+ WHERE conversation_id = @c AND seq >= @floor AND NOT recalled AND
  (content->'attachment'->>'key' = @key OR content->'attachment'->>'thumbnail_key' = @key))`,
-		cask.Args{"c": conversation, "key": key})
+		cask.Args{"c": conversation, "floor": floor, "key": key})
 }
 
 func (s *Store) Messages(ctx context.Context, conversation, from, floor int64, limit int, backward bool) ([]chat.Message, error) {
-	query := "SELECT " + messageColumns + " FROM messages WHERE conversation_id = @c AND seq >= @from AND seq >= @floor ORDER BY seq LIMIT @limit"
+	query := "SELECT " + visibleMessageColumns + " FROM messages WHERE conversation_id = @c AND seq >= @from AND seq >= @floor ORDER BY seq LIMIT @limit"
 	if backward {
-		query = "SELECT " + messageColumns + " FROM messages WHERE conversation_id = @c AND seq <= @from AND seq >= @floor ORDER BY seq DESC LIMIT @limit"
+		query = "SELECT " + visibleMessageColumns + " FROM messages WHERE conversation_id = @c AND seq <= @from AND seq >= @floor ORDER BY seq DESC LIMIT @limit"
 	}
 	pos, err := s.db.List[messagePO](ctx, query, cask.Args{"c": conversation, "from": from, "floor": floor, "limit": limit})
 	out := make([]chat.Message, len(pos))

@@ -59,17 +59,18 @@ func allEvents(service *chats.Service) ward.Events {
 
 // subscription is what an events worker consumes.
 type subscription struct {
-	name   string
-	topic  string
-	group  string
-	events ward.Events
+	name    string
+	topic   string
+	group   string
+	events  ward.Events
+	newOnly bool
 }
 
 // eventWorkers share one durable per subject across all replicas.
 func eventWorkers(cfg WardEvents, js jetstream.JetStream, service *chats.Service, logger *slog.Logger) []srv.Component {
 	subs := []subscription{
 		{name: "ward-user-events", topic: cfg.SubjectPrefix + ".user.>", group: cfg.Group, events: userEvents(service)},
-		{name: "ward-session-events", topic: cfg.SubjectPrefix + ".session.>", group: cfg.Group, events: sessionEvents(service)},
+		{name: "ward-session-events", topic: cfg.SubjectPrefix + ".session.>", group: cfg.Group + "-sessions-v2", newOnly: true, events: sessionEvents(service)},
 	}
 	var out []srv.Component
 	for _, s := range subs {
@@ -91,6 +92,9 @@ type eventWorker struct {
 // starts with NATS, then consumes until ctx ends.
 func (w *eventWorker) run(ctx context.Context) error {
 	cfg := dovenats.Config{JS: w.js, Stream: w.stream}
+	if w.sub.newOnly {
+		cfg.Consumer = func(c *jetstream.ConsumerConfig) { c.DeliverPolicy = jetstream.DeliverNewPolicy }
+	}
 	delay := w.retry
 	var src *dovenats.Source
 	for {

@@ -610,7 +610,8 @@ func TestConcurrentSendsKeepOrder(t *testing.T) {
 }
 
 func TestRecallErasesHistoryAndDownloads(t *testing.T) {
-	s := setup(t, nil).svc
+	fx := setup(t, nil)
+	s := fx.svc
 	ctx := t.Context()
 	a, b := caller("alice"), caller("bob")
 	m, _, err := s.Send(ctx, a, chats.SendInput{PeerID: "bob", Draft: text("msg", "original")})
@@ -624,6 +625,15 @@ func TestRecallErasesHistoryAndDownloads(t *testing.T) {
 		}
 	}
 	if _, err = s.Recall(ctx, a, id, m.Seq); err != nil {
+		t.Fatal(err)
+	}
+	// Recreate a pre-upgrade edit whose recalled target lost its text.
+	legacy, err := fx.store.Message(ctx, id, m.Seq+1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy.Content.Text = "legacy edit"
+	if err := fx.store.UpdateMessage(ctx, legacy); err != nil {
 		t.Fatal(err)
 	}
 	history, err := s.Pull(ctx, b, id, 0, 0, false)
@@ -724,5 +734,61 @@ func TestHousekeepBatches(t *testing.T) {
 	n, err := persistence.New(db).DeleteChangesBefore(t.Context(), time.Now())
 	if err != nil || n != 2001 {
 		t.Fatalf("deleted %d %v", n, err)
+	}
+}
+
+func TestMemberCannotDownloadEarlierAttachments(t *testing.T) {
+	s := setup(t, nil).svc
+	ctx := t.Context()
+	owner := caller("owner")
+	group, err := s.CreateGroup(ctx, owner, chats.GroupInput{Name: "team", MemberIDs: []string{"bob", "carol"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := group.Conversation.ID
+	key := fmt.Sprintf("app/%d/early", id)
+	_, _, err = s.Send(ctx, owner, chats.SendInput{ConversationID: id, Draft: chat.Draft{ClientMsgID: "early", Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: key, ThumbnailKey: key + "-thumb"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddMembers(ctx, owner, id, []string{"late"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{key, key + "-thumb"} {
+		if _, _, err := s.DownloadURL(ctx, caller("late"), id, k); !errors.Is(err, chat.ErrNotFound) {
+			t.Fatal(k, err)
+		}
+		if _, _, err := s.DownloadURL(ctx, caller("bob"), id, k); err != nil {
+			t.Fatal(k, err)
+		}
+	}
+}
+
+type retryTargets struct{ attempts int }
+
+func (r *retryTargets) Forget(context.Context, string, string) error {
+	r.attempts++
+	if r.attempts == 1 {
+		return errors.New("publish failed")
+	}
+	return nil
+}
+func TestUserDeletedAfterPublishFailure(t *testing.T) {
+	targets := new(retryTargets)
+	fx := setup(t, func(o *chats.Options) { o.PushTargets = targets })
+	s, ctx := fx.svc, t.Context()
+	msg, _, err := s.Send(ctx, caller("alice"), chats.SendInput{PeerID: "bob", Draft: text("before", "hello")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UserDeleted(ctx, "app", "alice"); err == nil {
+		t.Fatal("lost publish failure")
+	}
+	if err := s.UserDeleted(ctx, "app", "alice"); err != nil || targets.attempts != 2 {
+		t.Fatal(err, targets.attempts)
+	}
+	got, err := fx.store.Message(ctx, msg.ConversationID, msg.Seq)
+	if err != nil || got.SenderID != "" || got.ClientMsgID != "" {
+		t.Fatal(got, err)
 	}
 }

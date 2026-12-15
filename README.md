@@ -166,9 +166,9 @@ ward publishes every change to an app's users and sessions to the JetStream stre
 | Consumer | Subjects | Shared by | lark |
 | --- | --- | --- | --- |
 | `ward.events.group`, `lark` | `ward.events.user.>` | All replicas, durable | `user.created`, `user.updated`: keeps the user's display name, for notifications. `user.deleted`: removes the user from their conversations, and with `users.on_delete: anonymize` also clears their ID from their messages |
-| `ward.events.group`, `lark` | `ward.events.session.>` | All replicas, durable | `session.ended`, `session.push_tokens_changed` invalidate cached targets on all replicas |
+| `<group>-sessions-v2`, `lark-sessions-v2` | `ward.events.session.>` | All replicas, durable | `session.ended`, `session.push_tokens_changed` invalidate cached targets on all replicas |
 
-One replica handles each session event and broadcasts the app and user key through Core NATS. Allow publishing and subscribing on `memo.invalidate.lark.push_targets`. Webhooks use the same invalidation path. Token values stay local. Delivery is best effort, so `ward.targets_ttl` bounds reuse after message loss and reconnect clears local targets.
+New session durables use DeliverNew to skip retained events on first deployment. Existing durables resume acknowledged progress. User events keep their history. If invalidation fails after user deletion, retries safely repeat deletion and anonymization. One replica handles each session event and broadcasts the app and user key through Core NATS. Allow publishing and subscribing on `memo.invalidate.<ward.events.subject_prefix>.lark.push_targets`. Webhooks use the same invalidation path. Token values stay local. Delivery is best effort, so `ward.targets_ttl` bounds reuse after message loss and reconnect clears local targets.
 
 An event that fails is redelivered with a growing delay, up to 10 times. ward creates the stream; until it exists, lark retries the consumers in the background and serves as usual. Set `ward.events.disabled` to read no events.
 
@@ -288,6 +288,8 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 - Every replica runs both outbox relays, and they share the events by conversation without sending one twice.
 
 **Throughput.** Sends to one conversation are serialized by its row lock for as long as a send's transaction lasts, typically a few milliseconds, so a single conversation takes in the order of a few hundred messages a second, however many replicas run. Different conversations do not wait for each other. A change that reaches many users, such as adding members, locks their logs one after another in the order of their IDs.
+
+**Upgrade to migration 0004.** The migration uses cask:no-transaction for three concurrent indexes. Run it once on a single migrating instance before scaling out. Writes can continue during index builds. Legacy edits of recalled messages are hidden on read and remain on disk until separately erased. New recalls erase edit content. A download now requires a visible reference at or after the member’s join sequence, including for thumbnails. Grant the new NATS subject before rollout (default memo.invalidate.ward.events.lark.push_targets). After retiring old workers, retire their old session durable. User durables stay unchanged.
 
 **Database.** lark creates and migrates its tables at start. A send takes one connection for its transaction, and each relay up to `delivery.concurrency` or `push.concurrency` more, so set `database.max_open_conns`, 20 by default, above the two together plus the sends and reads a replica serves at once; lark refuses a pool no larger than the relays' share.
 

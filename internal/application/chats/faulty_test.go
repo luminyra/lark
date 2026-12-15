@@ -170,11 +170,11 @@ func (s faultyStore) MessageByClientID(ctx context.Context, conversation int64, 
 	return s.next.MessageByClientID(ctx, conversation, sender, clientID)
 }
 
-func (s faultyStore) HasAttachment(ctx context.Context, conversation int64, key string) (bool, error) {
+func (s faultyStore) HasAttachment(ctx context.Context, conversation, floor int64, key string) (bool, error) {
 	if err := s.f.fail(); err != nil {
 		return false, err
 	}
-	return s.next.HasAttachment(ctx, conversation, key)
+	return s.next.HasAttachment(ctx, conversation, floor, key)
 }
 
 func (s faultyStore) UpdateMessage(ctx context.Context, m chat.Message) error {

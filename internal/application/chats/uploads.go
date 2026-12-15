@@ -92,7 +92,7 @@ func (s *Service) DownloadURL(ctx context.Context, caller Caller, id int64, key 
 	if err := checkID(id); err != nil {
 		return "", time.Time{}, err
 	}
-	c, _, err := s.member(ctx, caller, id, false)
+	c, member, err := s.member(ctx, caller, id, false)
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -100,7 +100,7 @@ func (s *Service) DownloadURL(ctx context.Context, caller Caller, id int64, key 
 		return "", time.Time{}, chat.Invalid("key", "key must be an attachment of this conversation")
 	}
 	if key != c.AvatarKey {
-		ok, err := s.o.Store.HasAttachment(ctx, id, key)
+		ok, err := s.o.Store.HasAttachment(ctx, id, member.JoinSeq, key)
 		if err != nil {
 			return "", time.Time{}, err
 		}

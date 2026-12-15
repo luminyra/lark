@@ -142,14 +142,14 @@ type WardEvents struct {
 	Stream string `yaml:"stream" env:"STREAM" default:"WARD_EVENTS"`
 	// SubjectPrefix is ward's nats.subject_prefix.
 	SubjectPrefix string `yaml:"subject_prefix" env:"SUBJECT_PREFIX" default:"ward.events"`
-	// Group is the durable consumer group of lark's replicas, which share
-	// both user and session events.
+	// Group names the shared user durable. The new-only session durable
+	// adds the suffix -sessions-v2.
 	Group string `yaml:"group" env:"GROUP" default:"lark"`
 }
 
 // Webhook receives ward's webhooks, for deployments where ward does not
-// publish to lark's NATS. Only the replica that a webhook reaches drops its
-// cached push tokens; the others drop them within ward.targets_ttl.
+// publish to lark's NATS. A webhook invalidates cached push tokens locally
+// and broadcasts the key to the other replicas.
 type Webhook struct {
 	// Path is where ward posts, on the internal listener.
 	Path string `yaml:"path" env:"PATH" default:"/hooks/ward" reload:"restart"`

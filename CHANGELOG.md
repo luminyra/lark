@@ -6,9 +6,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Create 0004 indexes concurrently without a table rewrite. Mask legacy recalled edits on read and enforce join sequence on attachment downloads. Use a new-only session durable and namespace invalidation subjects with ward.events.subject_prefix. Update ACLs before rollout.
+
 - Clear sender idempotency keys during anonymization, preserve member pagination after departures, bound push fanout, batch badges and cleanup, validate object keys and expire node leases conservatively. Report gateway verification status.
 
-- Erase edit history on recall and require a live attachment or avatar reference for new download URLs. Migration 0004 clears historical edits and indexes these checks.
+- Erase edit history on recall and require a live attachment or avatar reference for new download URLs. Migration 0004 indexes these checks. Historical edits are filtered at read time.
 
 ## [0.4.0] - 2026-12-15
 

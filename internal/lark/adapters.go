@@ -141,7 +141,7 @@ func registerAdapters(c *ioc.Container) {
 	})
 	c.Provide(func(c *ioc.Container) (*ward.Targets, error) {
 		cfg := c.Need[Config]()
-		bus, err := memonats.NewBroadcaster(c.Need[natsConn]().Conn, memonats.BroadcasterConfig{Name: "lark.push_targets"})
+		bus, err := memonats.NewBroadcaster(c.Need[natsConn]().Conn, memonats.BroadcasterConfig{Name: cfg.Ward.Events.SubjectPrefix + ".lark.push_targets"})
 		if err != nil {
 			return nil, err
 		}

@@ -217,7 +217,7 @@ func TestWardEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	bus, err := memonats.NewBroadcaster(e.nc, memonats.BroadcasterConfig{Name: "lark.push_targets"})
+	bus, err := memonats.NewBroadcaster(e.nc, memonats.BroadcasterConfig{Name: "ward.events.lark.push_targets"})
 	if err != nil {
 		t.Fatal(err)
 	}

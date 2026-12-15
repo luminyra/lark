@@ -36,7 +36,7 @@ func TestEventWorkerWaitsForTheStream(t *testing.T) {
 	var log lockedBuffer
 	logger := slog.New(slog.NewTextHandler(&log, nil))
 	w := &eventWorker{stream: "WARD_EVENTS", js: js, logger: logger, retry: 5 * time.Millisecond, maxRetry: 10 * time.Millisecond,
-		sub: subscription{topic: "ward.events.session.>", group: "lark"}}
+		sub: subscription{topic: "ward.events.session.>", group: "lark-sessions-v2", newOnly: true}}
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
@@ -51,6 +51,20 @@ func TestEventWorkerWaitsForTheStream(t *testing.T) {
 			t.Fatalf("not consuming:\n%s", log.String())
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+	stream, err := js.Stream(t.Context(), "WARD_EVENTS")
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed := false
+	for c := range stream.ListConsumers(t.Context()).Info() {
+		observed = true
+		if c.Config.DeliverPolicy != jetstream.DeliverNewPolicy {
+			t.Fatal(c.Config.DeliverPolicy)
+		}
+	}
+	if !observed {
+		t.Fatal("missing consumer")
 	}
 	if !strings.Contains(log.String(), "retrying") {
 		t.Error("no retry logged")
