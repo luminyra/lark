@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-15
+
+Released as `v0.6.0`, with `event/v0.1.0`.
+
 ### Added
 
 - Events for other backends: with `events.enabled`, lark publishes `message.created`, `message.edited`, `message.recalled`, `members.added`, `members.removed`, `members.role_changed`, `conversation.created`, `conversation.updated` and `conversation.disbanded` to NATS JetStream on `<events.subject_prefix>.<app>.<type>`, `lark.events.<app>.<type>` by default, in the stream `LARK_EVENTS`, which lark creates when it is missing. Each event is staged in the new `lark_events` outbox (migration 0005) in the transaction of its change and published once that commits, at least once, with a stable `Dove-Id`, in commit order per conversation. `events.include_content` leaves message content out when off. A NATS outage holds up only events.
