@@ -105,7 +105,7 @@ Every change to a group, such as a join, a removal, a rename or a new owner, is 
 
 Attachments are uploaded in three steps. `CreateUpload` checks the size and type against `uploads.<kind>`, then returns a key under the conversation and a presigned `PUT` URL. The client uploads the file and sends a message that names the key. A message may only name keys of its own conversation. `GetDownloadURL` presigns a download for members.
 
-`SYSTEM`, `RECALL` and `EDIT` are lark's own kinds, and clients never send them. A recall erases the message’s content and the text of every earlier edit, including edits of previously recalled messages on upgrade. Downloads require a key referenced by an unrecalled message or the current group picture. Previously issued URLs remain valid until expiry. A recall also removes the attachment reference and posts a `RECALL` event that names it. An edit replaces a text and posts an `EDIT` event. Both events are numbered like messages, so a device that pulls a range sees what happened to it.
+`SYSTEM`, `RECALL` and `EDIT` are lark's own kinds, and clients never send them. A new recall erases the message’s content and the text of every earlier edit. For messages recalled before migration 0004, reads hide earlier edits but their text remains on disk. Downloads require a key referenced by an unrecalled message at or after the member’s join sequence or by the current group picture. Previously issued URLs remain valid until expiry. A recall also removes the attachment reference and posts a `RECALL` event that names it. An edit replaces a text and posts an `EDIT` event. Both events are numbered like messages, so a device that pulls a range sees what happened to it.
 
 ## Unread counts
 
