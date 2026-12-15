@@ -1,4 +1,4 @@
-<img align="right" src="https://images.luminyra.dev/luminyra/github/lark/logo-v4.webp" alt="A singing skylark." width="96" height="96">
+<img align="right" src="https://images.luminyra.dev/luminyra/github/lark/logo-v5.webp" alt="A perched songbird with two coral speech bubbles." width="96" height="96">
 
 # lark
 
