@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,6 +77,31 @@ func TestWire(t *testing.T) {
 	}
 	if back.ID != "e1" || back.Data.MessageID != m.Data.MessageID || back.Data.Content.Text != "hi @bot" || back.Data.ConversationID != 7340 {
 		t.Fatalf("decoded %+v", back)
+	}
+	// Mentions and the reply: absent above, so that receivers of v0.1.0
+	// bodies see nothing new, and additive when set.
+	m.Data.Mentions, m.Data.MentionAll, m.Data.ReplyToSeq = []string{"bot", "agent:7"}, true, 2
+	body, err = json.Marshal(m.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(string(body), `"content":{"text":"hi @bot"},"mentions":["bot","agent:7"],"mentionAll":true,"replyToSeq":"2"}`) {
+		t.Fatalf("mentions\n got %s", body)
+	}
+	var data event.MessageData
+	if err := json.Unmarshal(body, &data); err != nil || data.ReplyToSeq != 2 || !data.Mentioned("anyone") {
+		t.Fatalf("decoded %+v: %v", data, err)
+	}
+	data.MentionAll = false
+	if !data.Mentioned("agent:7") || data.Mentioned("ada") {
+		t.Error("Mentioned")
+	}
+	body, err = json.Marshal(event.MessageChangeData{ActorID: "ada", TargetSeq: 3, At: at, Mentions: []string{"bot"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(string(body), `"at":"2026-12-15T09:30:00Z","mentions":["bot"]}`) {
+		t.Fatalf("edit mentions\n got %s", body)
 	}
 	body, err = json.Marshal(event.ConversationData{AppID: "app", ConversationID: 1, ConversationType: event.Direct, ActorID: "ada", MemberIDs: []string{"ada", "bob"}, At: at})
 	if err != nil {

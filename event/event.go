@@ -178,6 +178,23 @@ type MessageData struct {
 	// Content is what the message says, nil when lark's
 	// events.include_content is off.
 	Content *Content `json:"content,omitempty"`
+	// Mentions are the IDs of the users, or agents, that the message
+	// addresses, without repeats, in the order the sender gave. lark does
+	// not check that they are members or ward users. They are sent even
+	// with events.include_content off, so that a receiver can route on them
+	// without reading the text.
+	Mentions []string `json:"mentions,omitempty"`
+	// MentionAll addresses every member of the group.
+	MentionAll bool `json:"mentionAll,omitempty"`
+	// ReplyToSeq is the seq of the earlier message of the conversation that
+	// this one answers, 0 for none.
+	ReplyToSeq int64 `json:"replyToSeq,string,omitempty"`
+}
+
+// Mentioned reports whether the message addresses id: by its ID, or with
+// everyone.
+func (d MessageData) Mentioned(id string) bool {
+	return d.MentionAll || slices.Contains(d.Mentions, id)
 }
 
 // MessageChangeData is the data of message.edited and message.recalled.
@@ -196,6 +213,12 @@ type MessageChangeData struct {
 	// Content is the new text of an edited message, nil for a recall and
 	// when lark's events.include_content is off.
 	Content *Content `json:"content,omitempty"`
+	// Mentions and MentionAll are an edited message's mentions after the
+	// edit, which replace those it had: none when both are empty. They are
+	// sent even with events.include_content off, and are empty for a
+	// recall.
+	Mentions   []string `json:"mentions,omitempty"`
+	MentionAll bool     `json:"mentionAll,omitempty"`
 }
 
 // Reason says why members left a group.

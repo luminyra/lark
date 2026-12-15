@@ -10,12 +10,14 @@ The module imports nothing but the standard library, so any service can decode l
 
 | Type | Data |
 |---|---|
-| `message.created` | `MessageData`: the conversation, `seq`, `messageId`, `senderId`, `kind`, `clientMsgId`, `createdAt` and, unless lark leaves it out, `content` |
-| `message.edited`, `message.recalled` | `MessageChangeData`: the conversation, the edit's or recall's own `seq` and `messageId`, `actorId`, `targetSeq`, `at`, and an edit's new text in `content` |
+| `message.created` | `MessageData`: the conversation, `seq`, `messageId`, `senderId`, `kind`, `clientMsgId`, `createdAt`, `mentions`, `mentionAll`, `replyToSeq` and, unless lark leaves it out, `content` |
+| `message.edited`, `message.recalled` | `MessageChangeData`: the conversation, the edit's or recall's own `seq` and `messageId`, `actorId`, `targetSeq`, `at`, and an edit's new text in `content` and new `mentions` and `mentionAll` |
 | `members.added`, `members.removed`, `members.role_changed` | `MembersData`: the conversation, `seq`, `messageId`, `actorId`, `userIds`, `reason` (`left` or `removed`), `role` |
 | `conversation.created`, `conversation.updated`, `conversation.disbanded` | `ConversationData`: the conversation, `actorId`, `name`, `avatarKey`, `memberIds` of a new one, and `seq` and `messageId` where a System message tells it |
 
 Each data embeds `Conversation`: `appId`, `conversationId` and `conversationType`, `direct` or `group`. Snowflakes and seqs are `int64` in Go and decimal strings in JSON.
+
+**Mentions and replies.** `mentions` lists the IDs of the users, or agents, that a message addresses, without repeats; lark does not check that they are members. `mentionAll` addresses every member of a group, and `replyToSeq` is the seq of the earlier message the message answers. All three are left out when empty and sent even when lark leaves `content` out, so route on them instead of parsing `@name` out of the text: `MessageData.Mentioned(id)` reports whether a message addresses an ID, directly or with everyone. An edit's `mentions` and `mentionAll` replace those the message had, so an edit without them leaves it mentioning no one. lark v0.7.0 and later send them; bodies of earlier versions decode with them empty.
 
 `Message[D]` is the body: `type`, `timestamp` and `data`. Its `ID` is not in the body: it is the dove message ID, the `Dove-Id` header, the same however often lark publishes the event, so drop one you have handled. lark may add types; acknowledge and ignore those you do not know.
 
