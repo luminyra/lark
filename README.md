@@ -121,9 +121,9 @@ The text is the client's own: lark stores it as written, such as `@Ada are you i
 
 `EditMessage` replaces the text and the mentions together: its `mentions` and `mention_all` become the message's, so an edit without them leaves it mentioning no one. The `EDIT` event carries the new mentions. A reply keeps its `reply_to_seq` through edits, and still points to its message after a recall, which clients show as recalled. A recall erases the mentions with the rest of the content.
 
-A message stores its mentions in its JSON content and its `reply_to_seq` in a column of its own (migration 0006). Messages and events carry both. Push notifications use the mentions. See [Push notifications](#push-notifications) and [Telling other backends](#telling-other-backends).
+A message stores its mentions in its JSON content and its `reply_to_seq` in a column of its own. Messages and events carry both. Push notifications use the mentions. See [Push notifications](#push-notifications) and [Telling other backends](#telling-other-backends).
 
-`SYSTEM`, `RECALL` and `EDIT` are lark's own kinds, and clients never send them. A new recall erases the message’s content and the text of every earlier edit. For messages recalled before migration 0004, reads hide earlier edits but their text remains on disk. Downloads require a key referenced by an unrecalled message at or after the member’s join sequence or by the current group picture. Previously issued URLs remain valid until expiry. A recall also removes the attachment reference and posts a `RECALL` event that names it. An edit replaces a text and posts an `EDIT` event. Both events are numbered like messages, so a device that pulls a range sees what happened to it.
+`SYSTEM`, `RECALL` and `EDIT` are lark's own kinds, and clients never send them. A new recall erases the message’s content and the text of every earlier edit. Downloads require a key referenced by an unrecalled message at or after the member’s join sequence or by the current group picture. Previously issued URLs remain valid until expiry. A recall also removes the attachment reference and posts a `RECALL` event that names it. An edit replaces a text and posts an `EDIT` event. Both events are numbered like messages, so a device that pulls a range sees what happened to it.
 
 ## Unread counts
 
@@ -395,11 +395,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 
 **Throughput.** Sends to one conversation are serialized by its row lock for as long as a send's transaction lasts, typically a few milliseconds, so a single conversation takes in the order of a few hundred messages a second, however many replicas run. Different conversations do not wait for each other. A change that reaches many users, such as adding members, locks their logs one after another in the order of their IDs.
 
-**Upgrade to migration 0004.** The migration uses cask:no-transaction for three concurrent indexes. Run it once on a single migrating instance before scaling out. Writes can continue during index builds. Legacy edits of recalled messages are hidden on read and remain on disk until separately erased. New recalls erase edit content. A download now requires a visible reference at or after the member’s join sequence, including for thumbnails. Grant the new NATS subject before rollout (default memo.invalidate.ward.events.lark.push_targets). After retiring old workers, retire their old session durable. User durables stay unchanged.
-
-**Upgrade to migration 0006.** The migration adds `messages.reply_to_seq` with a constant default, which PostgreSQL does without rewriting the table. While old and new replicas run side by side, messages that old replicas serve or deliver lack mentions and replies, and a mentioned member who muted the conversation may miss a notification that an old replica's relay sends.
-
-**Database.** lark creates and migrates its tables at start. A send takes one connection for its transaction, and each relay up to `delivery.concurrency`, `push.concurrency` or, with events on, `events.concurrency` more, so set `database.max_open_conns`, 20 by default, above them together plus the sends and reads a replica serves at once; lark refuses a pool no larger than the relays' share.
+**Database.** lark creates its tables at start from one migration, `0001_init`. Until 1.0 that migration changes in place instead of gaining new ones, so drop and recreate the database when you upgrade. A send takes one connection for its transaction, and each relay up to `delivery.concurrency`, `push.concurrency` or, with events on, `events.concurrency` more, so set `database.max_open_conns`, 20 by default, above them together plus the sends and reads a replica serves at once; lark refuses a pool no larger than the relays' share.
 
 | Table | Holds |
 | --- | --- |

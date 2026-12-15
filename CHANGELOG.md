@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** the migrations are squashed into one, `0001_init`, which creates the current schema. Until 1.0 it changes in place instead of gaining new migrations. A database made by an earlier version fails cask's checksum check: drop and recreate it.
+
 ## [0.7.0] - 2026-12-15
 
 Released as `v0.7.0`, with `event/v0.2.0`.
