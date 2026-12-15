@@ -1,0 +1,135 @@
+package event_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/luminyra/lark/event"
+)
+
+func TestMatches(t *testing.T) {
+	for _, c := range []struct {
+		t       event.Type
+		pattern string
+		want    bool
+	}{
+		{event.MessageCreated, "message.created", true},
+		{event.MessageCreated, "message.*", true},
+		{event.MessageRecalled, "message.*", true},
+		{event.MembersAdded, "*", true},
+		{event.MembersAdded, "message.*", false},
+		{event.MessageCreated, "message", false},
+		{event.MessageCreated, "", false},
+	} {
+		if got := c.t.Matches(c.pattern); got != c.want {
+			t.Errorf("%s matches %q: %v", c.t, c.pattern, got)
+		}
+	}
+	if !event.MessageEdited.MatchesAny(nil) {
+		t.Error("no pattern takes every type")
+	}
+	if !event.MessageEdited.MatchesAny([]string{"members.*", "message.edited"}) || event.MessageEdited.MatchesAny([]string{"members.*"}) {
+		t.Error("MatchesAny")
+	}
+	if len(event.Types) != 9 {
+		t.Errorf("Types lists %d types", len(event.Types))
+	}
+}
+
+func TestSubjects(t *testing.T) {
+	for _, c := range []struct{ got, want string }{
+		{event.Subject("", "app-1", event.MessageCreated), "lark.events.app-1.message.created"},
+		{event.Subject("im.events", "app-1", event.MembersAdded), "im.events.app-1.members.added"},
+		{event.Subjects("", "app-1"), "lark.events.app-1.>"},
+		{event.Subjects("im.events", ""), "im.events.>"},
+		{event.Subjects("", ""), "lark.events.>"},
+	} {
+		if c.got != c.want {
+			t.Errorf("got %s, want %s", c.got, c.want)
+		}
+	}
+}
+
+// TestWire pins the body's field names and the decimal strings of int64s,
+// which JavaScript reads without losing digits.
+func TestWire(t *testing.T) {
+	at := time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
+	m := event.Message[event.MessageData]{ID: "not in the body", Type: event.MessageCreated, Timestamp: at, Data: event.MessageData{
+		Conversation: event.Conversation{AppID: "app", ConversationID: 7340, ConversationType: event.Group},
+		Seq:          3, MessageID: 9007199254740993, SenderID: "ada", Kind: event.Text, ClientMsgID: "c1", CreatedAt: at,
+		Content: &event.Content{Text: "hi @bot"},
+	}}
+	body, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"type":"message.created","timestamp":"2026-12-15T09:30:00Z","data":{"appId":"app","conversationId":"7340","conversationType":"group","seq":"3","messageId":"9007199254740993","senderId":"ada","kind":"text","clientMsgId":"c1","createdAt":"2026-12-15T09:30:00Z","content":{"text":"hi @bot"}}}`
+	if string(body) != want {
+		t.Fatalf("body\n got %s\nwant %s", body, want)
+	}
+	back, err := event.Decode[event.MessageData]("e1", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.ID != "e1" || back.Data.MessageID != m.Data.MessageID || back.Data.Content.Text != "hi @bot" || back.Data.ConversationID != 7340 {
+		t.Fatalf("decoded %+v", back)
+	}
+	body, err = json.Marshal(event.ConversationData{AppID: "app", ConversationID: 1, ConversationType: event.Direct, ActorID: "ada", MemberIDs: []string{"ada", "bob"}, At: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = `{"appId":"app","conversationId":"1","conversationType":"direct","actorId":"ada","memberIds":["ada","bob"],"at":"2026-12-15T09:30:00Z"}`
+	if string(body) != want {
+		t.Fatalf("conversation data\n got %s\nwant %s", body, want)
+	}
+}
+
+func TestHandlers(t *testing.T) {
+	var seen []string
+	record := func(id string, typ event.Type) { seen = append(seen, id+" "+string(typ)) }
+	h := event.Handlers{
+		Message: func(_ context.Context, m event.Message[event.MessageData]) error {
+			record(m.ID, m.Type)
+			return nil
+		},
+		MessageChanged: func(_ context.Context, m event.Message[event.MessageChangeData]) error {
+			record(m.ID, m.Type)
+			return nil
+		},
+		Members: func(_ context.Context, m event.Message[event.MembersData]) error {
+			record(m.ID, m.Type)
+			return nil
+		},
+		Conversation: func(_ context.Context, m event.Message[event.ConversationData]) error {
+			record(m.ID, m.Type)
+			return nil
+		},
+	}
+	ctx := t.Context()
+	for i, typ := range append(event.Types, "message.reacted") {
+		body := []byte(`{"type":"` + string(typ) + `","timestamp":"2026-12-15T09:30:00Z","data":{}}`)
+		if err := h.Handle(ctx, string(rune('a'+i)), body); err != nil {
+			t.Fatalf("%s: %v", typ, err)
+		}
+	}
+	if len(seen) != len(event.Types) || seen[0] != "a message.created" || seen[8] != "i conversation.disbanded" {
+		t.Fatalf("handled %v", seen)
+	}
+
+	for _, body := range []string{`not json`, `{"type":"message.created","data":{"seq":3}}`} {
+		if err := h.Handle(ctx, "x", []byte(body)); !errors.Is(err, event.ErrMalformed) {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	if err := (event.Handlers{}).Handle(ctx, "x", []byte(`{"type":"message.created","data":{"seq":3}}`)); err != nil {
+		t.Errorf("a nil function decodes nothing: %v", err)
+	}
+	failure := errors.New("try again")
+	h.Message = func(context.Context, event.Message[event.MessageData]) error { return failure }
+	if err := h.Handle(ctx, "x", []byte(`{"type":"message.created"}`)); !errors.Is(err, failure) {
+		t.Errorf("the function's error: %v", err)
+	}
+}
