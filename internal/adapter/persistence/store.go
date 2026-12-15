@@ -68,7 +68,7 @@ func columns(alias, prefix string, names []string) string {
 
 func (po conversationPO) domain() chat.Conversation {
 	return chat.Conversation{
-		ID: po.ID, App: po.App, Type: chat.ConversationType(po.Type), DirectKey: po.DirectKey.String,
+		ID: po.ID, App: po.App, Type: chat.Enum[chat.ConversationType](po.Type), DirectKey: po.DirectKey.String,
 		Name: po.Name, AvatarKey: po.AvatarKey, OwnerID: po.OwnerID,
 		MaxSeq: po.MaxSeq, MsgCount: po.MsgCount, MemberCount: po.MemberCount,
 		CreatedAt: po.CreatedAt.UTC(), UpdatedAt: po.UpdatedAt.UTC(),
@@ -168,7 +168,7 @@ var memberColumns = columns("m", "", memberNames)
 
 func (po memberPO) domain() chat.Membership {
 	return chat.Membership{
-		ConversationID: po.ConversationID, App: po.App, UserID: po.UserID, Role: chat.Role(po.Role),
+		ConversationID: po.ConversationID, App: po.App, UserID: po.UserID, Role: chat.Enum[chat.Role](po.Role),
 		ReadSeq: po.ReadSeq, ReadCount: po.ReadCount, JoinSeq: po.JoinSeq, Muted: po.Muted, Hidden: po.Hidden,
 		JoinedAt: po.JoinedAt.UTC(),
 	}

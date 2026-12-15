@@ -379,7 +379,7 @@ func (s *Server) SetMemberRole(ctx context.Context, r *chatv1.SetMemberRoleReque
 	if err != nil {
 		return nil, err
 	}
-	return &chatv1.SetMemberRoleResponse{}, s.Chats.SetRole(ctx, caller, r.GetConversationId(), r.GetUserId(), chat.Role(r.GetRole()))
+	return &chatv1.SetMemberRoleResponse{}, s.Chats.SetRole(ctx, caller, r.GetConversationId(), r.GetUserId(), chat.Enum[chat.Role](r.GetRole()))
 }
 
 func (s *Server) TransferOwnership(ctx context.Context, r *chatv1.TransferOwnershipRequest) (*chatv1.TransferOwnershipResponse, error) {

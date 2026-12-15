@@ -105,6 +105,9 @@ func decode[T any](payload []byte) (T, error) {
 
 // Frame returns a push frame of a command.
 func Frame(command chatv1.Command, m proto.Message) (moor.Frame, error) {
+	if command < 0 {
+		return moor.Frame{}, dove.Permanent(fmt.Errorf("delivery: command %d is negative", command))
+	}
 	payload, err := proto.Marshal(m)
 	if err != nil {
 		return moor.Frame{}, dove.Permanent(err)

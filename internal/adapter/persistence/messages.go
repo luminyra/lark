@@ -29,7 +29,7 @@ const messageColumns = "conversation_id, seq, id, sender_id, kind, client_msg_id
 
 func (po messagePO) domain() chat.Message {
 	m := chat.Message{
-		ID: po.ID, ConversationID: po.ConversationID, Seq: po.Seq, SenderID: po.SenderID, Kind: chat.Kind(po.Kind),
+		ID: po.ID, ConversationID: po.ConversationID, Seq: po.Seq, SenderID: po.SenderID, Kind: chat.Enum[chat.Kind](po.Kind),
 		ClientMsgID: po.ClientMsgID.String, Content: po.Content.V, TargetSeq: po.TargetSeq, MsgCount: po.MsgCount,
 		Recalled: po.Recalled, CreatedAt: po.CreatedAt.UTC(),
 	}
@@ -143,7 +143,7 @@ func (s *Store) Changes(ctx context.Context, app, user string, after int64, limi
 	out := make([]chat.Change, len(pos))
 	for i, po := range pos {
 		out[i] = chat.Change{
-			App: po.App, UserID: po.UserID, Seq: po.Seq, Type: chat.ChangeType(po.Type), ConversationID: po.ConversationID,
+			App: po.App, UserID: po.UserID, Seq: po.Seq, Type: chat.Enum[chat.ChangeType](po.Type), ConversationID: po.ConversationID,
 			At: po.CreatedAt.UTC(), Data: po.Data.V,
 		}
 	}

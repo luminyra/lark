@@ -4,6 +4,7 @@
 package chat
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,18 @@ const (
 	// Group is a named conversation with an owner, admins and members.
 	Group ConversationType = 2
 )
+
+// Enum converts a number from outside, a protobuf enum or a database
+// column, to one of chat's enum types: ConversationType, Role, Kind or
+// ChangeType. A number out of their range becomes 0, which none of them
+// uses, so it fails validation like any other unknown number instead of
+// wrapping around to a known one.
+func Enum[E ~int8, N ~int16 | ~int32](n N) E {
+	if n < math.MinInt8 || n > math.MaxInt8 {
+		return 0
+	}
+	return E(n)
+}
 
 // Role is a member's standing in a group. Both users of a direct
 // conversation are members.

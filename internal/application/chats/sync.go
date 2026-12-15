@@ -37,7 +37,7 @@ type cursor struct {
 const cursorVersion = "1."
 
 func (c cursor) encode() string {
-	data, _ := json.Marshal(c)
+	data, _ := json.Marshal(c) //nolint:errchkjson // int64 fields alone: Marshal cannot fail
 	return cursorVersion + base64.RawURLEncoding.EncodeToString(data)
 }
 

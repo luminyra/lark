@@ -91,7 +91,9 @@ func (h *Handler) Reply(ctx context.Context, req dove.Message) (dove.Message, er
 	}
 	method := int(r.Method())
 	var out proto.Message
-	switch chatv1.Command(pier.Command(ServiceID, r.Method())) {
+	// pier.Command in int32, chatv1.Command's type: ServiceID<<16 is a
+	// constant that the compiler checks fits.
+	switch chatv1.Command(ServiceID<<16 | int32(r.Method())) {
 	case chatv1.Command_COMMAND_SEND_MESSAGE:
 		out, err = handle(ctx, req, caller, h.send)
 	case chatv1.Command_COMMAND_MARK_READ:

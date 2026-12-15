@@ -440,3 +440,9 @@ func TestPush(t *testing.T) {
 		t.Error("defaults")
 	}
 }
+
+func TestFrameNegativeCommand(t *testing.T) {
+	if _, err := Frame(-1, &chatv1.MessagePush{}); err == nil {
+		t.Fatalf("negative command: %v", err)
+	}
+}

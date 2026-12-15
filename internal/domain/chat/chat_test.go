@@ -179,3 +179,18 @@ func TestConversation(t *testing.T) {
 		t.Error("Unread")
 	}
 }
+
+func TestEnum(t *testing.T) {
+	if k := Enum[Kind](int32(Text)); k != Text {
+		t.Fatalf("text: %d", k)
+	}
+	if r := Enum[Role](int16(Member)); r != Member {
+		t.Fatalf("member: %d", r)
+	}
+	// 257 would wrap around to 1, Text, and -255 too.
+	for _, n := range []int32{257, -255, 1 << 20} {
+		if k := Enum[Kind](n); k != 0 {
+			t.Fatalf("%d: %d", n, k)
+		}
+	}
+}

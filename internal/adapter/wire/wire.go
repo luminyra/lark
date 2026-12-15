@@ -4,6 +4,7 @@
 package wire
 
 import (
+	"math"
 	"time"
 
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
@@ -18,6 +19,17 @@ func Timestamp(t time.Time) *timestamppb.Timestamp {
 		return nil
 	}
 	return timestamppb.New(t)
+}
+
+// count32 converts a count to the int32 of the API, kept within its range.
+func count32(n int) int32 {
+	switch {
+	case n < 0:
+		return 0
+	case n > math.MaxInt32:
+		return math.MaxInt32
+	}
+	return int32(n)
 }
 
 // Conversation returns a conversation as the member of v sees it.
@@ -37,7 +49,7 @@ func Conversation(v chat.View) *chatv1.Conversation {
 func conversation(c chat.Conversation) *chatv1.Conversation {
 	return &chatv1.Conversation{
 		ConversationId: c.ID, Type: chatv1.ConversationType(c.Type), Name: c.Name, AvatarKey: c.AvatarKey,
-		OwnerId: c.OwnerID, MaxSeq: c.MaxSeq, MemberCount: int32(c.MemberCount),
+		OwnerId: c.OwnerID, MaxSeq: c.MaxSeq, MemberCount: count32(c.MemberCount),
 		CreateTime: Timestamp(c.CreatedAt), UpdateTime: Timestamp(c.UpdatedAt),
 	}
 }
@@ -55,7 +67,7 @@ func Conversations(views []chat.View) []*chatv1.Conversation {
 func Activity(c chat.Conversation) *chatv1.ConversationActivity {
 	return &chatv1.ConversationActivity{
 		ConversationId: c.ID, MaxSeq: c.MaxSeq, Type: chatv1.ConversationType(c.Type), Name: c.Name,
-		AvatarKey: c.AvatarKey, OwnerId: c.OwnerID, MemberCount: int32(c.MemberCount), UpdateTime: Timestamp(c.UpdatedAt),
+		AvatarKey: c.AvatarKey, OwnerId: c.OwnerID, MemberCount: count32(c.MemberCount), UpdateTime: Timestamp(c.UpdatedAt),
 	}
 }
 
@@ -146,7 +158,7 @@ func Draft(r *chatv1.SendMessageRequest) chats.SendInput {
 	}
 	return chats.SendInput{
 		ConversationID: r.GetConversationId(), PeerID: r.GetPeerId(),
-		ClientMsgID: r.GetClientMsgId(), Kind: chat.Kind(r.GetKind()), Content: content,
+		ClientMsgID: r.GetClientMsgId(), Kind: chat.Enum[chat.Kind](r.GetKind()), Content: content,
 	}
 }
 
@@ -165,7 +177,7 @@ func Upload(u chats.Upload) *chatv1.CreateUploadResponse {
 // UploadInput returns the upload that a request asks for.
 func UploadInput(r *chatv1.CreateUploadRequest) chats.UploadInput {
 	return chats.UploadInput{
-		ConversationID: r.GetConversationId(), Kind: chat.Kind(r.GetKind()), ContentType: r.GetContentType(),
+		ConversationID: r.GetConversationId(), Kind: chat.Enum[chat.Kind](r.GetKind()), ContentType: r.GetContentType(),
 		Size: r.GetSize(), Post: r.GetMethod() == chatv1.UploadMethod_UPLOAD_METHOD_POST,
 	}
 }
