@@ -4,41 +4,41 @@ go 1.27
 
 require (
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/luminyra/beam v0.1.0
-	github.com/luminyra/cask v0.3.0
-	github.com/luminyra/codec v0.3.0
+	github.com/luminyra/beam v0.1.1
+	github.com/luminyra/cask v0.4.0
+	github.com/luminyra/codec v0.4.0
 	github.com/luminyra/comb v0.1.0
-	github.com/luminyra/conf v0.3.0
-	github.com/luminyra/conf/consul v0.3.0
-	github.com/luminyra/dove v0.4.0
-	github.com/luminyra/dove/nats v0.4.0
-	github.com/luminyra/dove/outbox v0.3.0
+	github.com/luminyra/conf v0.4.0
+	github.com/luminyra/conf/consul v0.4.0
+	github.com/luminyra/dove v0.5.0
+	github.com/luminyra/dove/nats v0.5.0
+	github.com/luminyra/dove/outbox v0.3.1
 	github.com/luminyra/errs v0.2.0
-	github.com/luminyra/hail v0.5.0
+	github.com/luminyra/hail v0.6.0
 	github.com/luminyra/ioc v0.2.0
-	github.com/luminyra/memo v0.5.0
-	github.com/luminyra/memo/nats v0.1.1
-	github.com/luminyra/moor v0.3.0
-	github.com/luminyra/moor/nats v0.2.0
-	github.com/luminyra/obs/otelcask v0.1.1
-	github.com/luminyra/obs/oteldove v0.2.0
-	github.com/luminyra/obs/otelmemo v0.3.0
+	github.com/luminyra/memo v0.6.0
+	github.com/luminyra/memo/nats v0.2.0
+	github.com/luminyra/moor v0.4.0
+	github.com/luminyra/moor/nats v0.2.1
+	github.com/luminyra/obs/otelcask v0.1.2
+	github.com/luminyra/obs/oteldove v0.2.1
+	github.com/luminyra/obs/otelmemo v0.4.0
 	github.com/luminyra/obs/otelresil v0.1.0
-	github.com/luminyra/obs/oteltrans v0.1.1
-	github.com/luminyra/obs/telemetry v0.6.0
-	github.com/luminyra/ordo v0.1.0
+	github.com/luminyra/obs/oteltrans v0.1.2
+	github.com/luminyra/obs/telemetry v0.6.1
+	github.com/luminyra/ordo v0.1.1
 	github.com/luminyra/pier/api v0.1.1
-	github.com/luminyra/resil v0.5.0
+	github.com/luminyra/resil v0.6.1
 	github.com/luminyra/resil/nats v0.1.0
-	github.com/luminyra/seal v0.4.0
-	github.com/luminyra/silo v0.1.0
-	github.com/luminyra/sl v0.3.0
-	github.com/luminyra/srv v0.5.0
-	github.com/luminyra/trans v0.5.0
-	github.com/luminyra/trans/proto v0.3.2
-	github.com/luminyra/trans/rest v0.3.0
-	github.com/luminyra/trans/rpc v0.5.0
-	github.com/luminyra/veto v0.3.0
+	github.com/luminyra/seal v0.5.0
+	github.com/luminyra/silo v0.1.1
+	github.com/luminyra/sl v0.6.0
+	github.com/luminyra/srv v0.6.0
+	github.com/luminyra/trans v0.6.0
+	github.com/luminyra/trans/proto v0.3.3
+	github.com/luminyra/trans/rest v0.4.0
+	github.com/luminyra/trans/rpc v0.5.1
+	github.com/luminyra/veto v0.3.1
 	github.com/luminyra/ward/api v0.3.0
 	github.com/luminyra/ward/event v0.1.0
 	github.com/luminyra/ward/sdk v0.4.2
@@ -67,13 +67,13 @@ require (
 	github.com/klauspost/compress v1.20.0 // indirect
 	github.com/luminyra/cask/caskvet v0.2.1 // indirect
 	github.com/luminyra/coll v0.1.2 // indirect
-	github.com/luminyra/conc v0.3.0 // indirect
-	github.com/luminyra/disc v0.3.0 // indirect
+	github.com/luminyra/conc v0.4.0 // indirect
+	github.com/luminyra/disc v0.3.1 // indirect
 	github.com/luminyra/fp v0.3.0 // indirect
-	github.com/luminyra/obs v0.1.2 // indirect
+	github.com/luminyra/obs v0.1.3 // indirect
 	github.com/luminyra/rx v0.3.0 // indirect
-	github.com/luminyra/tick v0.2.0 // indirect
-	github.com/luminyra/trans/ws v0.4.0 // indirect
+	github.com/luminyra/tick v0.2.1 // indirect
+	github.com/luminyra/trans/ws v0.5.0 // indirect
 	github.com/minio/highwayhash v1.0.4-0.20251030100505-070ab1a87a76 // indirect
 	github.com/nats-io/jwt/v2 v2.8.1 // indirect
 	github.com/nats-io/nkeys v0.4.16 // indirect

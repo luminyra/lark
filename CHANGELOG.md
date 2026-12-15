@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-15
+
+Released as `v0.5.0`.
+
 - Create 0004 indexes concurrently without a table rewrite. Mask legacy recalled edits on read and enforce join sequence on attachment downloads. Use a new-only session durable and namespace invalidation subjects with ward.events.subject_prefix. Update ACLs before rollout.
 
 - Clear sender idempotency keys during anonymization, preserve member pagination after departures, bound push fanout, batch badges and cleanup, validate object keys and expire node leases conservatively. Report gateway verification status.
