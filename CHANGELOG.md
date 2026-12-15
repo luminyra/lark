@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-15
+
+Released as `v0.5.1`.
+
 - Use cask v0.4.1 to avoid migration lock deadlocks during concurrent index builds. Run one migrator during mixed-version upgrades. Existing installations of 0004 keep their checksums.
 
 ## [0.5.0] - 2026-12-15

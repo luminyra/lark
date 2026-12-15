@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/luminyra/beam v0.1.1
-	github.com/luminyra/cask v0.4.0
+	github.com/luminyra/cask v0.4.1
 	github.com/luminyra/codec v0.4.0
 	github.com/luminyra/comb v0.1.0
 	github.com/luminyra/conf v0.4.0
