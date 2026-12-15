@@ -52,23 +52,24 @@ func (s *Service) UserDeleted(ctx context.Context, app, user string) error {
 	if err := s.o.Store.DeleteUser(ctx, app, user); err != nil {
 		return err
 	}
-	s.SessionEnded(ctx, app, user)
-	return nil
+	return s.SessionEnded(ctx, app, user)
 }
 
 // SessionEnded forgets the push tokens cached for the user, one of whose
 // sessions ended, so that its device gets no more notifications.
-func (s *Service) SessionEnded(ctx context.Context, app, user string) {
+func (s *Service) SessionEnded(ctx context.Context, app, user string) error {
 	if s.o.PushTargets != nil {
-		s.o.PushTargets.Forget(ctx, app, user)
+		return s.o.PushTargets.Forget(ctx, app, user)
 	}
+	return nil
 }
 
 // PushTokensChanged forgets the push tokens cached for the user, one of
 // whose sessions registered or cleared a token, so that the next
 // notification reads them from ward again.
-func (s *Service) PushTokensChanged(ctx context.Context, app, user string) {
+func (s *Service) PushTokensChanged(ctx context.Context, app, user string) error {
 	if s.o.PushTargets != nil {
-		s.o.PushTargets.Forget(ctx, app, user)
+		return s.o.PushTargets.Forget(ctx, app, user)
 	}
+	return nil
 }

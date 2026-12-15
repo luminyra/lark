@@ -16,12 +16,13 @@ require (
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.5.0
 	github.com/luminyra/ioc v0.2.0
-	github.com/luminyra/memo v0.4.0
+	github.com/luminyra/memo v0.5.0
+	github.com/luminyra/memo/nats v0.1.1
 	github.com/luminyra/moor v0.3.0
 	github.com/luminyra/moor/nats v0.2.0
 	github.com/luminyra/obs/otelcask v0.1.1
 	github.com/luminyra/obs/oteldove v0.2.0
-	github.com/luminyra/obs/otelmemo v0.1.0
+	github.com/luminyra/obs/otelmemo v0.3.0
 	github.com/luminyra/obs/otelresil v0.1.0
 	github.com/luminyra/obs/oteltrans v0.1.1
 	github.com/luminyra/obs/telemetry v0.6.0

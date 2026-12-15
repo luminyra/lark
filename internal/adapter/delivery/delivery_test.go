@@ -271,7 +271,10 @@ func (c *cache) Get(_ context.Context, _, user string) ([]ward.Target, error) {
 	return c.targets[user], c.err
 }
 
-func (c *cache) Forget(_ context.Context, _, user string) { c.forgot = append(c.forgot, user) }
+func (c *cache) Forget(_ context.Context, _, user string) error {
+	c.forgot = append(c.forgot, user)
+	return nil
+}
 
 type unregisterer struct {
 	got []string

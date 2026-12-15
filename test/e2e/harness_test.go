@@ -376,8 +376,7 @@ lifecycle:
 		}
 	})
 
-	// Each replica's consumer of session events starts with new events:
-	// wait for both consumers before a test publishes.
+	// Wait for the shared user and session consumers before publishing.
 	eventually(t, "ward's events consumed", func() bool {
 		stream, err := e.js.Stream(t.Context(), "WARD_EVENTS")
 		if err != nil {

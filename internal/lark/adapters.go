@@ -18,6 +18,7 @@ import (
 	"github.com/luminyra/lark/internal/adapter/meter"
 	"github.com/luminyra/lark/internal/adapter/persistence"
 	"github.com/luminyra/lark/internal/adapter/ward"
+	memonats "github.com/luminyra/memo/nats"
 	"github.com/luminyra/moor"
 	moornats "github.com/luminyra/moor/nats"
 	"github.com/luminyra/obs/otelcask"
@@ -140,7 +141,11 @@ func registerAdapters(c *ioc.Container) {
 	})
 	c.Provide(func(c *ioc.Container) (*ward.Targets, error) {
 		cfg := c.Need[Config]()
-		targets, err := ward.NewTargets(c.Need[*ward.Client](), cfg.Ward.TargetsCapacity, cfg.Ward.TargetsTTL)
+		bus, err := memonats.NewBroadcaster(c.Need[natsConn]().Conn, memonats.BroadcasterConfig{Name: "lark.push_targets"})
+		if err != nil {
+			return nil, err
+		}
+		targets, err := ward.SharedTargets(c.Need[*ward.Client](), cfg.Ward.TargetsCapacity, cfg.Ward.TargetsTTL, bus)
 		if err != nil {
 			return nil, err
 		}

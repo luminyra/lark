@@ -125,10 +125,11 @@ func (e *events) Typing(_ context.Context, t chats.TypingEvent) error {
 	return nil
 }
 
-func (e *events) Forget(_ context.Context, app, user string) {
+func (e *events) Forget(_ context.Context, app, user string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.forgot = append(e.forgot, app+"/"+user)
+	return nil
 }
 
 type limiter struct{ allow bool }
