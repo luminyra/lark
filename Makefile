@@ -9,7 +9,7 @@ WORKSPACE := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../go.work)
 export GOWORK ?= $(if $(wildcard $(WORKSPACE)),$(WORKSPACE),off)
 
 .DEFAULT_GOAL := help
-.PHONY: help generate fmt fmt-check tidy vet fix caskvet lint test cover check integration dev run build image
+.PHONY: help generate fmt fmt-check tidy vet fix caskvet lint test sdk-cover cover check integration dev run build image
 
 help: ## List the available targets
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  %-12s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -25,14 +25,18 @@ fmt-check: ## Verify Go source formatting
 
 tidy: ## Verify module metadata against the selected dependencies
 	GOWORK=off $(GO) mod tidy -diff
+	cd api && GOWORK=off $(GO) mod tidy -diff
 	cd event && GOWORK=off $(GO) mod tidy -diff
+	cd sdk && GOWORK=off $(GO) mod tidy -diff
 
 vet: ## Run Go static analysis, the integration tests included
 	$(GO) vet -tags=integration ./...
+	cd api && $(GO) vet ./...
 	cd event && $(GO) vet ./...
+	cd sdk && $(GO) vet ./...
 
 fix: ## Fail if go fix would change a file in any module (the CI gate)
-	@status=0; for dir in . event; do \
+	@status=0; for dir in . api event sdk; do \
 		out=$$(cd "$$dir" && $(GO) fix -diff ./...); \
 		if [ -n "$$out" ]; then printf '%s\n' "$$out"; status=1; fi; \
 	done; exit $$status
@@ -49,13 +53,18 @@ test: ## Run unit tests, the event module's with the race detector and full cove
 	cd event; $(GO) test -race -shuffle=on -count=1 -coverprofile="$$out" ./...; \
 	$(GO) tool cover -func="$$out" | awk '/^total:/ { print "event coverage: " $$NF; found = 1; pass = $$NF+0 >= 100 } END { exit !(found && pass) }'
 
+sdk-cover: ## Test the SDK module with the race detector and check its coverage
+	@set -eu; out=$$(mktemp); trap 'rm -f "$$out"' EXIT; \
+	cd sdk; $(GO) test -race -shuffle=on -count=1 -coverprofile="$$out" ./...; \
+	$(GO) tool cover -func="$$out" | awk -v min="$(COVER_MIN)" '/^total:/ { print "sdk coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }'
+
 cover: ## Check unit, integration and end-to-end statement coverage with the race detector
 	@set -eu; out=$$(mktemp); source=$$(mktemp); trap 'rm -f "$$out" "$$source"' EXIT; \
 	./deploy/integration.sh "$(GO)" -shuffle=on -coverpkg=./... -coverprofile="$$out"; \
 	awk '!/\.pb\.go:/' "$$out" > "$$source"; \
 	$(GO) tool cover -func="$$source" | awk -v min="$(COVER_MIN)" '/^total:/ { print "source coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }'
 
-check: fmt-check tidy vet fix caskvet test cover ## Run the repository checks
+check: fmt-check tidy vet fix caskvet test sdk-cover cover ## Run the repository checks
 
 integration: ## Run integration and end-to-end tests against a disposable PostgreSQL
 	./deploy/integration.sh "$(GO)"

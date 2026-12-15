@@ -1,0 +1,178 @@
+package lark
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
+	"github.com/luminyra/seal/pass"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
+)
+
+// authorizationKey is the metadata of an access token.
+const authorizationKey = "authorization"
+
+// ErrNoIdentitySecret reports a call made with As by a client that has no
+// IdentitySecret to sign it with.
+var ErrNoIdentitySecret = errors.New("lark: As needs ClientConfig.IdentitySecret")
+
+// ClientConfig says how a backend reaches lark.
+type ClientConfig struct {
+	// Address is lark's gRPC address, its grpc.addr, host:port.
+	Address string `yaml:"address" json:"address" env:"ADDRESS" required:"true" usage:"lark's gRPC address, host:port"`
+	// IdentitySecret is one of lark's auth.gateway_secrets, base64 of at
+	// least 32 bytes, with which the client signs the identity of the calls
+	// made with As. Whoever holds it can act as any user of lark's apps:
+	// keep it to trusted backends. Empty allows AsUser alone.
+	IdentitySecret string `yaml:"identity_secret" json:"identity_secret" env:"IDENTITY_SECRET" secret:"true" usage:"one of lark's auth.gateway_secrets, to call as any user with As"`
+	// Issuer is written in Identity-Issuer of the calls made with As, such
+	// as ward's issuer URL. Empty sends none.
+	Issuer string `yaml:"issuer" json:"issuer" env:"ISSUER" usage:"the issuer named in signed identities"`
+	// Insecure connects without TLS, inside a private network only: access
+	// tokens and signed identities are sent in the clear.
+	Insecure bool `yaml:"insecure" json:"insecure" env:"INSECURE" usage:"connect without TLS, inside a private network only"`
+}
+
+// Client calls lark over one connection. It is safe for concurrent use.
+type Client struct {
+	// Chat is lark's ChatService. Call it with a context from AsUser or
+	// As.
+	Chat chatv1.ChatServiceClient
+
+	conn   *grpc.ClientConn
+	signer *pass.Signer
+	issuer string
+}
+
+// Dial returns a client of the lark that cfg names. It connects when first
+// used. opts add to the connection, such as interceptors.
+func Dial(cfg ClientConfig, opts ...grpc.DialOption) (*Client, error) {
+	if cfg.Address == "" {
+		return nil, errors.New("lark: Address is required")
+	}
+	c := &Client{issuer: cfg.Issuer}
+	if cfg.IdentitySecret != "" {
+		secret, err := decodeSecret(cfg.IdentitySecret)
+		if err != nil {
+			return nil, fmt.Errorf("lark: IdentitySecret: %w", err)
+		}
+		if c.signer, err = pass.NewSigner(pass.SignerConfig{Secret: secret}); err != nil {
+			return nil, fmt.Errorf("lark: IdentitySecret: %w", err)
+		}
+	}
+	transport := credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12})
+	if cfg.Insecure {
+		transport = insecure.NewCredentials()
+	}
+	conn, err := grpc.NewClient(cfg.Address, append([]grpc.DialOption{grpc.WithTransportCredentials(transport)}, opts...)...)
+	if err != nil {
+		return nil, err
+	}
+	c.conn = conn
+	c.Chat = chatv1.NewChatServiceClient(signing{c})
+	return c, nil
+}
+
+// Close closes the connection.
+func (c *Client) Close() error { return c.conn.Close() }
+
+func decodeSecret(s string) ([]byte, error) {
+	s = strings.TrimSpace(s)
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		if b, err := enc.DecodeString(s); err == nil {
+			return b, nil
+		}
+	}
+	return nil, errors.New("not base64")
+}
+
+// AsUser makes the calls of the context as the user of a ward access token,
+// such as one a backend received from that user's client.
+func AsUser(ctx context.Context, accessToken string) context.Context {
+	return metadata.AppendToOutgoingContext(ctx, authorizationKey, "Bearer "+accessToken)
+}
+
+// Caller is who the calls of a context made with As are made as.
+type Caller struct {
+	// App is the ward app, one that lark serves. Required.
+	App string
+	// User is the user's ID, or an agent's, as the messages it sends name
+	// their sender. Required.
+	User string
+	// Session, Device and Platform describe the caller's sign-in and
+	// device, and may be empty.
+	Session, Device, Platform string
+}
+
+type callerKey struct{}
+
+// As makes the calls of the context as caller, in Identity-* headers that
+// the client signs with its IdentitySecret when it makes each call. lark
+// takes them as it takes pier's and quay's.
+func As(ctx context.Context, caller Caller) context.Context {
+	return context.WithValue(ctx, callerKey{}, caller)
+}
+
+// signing signs the identity of the calls whose context As made.
+type signing struct{ c *Client }
+
+func (s signing) sign(ctx context.Context) (context.Context, error) {
+	caller, ok := ctx.Value(callerKey{}).(Caller)
+	if !ok {
+		return ctx, nil
+	}
+	if s.c.signer == nil {
+		return ctx, ErrNoIdentitySecret
+	}
+	if caller.App == "" || caller.User == "" {
+		return ctx, errors.New("lark: As needs a caller with App and User")
+	}
+	headers := mdCarrier{}
+	err := s.c.signer.Write(headers, pass.Identity{
+		Issuer: s.c.issuer, Subject: caller.User, App: caller.App, Session: caller.Session,
+		Device: caller.Device, Platform: caller.Platform, AuthMethod: "service",
+	})
+	if err != nil {
+		return ctx, fmt.Errorf("lark: %w", err)
+	}
+	md, _ := metadata.FromOutgoingContext(ctx)
+	md = md.Copy()
+	for _, k := range slices.Sorted(maps.Keys(headers)) {
+		md.Set(k, headers[k])
+	}
+	return metadata.NewOutgoingContext(ctx, md), nil
+}
+
+func (s signing) Invoke(ctx context.Context, method string, args, reply any, opts ...grpc.CallOption) error {
+	ctx, err := s.sign(ctx)
+	if err != nil {
+		return err
+	}
+	return s.c.conn.Invoke(ctx, method, args, reply, opts...)
+}
+
+func (s signing) NewStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+	ctx, err := s.sign(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.c.conn.NewStream(ctx, desc, method, opts...)
+}
+
+// mdCarrier collects the identity headers with the lower-case keys of gRPC
+// metadata.
+type mdCarrier map[string]string
+
+func (m mdCarrier) Get(name string) string { return m[strings.ToLower(name)] }
+func (m mdCarrier) Set(name, value string) { m[strings.ToLower(name)] = value }
+func (m mdCarrier) Del(name string)        { delete(m, strings.ToLower(name)) }
+func (m mdCarrier) Keys() []string         { return slices.Collect(maps.Keys(m)) }

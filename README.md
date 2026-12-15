@@ -18,6 +18,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 - **Limits.** lark limits each user's send rate across replicas, and also the size of messages, groups and attachments. Only members send.
 - **Replicas.** lark is stateless apart from PostgreSQL and NATS. Run as many replicas as you like.
 - **Events for other backends.** With `events.enabled`, lark publishes what happens in conversations to NATS JetStream, committed with the change, at least once and in order per conversation, so that a backend such as a bot or an agent platform hears of new messages without connecting to pier. The event types are in the dependency-free module [`github.com/luminyra/lark/event`](event).
+- **A Go SDK.** Backends call lark through [`github.com/luminyra/lark/sdk`](sdk), as a user with their access token or as any user or agent with a signed identity, and receive its events with the same package. The contract alone is the module [`github.com/luminyra/lark/api`](api).
 - **Apps kept apart.** Every frame is addressed by app and user, as pier keys connections, so apps that share ward's pool of users never see each other's messages.
 
 <p align="center"><img src="https://images.luminyra.dev/luminyra/github/lark/cover-v4.webp" alt="A singing skylark sends speech bubbles along a curved line like musical notes." width="640"></p>
@@ -277,7 +278,7 @@ The group's durable shares the events among the backend's replicas. With dove's 
 
 ## API
 
-The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1), and the generated Go code is in `api/gen/go`. Over pier, the high 16 bits of a command are lark's service, 1, and the payload is the request message:
+The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1), and the generated Go code, `chatv1`, is in `api/gen/go`, in the module `github.com/luminyra/lark/api`, which needs only gRPC, protobuf and trans. Over pier, the high 16 bits of a command are lark's service, 1, and the payload is the request message:
 
 | Command | Method | Request → response |
 | --- | --- | --- |
@@ -288,6 +289,33 @@ The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1)
 | `0x00010005` | PullMessages | `PullMessagesRequest` → `PullMessagesResponse` |
 | `0x00010006` | RecallMessage | `RecallMessageRequest` → `RecallMessageResponse` |
 | `0x00010007` | EditMessage | `EditMessageRequest` → `EditMessageResponse` |
+
+### From a Go backend
+
+`github.com/luminyra/lark/sdk` is the client for backends. Its package is named `lark`:
+
+```go
+import lark "github.com/luminyra/lark/sdk"
+
+client, err := lark.Dial(lark.ClientConfig{
+    Address:        "lark:9090",
+    IdentitySecret: secret, // one of lark's auth.gateway_secrets
+    Issuer:         "https://ward.example.com",
+})
+
+// As an agent of app-1, in Identity-* headers the client signs per call:
+ctx = lark.As(ctx, lark.Caller{App: "app-1", User: "agent:helper"})
+msg, duplicate, err := client.SendText(ctx, lark.Text{
+    ConversationID: 7340, ClientMsgID: "reply-12", Text: "Here is the summary.", ReplyToSeq: 12,
+})
+
+// Or as the user whose access token the backend received:
+for m, err := range client.History(lark.AsUser(ctx, token), 7340, 0, true, 50) { … }
+```
+
+- `Dial` connects over TLS unless `Insecure` is set. `client.Chat` is the whole `ChatService`; `SendText` sends a text, and `History`, `Conversations` and `Members` walk the paged lists as iterators.
+- `AsUser` sends a ward access token. `As` names an app and a user or agent, and the client signs the identity with `IdentitySecret`, the way pier and quay do, so lark must list that secret in `auth.gateway_secrets`. Whoever holds it can act as any user of lark's apps: keep it to trusted backends.
+- `Events`, `Dove`, `NewConsumer` and `Subjects` receive lark's [events](#telling-other-backends) from NATS with the types of `lark/event`: subscribe with dove/nats to `lark.Subjects("", app)` and run `lark.NewConsumer`.
 
 ### Callers
 

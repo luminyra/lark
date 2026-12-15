@@ -1,0 +1,122 @@
+package lark
+
+import (
+	"context"
+	"iter"
+
+	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
+)
+
+// Text is a text message to send.
+type Text struct {
+	// ConversationID is the conversation, or 0 with PeerID.
+	ConversationID int64
+	// PeerID is the other user of a direct conversation, instead of
+	// ConversationID; lark creates the conversation if need be.
+	PeerID string
+	// ClientMsgID names the message, such as a UUID. Required: a retry
+	// with the same ID returns the first message.
+	ClientMsgID string
+	Text        string
+	// Mentions are the IDs of the users or agents the message addresses.
+	Mentions []string
+	// MentionAll addresses every member of a group.
+	MentionAll bool
+	// ReplyToSeq is the seq of the message this one answers, or 0.
+	ReplyToSeq int64
+}
+
+// SendText sends a text message, and reports whether it was sent before
+// with the same ClientMsgID, in which case the message is the first one.
+func (c *Client) SendText(ctx context.Context, t Text) (msg *chatv1.Message, duplicate bool, err error) {
+	resp, err := c.Chat.SendMessage(ctx, &chatv1.SendMessageRequest{
+		ConversationId: t.ConversationID, PeerId: t.PeerID, ClientMsgId: t.ClientMsgID,
+		Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: t.Text,
+		Mentions: t.Mentions, MentionAll: t.MentionAll, ReplyToSeq: t.ReplyToSeq,
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return resp.GetMessage(), resp.GetDuplicate(), nil
+}
+
+// History yields the messages of a conversation from the seq from, forward
+// or, with backward, back towards the first; from 0 backward starts at the
+// newest. It reads a page of limit at a time, 0 meaning lark's default, and
+// stops at the first error, which it yields.
+func (c *Client) History(ctx context.Context, conversationID, from int64, backward bool, limit int32) iter.Seq2[*chatv1.Message, error] {
+	direction := chatv1.Direction_DIRECTION_FORWARD
+	if backward {
+		direction = chatv1.Direction_DIRECTION_BACKWARD
+	}
+	return func(yield func(*chatv1.Message, error) bool) {
+		for {
+			resp, err := c.Chat.PullMessages(ctx, &chatv1.PullMessagesRequest{
+				ConversationId: conversationID, FromSeq: from, Limit: limit, Direction: direction,
+			})
+			if err != nil {
+				yield(nil, err)
+				return
+			}
+			messages := resp.GetMessages()
+			for _, m := range messages {
+				if !yield(m, nil) {
+					return
+				}
+			}
+			if !resp.GetHasMore() || len(messages) == 0 {
+				return
+			}
+			last := messages[len(messages)-1].GetSeq()
+			if from = last + 1; backward {
+				from = last - 1
+			}
+			if from < 1 {
+				return
+			}
+		}
+	}
+}
+
+// Conversations yields the caller's conversations, a page of pageSize at a
+// time, 0 meaning lark's default, and stops at the first error, which it
+// yields.
+func (c *Client) Conversations(ctx context.Context, pageSize int32) iter.Seq2[*chatv1.Conversation, error] {
+	return pages(func(token string) ([]*chatv1.Conversation, string, error) {
+		resp, err := c.Chat.ListConversations(ctx, &chatv1.ListConversationsRequest{PageSize: pageSize, PageToken: token})
+		return resp.GetConversations(), resp.GetNextPageToken(), err
+	})
+}
+
+// Members yields the members of a conversation, a page of pageSize at a
+// time, 0 meaning lark's default, and stops at the first error, which it
+// yields.
+func (c *Client) Members(ctx context.Context, conversationID int64, pageSize int32) iter.Seq2[*chatv1.Member, error] {
+	return pages(func(token string) ([]*chatv1.Member, string, error) {
+		resp, err := c.Chat.ListMembers(ctx, &chatv1.ListMembersRequest{ConversationId: conversationID, PageSize: pageSize, PageToken: token})
+		return resp.GetMembers(), resp.GetNextPageToken(), err
+	})
+}
+
+func pages[T any](list func(token string) ([]T, string, error)) iter.Seq2[T, error] {
+	return func(yield func(T, error) bool) {
+		token := ""
+		for {
+			items, next, err := list(token)
+			if err != nil {
+				var zero T
+				yield(zero, err)
+				return
+			}
+			for _, item := range items {
+				if !yield(item, nil) {
+					return
+				}
+			}
+			if next == "" {
+				return
+			}
+			token = next
+		}
+	}
+}

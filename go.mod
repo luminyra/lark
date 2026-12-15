@@ -16,6 +16,7 @@ require (
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.7.0
 	github.com/luminyra/ioc v0.2.0
+	github.com/luminyra/lark/api v0.1.0
 	github.com/luminyra/lark/event v0.2.0
 	github.com/luminyra/memo v0.7.0
 	github.com/luminyra/memo/nats v0.2.1
@@ -36,7 +37,6 @@ require (
 	github.com/luminyra/sl v0.6.0
 	github.com/luminyra/srv v0.6.0
 	github.com/luminyra/trans v0.6.0
-	github.com/luminyra/trans/proto v0.3.3
 	github.com/luminyra/trans/rest v0.4.0
 	github.com/luminyra/trans/rpc v0.5.1
 	github.com/luminyra/veto v0.3.1
@@ -47,7 +47,6 @@ require (
 	github.com/nats-io/nats.go v1.56.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/metric v1.48.0
-	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 )
@@ -74,6 +73,7 @@ require (
 	github.com/luminyra/obs v0.1.3 // indirect
 	github.com/luminyra/rx v0.3.0 // indirect
 	github.com/luminyra/tick v0.2.1 // indirect
+	github.com/luminyra/trans/proto v0.3.3 // indirect
 	github.com/luminyra/trans/ws v0.5.0 // indirect
 	github.com/minio/highwayhash v1.0.4-0.20251030100505-070ab1a87a76 // indirect
 	github.com/nats-io/jwt/v2 v2.8.1 // indirect
@@ -100,7 +100,8 @@ require (
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
+	google.golang.org/genproto/googleapis/api v0.0.0-20261214173527-5f09e1c32006 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
 )
 
 tool github.com/luminyra/cask/caskvet/cmd/caskvet

@@ -6,6 +6,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-15
+
+Released as `v0.9.0`, with `api/v0.1.0` and `sdk/v0.1.0`.
+
+### Added
+
+- `github.com/luminyra/lark/sdk`, package `lark`: a client for Go backends. `Dial` calls `ChatService` as a user with their access token (`AsUser`) or as any user or agent with an identity it signs with one of lark's `auth.gateway_secrets` (`As`); `SendText`, and `History`, `Conversations` and `Members` as iterators; `Events`, `Dove`, `NewConsumer` and `Subjects` for lark's NATS events.
+
+### Changed
+
+- **Breaking:** the generated Go code under `api/gen/go` is the module `github.com/luminyra/lark/api`, so that callers need not require lark itself. Import paths are unchanged; require `github.com/luminyra/lark/api` instead of `github.com/luminyra/lark`.
+
 ## [0.8.1] - 2026-12-15
 
 Released as `v0.8.1`.

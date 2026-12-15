@@ -1,0 +1,315 @@
+package lark_test
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
+	"net"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/luminyra/dove"
+	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
+	"github.com/luminyra/lark/event"
+	lark "github.com/luminyra/lark/sdk"
+	"github.com/luminyra/seal/pass"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/metadata"
+)
+
+// chat is a fake ChatService that records who called it, as lark reads
+// the caller: the signed identity, or the Bearer token.
+type chat struct {
+	chatv1.UnimplementedChatServiceServer
+	verifier *pass.Verifier
+
+	mu      sync.Mutex
+	callers []string
+	sent    []*chatv1.SendMessageRequest
+	pulls   []*chatv1.PullMessagesRequest
+}
+
+type mdCarrier metadata.MD
+
+func (m mdCarrier) Get(name string) string { return strings.Join(metadata.MD(m).Get(name), "\n") }
+func (m mdCarrier) Set(name, value string) { metadata.MD(m).Set(name, value) }
+func (m mdCarrier) Del(name string)        { metadata.MD(m).Delete(name) }
+func (m mdCarrier) Keys() []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+func (c *chat) record(ctx context.Context) error {
+	md, _ := metadata.FromIncomingContext(ctx)
+	caller := ""
+	if len(md.Get(pass.HeaderSignature)) > 0 {
+		id, err := c.verifier.Read(mdCarrier(md))
+		if err != nil {
+			return err
+		}
+		caller = "identity:" + id.Issuer + "|" + id.App + "|" + id.Subject + "|" + id.Device + "|" + id.AuthMethod
+	} else if auth := md.Get("authorization"); len(auth) > 0 {
+		caller = auth[0]
+	}
+	c.mu.Lock()
+	c.callers = append(c.callers, caller)
+	c.mu.Unlock()
+	return nil
+}
+
+func (c *chat) SendMessage(ctx context.Context, req *chatv1.SendMessageRequest) (*chatv1.SendMessageResponse, error) {
+	if err := c.record(ctx); err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	c.sent = append(c.sent, req)
+	c.mu.Unlock()
+	return &chatv1.SendMessageResponse{Message: &chatv1.Message{ConversationId: req.GetConversationId(), Seq: 7, Text: req.GetText()}, Duplicate: req.GetClientMsgId() == "again"}, nil
+}
+
+// PullMessages serves the seqs 1 to 5, two at a time.
+func (c *chat) PullMessages(ctx context.Context, req *chatv1.PullMessagesRequest) (*chatv1.PullMessagesResponse, error) {
+	c.mu.Lock()
+	c.pulls = append(c.pulls, req)
+	c.mu.Unlock()
+	if req.GetConversationId() == 404 {
+		return nil, errors.New("no such conversation")
+	}
+	var out []*chatv1.Message
+	seq, step := req.GetFromSeq(), int64(1)
+	if req.GetDirection() == chatv1.Direction_DIRECTION_BACKWARD {
+		step = -1
+		if seq == 0 {
+			seq = 5
+		}
+	}
+	for ; seq >= 1 && seq <= 5 && len(out) < 2; seq += step {
+		out = append(out, &chatv1.Message{Seq: seq})
+	}
+	return &chatv1.PullMessagesResponse{Messages: out, MaxSeq: 5, HasMore: seq >= 1 && seq <= 5}, nil
+}
+
+func (c *chat) ListConversations(_ context.Context, req *chatv1.ListConversationsRequest) (*chatv1.ListConversationsResponse, error) {
+	if req.GetPageToken() == "" {
+		return &chatv1.ListConversationsResponse{Conversations: []*chatv1.Conversation{{ConversationId: 1}, {ConversationId: 2}}, NextPageToken: "p2"}, nil
+	}
+	return &chatv1.ListConversationsResponse{Conversations: []*chatv1.Conversation{{ConversationId: 3}}}, nil
+}
+
+func (c *chat) ListMembers(_ context.Context, req *chatv1.ListMembersRequest) (*chatv1.ListMembersResponse, error) {
+	if req.GetConversationId() == 404 {
+		return nil, errors.New("no such conversation")
+	}
+	return &chatv1.ListMembersResponse{Members: []*chatv1.Member{{UserId: "ada"}, {UserId: "bob"}}}, nil
+}
+
+func secret(t *testing.T) ([]byte, string) {
+	t.Helper()
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatal(err)
+	}
+	return b, base64.StdEncoding.EncodeToString(b)
+}
+
+func serve(t *testing.T, key []byte) (*chat, string) {
+	t.Helper()
+	v, err := pass.NewVerifier(pass.VerifierConfig{Secrets: [][]byte{key}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &chat{verifier: v}
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := grpc.NewServer()
+	chatv1.RegisterChatServiceServer(s, fake)
+	go func() { _ = s.Serve(lis) }()
+	t.Cleanup(s.Stop)
+	return fake, lis.Addr().String()
+}
+
+func dial(t *testing.T, cfg lark.ClientConfig) *lark.Client {
+	t.Helper()
+	cfg.Insecure = true
+	c, err := lark.Dial(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	return c
+}
+
+func TestDialValidates(t *testing.T) {
+	if _, err := lark.Dial(lark.ClientConfig{}); err == nil {
+		t.Error("no address: want an error")
+	}
+	if _, err := lark.Dial(lark.ClientConfig{Address: "x:1", IdentitySecret: "%%%"}); err == nil {
+		t.Error("secret not base64: want an error")
+	}
+	if _, err := lark.Dial(lark.ClientConfig{Address: "x:1", IdentitySecret: "c2hvcnQ"}); err == nil {
+		t.Error("short secret: want an error")
+	}
+	c, err := lark.Dial(lark.ClientConfig{Address: "localhost:1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lark.Dial(lark.ClientConfig{Address: "localhost:1"}, grpc.WithContextDialer(nil), grpc.WithTransportCredentials(nil)); err == nil {
+		t.Error("nil transport credentials: want an error")
+	}
+}
+
+func TestSendAsUserAndAs(t *testing.T) {
+	key, encoded := secret(t)
+	fake, addr := serve(t, key)
+	c := dial(t, lark.ClientConfig{Address: addr, IdentitySecret: encoded, Issuer: "https://ward.example"})
+	ctx := context.Background()
+
+	msg, dup, err := c.SendText(lark.AsUser(ctx, "tok"), lark.Text{ConversationID: 9, ClientMsgID: "m-1", Text: "hi", Mentions: []string{"bob"}, ReplyToSeq: 3})
+	if err != nil || dup || msg.GetSeq() != 7 || msg.GetText() != "hi" {
+		t.Fatalf("SendText as user = %v, %v, %v", msg, dup, err)
+	}
+	_, dup, err = c.SendText(lark.As(ctx, lark.Caller{App: "app-1", User: "agent:helper", Device: "d1"}), lark.Text{PeerID: "ada", ClientMsgID: "again", Text: "yo"})
+	if err != nil || !dup {
+		t.Fatalf("SendText as agent: dup %v, err %v", dup, err)
+	}
+	want := []string{"Bearer tok", "identity:https://ward.example|app-1|agent:helper|d1|service"}
+	if !slices.Equal(fake.callers, want) {
+		t.Errorf("callers = %q, want %q", fake.callers, want)
+	}
+	first := fake.sent[0]
+	if first.GetKind() != chatv1.MessageKind_MESSAGE_KIND_TEXT || first.GetReplyToSeq() != 3 || !slices.Equal(first.GetMentions(), []string{"bob"}) {
+		t.Errorf("request = %v", first)
+	}
+	if fake.sent[1].GetPeerId() != "ada" {
+		t.Errorf("peer = %q", fake.sent[1].GetPeerId())
+	}
+}
+
+func TestAsErrors(t *testing.T) {
+	_, addr := serve(t, make([]byte, 32))
+	c := dial(t, lark.ClientConfig{Address: addr})
+	ctx := lark.As(context.Background(), lark.Caller{App: "a", User: "u"})
+	if _, _, err := c.SendText(ctx, lark.Text{ConversationID: 1, ClientMsgID: "x"}); !errors.Is(err, lark.ErrNoIdentitySecret) {
+		t.Errorf("without a secret: %v", err)
+	}
+	_, encoded := secret(t)
+	c = dial(t, lark.ClientConfig{Address: addr, IdentitySecret: encoded})
+	if _, _, err := c.SendText(lark.As(context.Background(), lark.Caller{App: "a"}), lark.Text{}); err == nil {
+		t.Error("caller without user: want an error")
+	}
+	if _, _, err := c.SendText(lark.As(context.Background(), lark.Caller{App: "a", User: "bad user\n"}), lark.Text{}); err == nil {
+		t.Error("invalid identity value: want an error")
+	}
+}
+
+func seqs(t *testing.T, c *lark.Client, from int64, backward bool) []int64 {
+	t.Helper()
+	var out []int64
+	for m, err := range c.History(context.Background(), 1, from, backward, 2) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, m.GetSeq())
+	}
+	return out
+}
+
+func TestHistory(t *testing.T) {
+	_, addr := serve(t, make([]byte, 32))
+	c := dial(t, lark.ClientConfig{Address: addr})
+	if got := seqs(t, c, 1, false); !slices.Equal(got, []int64{1, 2, 3, 4, 5}) {
+		t.Errorf("forward = %v", got)
+	}
+	if got := seqs(t, c, 0, true); !slices.Equal(got, []int64{5, 4, 3, 2, 1}) {
+		t.Errorf("backward = %v", got)
+	}
+	for m, err := range c.History(context.Background(), 1, 1, false, 2) {
+		if err != nil || m.GetSeq() != 1 {
+			t.Fatalf("first = %v, %v", m, err)
+		}
+		break
+	}
+	var failed error
+	for _, err := range c.History(context.Background(), 404, 1, false, 0) {
+		failed = err
+	}
+	if failed == nil {
+		t.Error("want the error of PullMessages")
+	}
+}
+
+func TestPages(t *testing.T) {
+	_, addr := serve(t, make([]byte, 32))
+	c := dial(t, lark.ClientConfig{Address: addr})
+	var ids []int64
+	for conv, err := range c.Conversations(context.Background(), 0) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, conv.GetConversationId())
+	}
+	if !slices.Equal(ids, []int64{1, 2, 3}) {
+		t.Errorf("conversations = %v", ids)
+	}
+	for range c.Conversations(context.Background(), 0) {
+		break
+	}
+	var users []string
+	for m, err := range c.Members(context.Background(), 1, 0) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		users = append(users, m.GetUserId())
+	}
+	if !slices.Equal(users, []string{"ada", "bob"}) {
+		t.Errorf("members = %v", users)
+	}
+	for _, err := range c.Members(context.Background(), 404, 0) {
+		if err == nil {
+			t.Error("want the error of ListMembers")
+		}
+	}
+}
+
+func TestEvents(t *testing.T) {
+	var got []string
+	e := lark.Events{Message: func(_ context.Context, m event.Message[event.MessageData]) error {
+		got = append(got, m.ID+":"+strconv.FormatInt(m.Data.Seq, 10))
+		return nil
+	}}
+	h := lark.Dove(e)
+	body := `{"type":"message.created","timestamp":"2026-12-15T09:30:00Z","data":{"appId":"a","conversationId":"1","conversationType":"group","seq":"12","messageId":"5","senderId":"ada","kind":"text"}}`
+	if err := h(context.Background(), dove.Message{ID: "e1", Payload: []byte(body)}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{"e1:12"}) {
+		t.Errorf("handled %v", got)
+	}
+	err := h(context.Background(), dove.Message{ID: "e2", Payload: []byte("not json")})
+	if !errors.Is(err, event.ErrMalformed) {
+		t.Errorf("malformed body: %v", err)
+	}
+	if s := lark.Subjects("", "a"); s != "lark.events.a.>" {
+		t.Errorf("Subjects = %q", s)
+	}
+	broker := dove.NewMemory()
+	src, err := broker.Subscribe(lark.Subjects("", "a"), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lark.NewConsumer(src, e, dove.ConsumerConfig{}) == nil {
+		t.Error("NewConsumer returned nil")
+	}
+}

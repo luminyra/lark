@@ -1,0 +1,17 @@
+// Package lark is what a Go backend needs to use lark, the message service
+// of an instant messaging platform:
+//
+//   - Dial calls lark's ChatService over gRPC. Each call is made as a user:
+//     with the user's own ward access token, through AsUser, or, with
+//     ClientConfig.IdentitySecret, as any user or agent of an app that the
+//     backend names with As, in Identity-* headers it signs as a gateway
+//     does.
+//   - SendText sends a text message; History, Conversations and Members
+//     walk lark's paged lists.
+//   - Events, Dove and NewConsumer receive the events that lark publishes
+//     to NATS JetStream, with the types of github.com/luminyra/lark/event.
+//
+// The package is named lark and its path ends in sdk, so import it by name:
+//
+//	import lark "github.com/luminyra/lark/sdk"
+package lark
