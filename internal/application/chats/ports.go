@@ -79,7 +79,9 @@ type Store interface {
 	// with chat.ErrMessageNotFound.
 	MessageByClientID(ctx context.Context, conversation int64, sender, clientID string) (chat.Message, error)
 	// UpdateMessage writes the content, recalled flag and edit time of m.
+	// UpdateMessage also erases all edits of a recalled message.
 	UpdateMessage(ctx context.Context, m chat.Message) error
+	HasAttachment(ctx context.Context, conversation int64, key string) (bool, error)
 	// Messages reads up to limit messages from seq from, inclusive, up, or
 	// down when backward, never below floor.
 	Messages(ctx context.Context, conversation, from, floor int64, limit int, backward bool) ([]chat.Message, error)

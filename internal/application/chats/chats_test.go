@@ -299,8 +299,12 @@ func TestUseCasesSurviveFailures(t *testing.T) {
 		_, err := fx.svc.CreateUpload(ctx, bob, chats.UploadInput{ConversationID: id, Kind: chat.Image, ContentType: "image/png", Size: 10})
 		return err
 	})
+	key := fmt.Sprintf("app/%d/x", id)
+	if _, _, err := fx.svc.Send(ctx, bob, chats.SendInput{ConversationID: id, Draft: chat.Draft{ClientMsgID: "image", Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: key}}}}); err != nil {
+		t.Fatal(err)
+	}
 	fx.faults(t, "DownloadURL", func() error {
-		_, _, err := fx.svc.DownloadURL(ctx, bob, id, fmt.Sprintf("app/%d/x", id))
+		_, _, err := fx.svc.DownloadURL(ctx, bob, id, key)
 		return err
 	})
 	var cursor string
@@ -601,5 +605,51 @@ func TestConcurrentSendsKeepOrder(t *testing.T) {
 	}
 	if last != 41 {
 		t.Fatalf("last seq %d", last)
+	}
+}
+
+func TestRecallErasesHistoryAndDownloads(t *testing.T) {
+	s := setup(t, nil).svc
+	ctx := t.Context()
+	a, b := caller("alice"), caller("bob")
+	m, _, err := s.Send(ctx, a, chats.SendInput{PeerID: "bob", Draft: text("msg", "original")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := m.ConversationID
+	for _, v := range []string{"first edit", "final edit"} {
+		if _, err = s.Edit(ctx, a, id, m.Seq, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = s.Recall(ctx, a, id, m.Seq); err != nil {
+		t.Fatal(err)
+	}
+	history, err := s.Pull(ctx, b, id, 0, 0, false)
+	if err != nil || len(history.Messages) != 4 {
+		t.Fatalf("history %v %v", history, err)
+	}
+	for _, event := range history.Messages {
+		if event.Content.Text != "" {
+			t.Errorf("seq %d retained text", event.Seq)
+		}
+	}
+	key := fmt.Sprintf("app/%d/photo", id)
+	image, _, err := s.Send(ctx, a, chats.SendInput{ConversationID: id, Draft: chat.Draft{ClientMsgID: "photo", Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: key, ThumbnailKey: key + "-thumb"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{key, key + "-thumb"} {
+		if _, _, err := s.DownloadURL(ctx, b, id, k); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = s.Recall(ctx, a, id, image.Seq); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{key, key + "-thumb"} {
+		if _, _, err := s.DownloadURL(ctx, b, id, k); !errors.Is(err, chat.ErrNotFound) {
+			t.Errorf("recalled %q: %v", k, err)
+		}
 	}
 }

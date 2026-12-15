@@ -74,7 +74,17 @@ func (s *Store) UpdateMessage(ctx context.Context, m chat.Message) error {
 		"c": m.ConversationID, "seq": m.Seq, "content": cask.JSON[chat.Content]{V: m.Content}, "recalled": m.Recalled,
 		"edited": sql.NullTime{Time: m.EditedAt, Valid: !m.EditedAt.IsZero()},
 	})
+	if err == nil && m.Recalled {
+		_, err = s.db.Exec(ctx, `UPDATE messages SET content = '{}' WHERE conversation_id = @c AND target_seq > 0 AND target_seq = @seq AND kind = @edit`, cask.Args{"c": m.ConversationID, "seq": m.Seq, "edit": chat.Edit})
+	}
 	return err
+}
+
+func (s *Store) HasAttachment(ctx context.Context, conversation int64, key string) (bool, error) {
+	return s.db.Get[bool](ctx, `SELECT EXISTS(SELECT FROM messages
+ WHERE conversation_id = @c AND NOT recalled AND
+ (content->'attachment'->>'key' = @key OR content->'attachment'->>'thumbnail_key' = @key))`,
+		cask.Args{"c": conversation, "key": key})
 }
 
 func (s *Store) Messages(ctx context.Context, conversation, from, floor int64, limit int, backward bool) ([]chat.Message, error) {

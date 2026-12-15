@@ -99,5 +99,14 @@ func (s *Service) DownloadURL(ctx context.Context, caller Caller, id int64, key 
 	if key == "" || !strings.HasPrefix(key, attachmentPrefix(c.App, c.ID)) && key != c.AvatarKey {
 		return "", time.Time{}, chat.Invalid("key", "key must be an attachment of this conversation")
 	}
+	if key != c.AvatarKey {
+		ok, err := s.o.Store.HasAttachment(ctx, id, key)
+		if err != nil {
+			return "", time.Time{}, err
+		}
+		if !ok {
+			return "", time.Time{}, chat.ErrNotFound
+		}
+	}
 	return s.o.Storage.PresignGet(key)
 }
