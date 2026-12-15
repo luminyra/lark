@@ -485,6 +485,47 @@ func TestMemberRetry(t *testing.T) {
 	}
 }
 
+// TestMentionsReachMutedMembers: a member who muted the conversation hears
+// of a message that mentions them, by ID or with everyone, and of no other.
+func TestMentionsReachMutedMembers(t *testing.T) {
+	s := &store{conv: chat.Conversation{ID: 1, Type: chat.Group}, members: members("a", "b", "c", "d")}
+	for i := range s.members[1:] {
+		s.members[i+1].Muted = true
+	}
+	c := &cache{targets: map[string][]ward.Target{}}
+	for _, user := range []string{"b", "c", "d"} {
+		c.targets[user] = []ward.Target{{Provider: "fcm", Token: user}}
+	}
+	b := &sender{}
+	var staged []dove.Message
+	p := newPush(s, c, b, &unregisterer{}, &staged)
+	sent := func() []string {
+		var out []string
+		for _, tg := range b.targets {
+			out = append(out, tg.Token)
+		}
+		slices.Sort(out)
+		b.targets = nil
+		return out
+	}
+	for _, tc := range []struct {
+		name  string
+		event notice
+		want  []string
+	}{
+		{"no mention", notice{App: "app", ConversationID: 1, Seq: 2, SenderID: "a", Kind: chat.Text}, nil},
+		{"mentions", notice{App: "app", ConversationID: 1, Seq: 2, SenderID: "a", Kind: chat.Text, Mentions: []string{"c", "agent", "a"}}, []string{"c"}},
+		{"everyone", notice{App: "app", ConversationID: 1, Seq: 2, SenderID: "a", Kind: chat.Text, MentionAll: true}, []string{"b", "c", "d"}},
+	} {
+		if err := p.Publish(t.Context(), msg(t, TopicNotify, tc.event)); err != nil {
+			t.Fatal(err)
+		}
+		if got := sent(); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: sent to %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 type blockedTargets struct {
 	*cache
 	started chan struct{}

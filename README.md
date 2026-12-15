@@ -8,6 +8,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 - **Numbered messages.** Each conversation numbers its messages 1, 2, 3, … without gaps, in the transaction that stores them, so a device knows exactly what it misses from the highest number it has. Message IDs are [ordo](https://github.com/luminyra/ordo) snowflakes, unique across conversations.
 - **Sent once.** A client names each message with its own ID. A send retried after a lost answer returns the first message and does not post it again.
 - **Text, pictures, files, voice, video and your own kinds.** Attachments are uploaded straight to an S3-compatible bucket with presigned URLs. A message refers to the attachment by key and never carries the bytes.
+- **Mentions and replies.** A message names the users, or agents, it addresses by ID, or everyone in a group, and may answer an earlier message by its number. Clients and backends read both as fields and never parse `@name` out of the text. A mentioned member gets a push notification even with the conversation muted.
 - **Recall and edit.** Senders take back a message within `messages.recall_window` and correct a text within `messages.edit_window`. Group moderators recall anything. Both are numbered events, so every device sees them in order.
 - **Read positions and receipts.** Each member has a read position. Unread counts follow from it, and the other side of a direct conversation sees it move.
 - **Incremental sync.** A device keeps an opaque cursor. One call returns what changed for its user since then: joins, removals, mutes, reads on other devices, and the conversations with new messages up to their newest number.
@@ -106,6 +107,22 @@ Every change to a group, such as a join, a removal, a rename or a new owner, is 
 
 Attachments are uploaded in three steps. `CreateUpload` checks the size and type against `uploads.<kind>`, then returns a key under the conversation and a presigned `PUT` URL. The client uploads the file and sends a message that names the key. A message may only name keys of its own conversation. `GetDownloadURL` presigns a download for members.
 
+### Mentions and replies
+
+Any message that a member sends, text, attachment or custom, may carry:
+
+| Field | Meaning |
+| --- | --- |
+| `mentions` | The IDs of the users, or agents, that it addresses. They have the form of user IDs, up to 128 bytes without spaces, and lark keeps the first of repeated IDs, in order, up to `messages.max_mentions`. lark does not check that they are members or ward users, so a client can mention an agent that is not in the conversation |
+| `mention_all` | Everyone in a group. Only the owner and admins may set it, or every member with `groups.members_can_mention_all`. A direct conversation refuses it with `LARK_NOT_A_GROUP` |
+| `reply_to_seq` | The number of an earlier message of the conversation that this one answers. It must be a text, attachment or custom message that the sender can read, from after they joined, and that is not recalled. lark refuses anything else with `LARK_INVALID_ARGUMENT`, or `LARK_MESSAGE_NOT_FOUND` for a number the sender cannot see |
+
+The text is the client's own: lark stores it as written, such as `@Ada are you in?`, and `mentions` says who is meant, so that clients render the names as they like. lark keeps no offsets into the text. Clients count characters differently, and the word filter may rewrite a text. A client that highlights a mention looks for the name in the text, or shows the mentioned users apart.
+
+`EditMessage` replaces the text and the mentions together: its `mentions` and `mention_all` become the message's, so an edit without them leaves it mentioning no one. The `EDIT` event carries the new mentions. A reply keeps its `reply_to_seq` through edits, and still points to its message after a recall, which clients show as recalled. A recall erases the mentions with the rest of the content.
+
+A message stores its mentions in its JSON content and its `reply_to_seq` in a column of its own (migration 0006). Messages and events carry both. Push notifications use the mentions. See [Push notifications](#push-notifications) and [Telling other backends](#telling-other-backends).
+
 `SYSTEM`, `RECALL` and `EDIT` are lark's own kinds, and clients never send them. A new recall erases the message’s content and the text of every earlier edit. For messages recalled before migration 0004, reads hide earlier edits but their text remains on disk. Downloads require a key referenced by an unrecalled message at or after the member’s join sequence or by the current group picture. Previously issued URLs remain valid until expiry. A recall also removes the attachment reference and posts a `RECALL` event that names it. An edit replaces a text and posts an `EDIT` event. Both events are numbered like messages, so a device that pulls a range sees what happened to it.
 
 ## Unread counts
@@ -151,7 +168,7 @@ Frames are addressed to `<app>:<user>`, the key pier registers each connection u
 
 ## Push notifications
 
-Each recipient's sessions get a notification unless they have a connection with the app in the foreground. The delivery relay decides it from the same lookup of routes that carried the frame, so each device gets the frame, the notification or, connected in the background, both. Muted members get none, and neither does the sender.
+Each recipient's sessions get a notification unless they have a connection with the app in the foreground. The delivery relay decides it from the same lookup of routes that carried the frame, so each device gets the frame, the notification or, connected in the background, both. Muted members get none, unless the message mentions them by ID or with `mention_all`; the sender never does. An edit that adds a mention sends nothing, as edits never notify. A mentioned user who is not a member gets no notification: lark only notifies members.
 
 - **Tokens** come from ward's push targets, read with the app's secret key and cached for `ward.targets_ttl`, a minute by default. ward's `session.ended` and `session.push_tokens_changed` events drop the user's cached tokens on every replica.
 - **Content** is the sender's name and the text, or a word from `push.texts` for attachments, with the group's name as the title in groups. Set `push.hide_previews` to send `push.texts.hidden` instead.
@@ -181,12 +198,12 @@ With `events.enabled`, lark publishes an event to NATS JetStream for each of the
 
 | Type | When | Data |
 | --- | --- | --- |
-| `message.created` | A member sends text, an attachment or a custom message | `MessageData`: the conversation, `seq`, `messageId`, `senderId`, `kind`, `clientMsgId`, `createdAt` and, unless `events.include_content` is off, `content` |
-| `message.edited`, `message.recalled` | A sender edits a text; a sender or moderator recalls a message | `MessageChangeData`: the conversation, the `seq` and `messageId` of the edit or recall itself, `actorId`, `targetSeq`, `at` and, for an edit, the new text in `content` |
+| `message.created` | A member sends text, an attachment or a custom message | `MessageData`: the conversation, `seq`, `messageId`, `senderId`, `kind`, `clientMsgId`, `createdAt`, `mentions`, `mentionAll`, `replyToSeq` and, unless `events.include_content` is off, `content` |
+| `message.edited`, `message.recalled` | A sender edits a text; a sender or moderator recalls a message | `MessageChangeData`: the conversation, the `seq` and `messageId` of the edit or recall itself, `actorId`, `targetSeq`, `at` and, for an edit, the new text in `content` and the new `mentions` and `mentionAll`, which replace the message's |
 | `members.added`, `members.removed`, `members.role_changed` | Users are added to a group; members leave or are removed (`reason` `left` or `removed`); members get another role, a new owner included | `MembersData`: the conversation, the `seq` and `messageId` of the System message, `actorId`, `userIds`, `reason`, `role`, `at` |
 | `conversation.created`, `conversation.updated`, `conversation.disbanded` | A direct conversation or group is created; a group is renamed or gets another picture; a group is disbanded | `ConversationData`: the conversation, `actorId`, `name`, `avatarKey`, `memberIds` of a new conversation, `at`, and the `seq` and `messageId` of the System message where there is one |
 
-Every data starts with `appId`, `conversationId` and `conversationType`, `direct` or `group`. Snowflakes and seqs travel as decimal strings, as in lark's HTTP API, so JavaScript reads them whole; the Go types read them as `int64`. Receipts, typing, mutes and hides are not told: they matter only to the user's own devices.
+Every data starts with `appId`, `conversationId` and `conversationType`, `direct` or `group`. Snowflakes and seqs travel as decimal strings, as in lark's HTTP API, so JavaScript reads them whole; the Go types read them as `int64`. Receipts, typing, mutes and hides are not told: they matter only to the user's own devices. `mentions`, `mentionAll` and `replyToSeq` are left out when empty, and are sent even with `events.include_content` off, so a backend can route a message to the agent it mentions without reading what it says. `MessageData.Mentioned(id)` reports whether a message addresses an ID, directly or with everyone.
 
 ```json
 {
@@ -196,7 +213,8 @@ Every data starts with `appId`, `conversationId` and `conversationType`, `direct
     "appId": "app-1", "conversationId": "7340…", "conversationType": "group",
     "seq": "12", "messageId": "7351…", "senderId": "ada", "kind": "text", "clientMsgId": "c-1",
     "createdAt": "2026-12-15T09:30:00Z",
-    "content": {"text": "@helper summarize this thread"}
+    "content": {"text": "@Helper summarize this thread"},
+    "mentions": ["agent:helper"], "replyToSeq": "9"
   }
 }
 ```
@@ -222,10 +240,10 @@ import (
 handlers := event.Handlers{
     Message: func(ctx context.Context, m event.Message[event.MessageData]) error {
         d := m.Data
-        if d.Content == nil || !mentionsAgent(d.Content.Text) {
+        if !d.Mentioned("agent:helper") || d.Content == nil {
             return nil
         }
-        return agents.Forward(ctx, d.AppID, d.ConversationID, d.Seq, d.SenderID, d.Content.Text)
+        return agents.Forward(ctx, d.AppID, d.ConversationID, d.Seq, d.ReplyToSeq, d.SenderID, d.Content.Text)
     },
     MessageChanged: func(ctx context.Context, m event.Message[event.MessageChangeData]) error {
         if m.Type == event.MessageRecalled {
@@ -353,8 +371,9 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `push.hide_previews`, `push.texts` | off | Notification wording |
 | `push.ttl`, `push.max_attempts` | `24h`, `5` | How long services keep a notification, and how often lark tries |
 | `groups.max_members` | `1000` | Group size |
-| `groups.members_can_add`, `groups.read_receipts` | on, off | |
+| `groups.members_can_add`, `groups.read_receipts`, `groups.members_can_mention_all` | on, off, off | The last lets every member mention everyone, not just the owner and admins |
 | `messages.max_text_bytes`, `messages.max_custom_bytes` | `16384`, `32768` | Message size |
+| `messages.max_mentions` | `50` | Different IDs one message mentions |
 | `messages.recall_window`, `messages.edit_window` | `2m`, `24h` | Zero is forever |
 | `filter.mode`, `filter.words`, `filter.reload` | `off`, none, `1m` | `mask` or `reject`, and globs of [comb](https://github.com/luminyra/comb) word list files |
 | `limits.send_rate`, `limits.send_window` | `20`, `10s` | Sends, edits and recalls per user, across replicas |
@@ -378,13 +397,15 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 
 **Upgrade to migration 0004.** The migration uses cask:no-transaction for three concurrent indexes. Run it once on a single migrating instance before scaling out. Writes can continue during index builds. Legacy edits of recalled messages are hidden on read and remain on disk until separately erased. New recalls erase edit content. A download now requires a visible reference at or after the member’s join sequence, including for thumbnails. Grant the new NATS subject before rollout (default memo.invalidate.ward.events.lark.push_targets). After retiring old workers, retire their old session durable. User durables stay unchanged.
 
+**Upgrade to migration 0006.** The migration adds `messages.reply_to_seq` with a constant default, which PostgreSQL does without rewriting the table. While old and new replicas run side by side, messages that old replicas serve or deliver lack mentions and replies, and a mentioned member who muted the conversation may miss a notification that an old replica's relay sends.
+
 **Database.** lark creates and migrates its tables at start. A send takes one connection for its transaction, and each relay up to `delivery.concurrency`, `push.concurrency` or, with events on, `events.concurrency` more, so set `database.max_open_conns`, 20 by default, above them together plus the sends and reads a replica serves at once; lark refuses a pool no larger than the relays' share.
 
 | Table | Holds |
 | --- | --- |
 | `conversations` | Each conversation with `max_seq`, `msg_count`, `member_count` and its last activity |
 | `members` | Role, read position (`read_seq`, `read_count`), `join_seq`, muted and hidden |
-| `messages` | Keyed by conversation and `seq`, with the snowflake `id`, `client_msg_id` (unique per sender) and the content as JSON |
+| `messages` | Keyed by conversation and `seq`, with the snowflake `id`, `client_msg_id` (unique per sender), `reply_to_seq` and the content, mentions included, as JSON |
 | `user_changes` | Each user's numbered change log, kept for `sync.retention` |
 | `user_logs` | The newest number of each user's change log |
 | `users` | Display names from ward's events |
@@ -422,7 +443,8 @@ Push delivery fetches unread counts in batches of up to 1,000 users and runs up 
 - Frames arrive right after the commit when the replica that committed forwards them. An event that another replica's relay forwards, such as one whose lane that relay held at the time, waits for its next poll, up to `delivery.interval`.
 - With `ward.events.disabled` and no webhook, a push token that a device registers is used after at most `ward.targets_ttl`.
 - One conversation's sends take turns on its row, which bounds the message rate of a single conversation; see [Operating lark](#operating-lark).
-- Events tell nothing of a direct conversation whose other user ward deleted: hear ward's `user.deleted` for that. Messages carry no mentions or reply-to fields of their own; a receiver finds a mention in the text, or in a custom kind of the app's.
+- Events tell nothing of a direct conversation whose other user ward deleted: hear ward's `user.deleted` for that.
+- Mentions are IDs without positions in the text. lark checks only their form, so it does not know whether a mentioned ID is a ward user, and `users.on_delete: anonymize` clears a deleted user from the messages they sent, not from other messages that mention them. lark cannot list the messages that mention a user.
 - There is no message search, no history beyond PostgreSQL, and no end-to-end encryption.
 
 ## Development

@@ -59,11 +59,15 @@ func registerUseCases(c *ioc.Container) {
 		frames, metrics := c.Need[frameOutbox](), c.Need[*meter.Metrics]()
 		options := chats.Options{
 			Store: c.Need[*persistence.Store](), IDs: c.Need[*lazyIDs](),
-			Events:       delivery.Events{Frames: frames.TxPublisher(db.TxOf), AfterCommit: db.AfterCommit, Wake: frames.Wake},
-			Typing:       delivery.Typing{Router: c.Need[*moor.Router](), Metrics: metrics},
-			PushTargets:  c.Need[*ward.Targets](),
-			Limits:       chat.Limits{MaxTextBytes: cfg.Messages.MaxTextBytes, MaxCustomBytes: cfg.Messages.MaxCustomBytes},
-			Groups:       chat.GroupRules{MaxMembers: cfg.Groups.MaxMembers, MembersCanAdd: cfg.Groups.MembersCanAdd},
+			Events:      delivery.Events{Frames: frames.TxPublisher(db.TxOf), AfterCommit: db.AfterCommit, Wake: frames.Wake},
+			Typing:      delivery.Typing{Router: c.Need[*moor.Router](), Metrics: metrics},
+			PushTargets: c.Need[*ward.Targets](),
+			Limits: chat.Limits{
+				MaxTextBytes: cfg.Messages.MaxTextBytes, MaxCustomBytes: cfg.Messages.MaxCustomBytes, MaxMentions: cfg.Messages.MaxMentions,
+			},
+			Groups: chat.GroupRules{
+				MaxMembers: cfg.Groups.MaxMembers, MembersCanAdd: cfg.Groups.MembersCanAdd, MembersCanMentionAll: cfg.Groups.MembersCanMentionAll,
+			},
 			RecallWindow: cfg.Messages.RecallWindow, EditWindow: cfg.Messages.EditWindow,
 			ModeratorsRecall: cfg.Messages.ModeratorsRecall, GroupReceipts: cfg.Groups.ReadReceipts,
 			LargeGroup: cfg.Delivery.FullPushLimit, HidePreviews: cfg.Push.HidePreviews,

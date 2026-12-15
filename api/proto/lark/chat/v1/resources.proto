@@ -46,7 +46,8 @@ enum MessageKind {
   MESSAGE_KIND_SYSTEM = 7;
   // The message at target_seq was recalled; clients drop its content.
   MESSAGE_KIND_RECALL = 8;
-  // The text of the message at target_seq is now text.
+  // The message at target_seq now says text, and mentions those in
+  // mentions and mention_all instead of its old ones.
   MESSAGE_KIND_EDIT = 9;
 }
 
@@ -180,6 +181,18 @@ message Message {
   google.protobuf.Timestamp edit_time = 13;
   // The message was recalled; its content is gone.
   bool recalled = 14;
+  // The users, or agents, that the message addresses, by ID, without
+  // repeats. lark does not check that they are members. Clients render
+  // mentions from the text, which holds whatever the sender's client wrote,
+  // such as "@Ada", and use these IDs to know who is meant. An EDIT event
+  // carries the target's new mentions, which replace its old ones; a recall
+  // clears them.
+  repeated string mentions = 15;
+  // The message addresses every member of the group.
+  bool mention_all = 16;
+  // The earlier message of the conversation that this one answers, 0 for
+  // none. It may since have been recalled.
+  int64 reply_to_seq = 17;
 }
 
 // ChangeType says what happened to the user, as opposed to the

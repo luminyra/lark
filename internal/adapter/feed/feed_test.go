@@ -96,6 +96,9 @@ func TestMessages(t *testing.T) {
 		text.Data.SenderID != "ada" || text.Data.Kind != event.Text || text.Data.ClientMsgID != "c-7" || text.Data.Content.Text != "hi @helper" {
 		t.Errorf("text: %+v", text)
 	}
+	if text.Data.Mentions != nil || text.Data.MentionAll || text.Data.ReplyToSeq != 0 || bytes.Contains(pub.msgs[0].Payload, []byte("mention")) || bytes.Contains(pub.msgs[0].Payload, []byte("replyToSeq")) {
+		t.Errorf("a message without mentions or a reply: %s", pub.msgs[0].Payload)
+	}
 	image := decode[event.MessageData](t, pub.msgs[1]).Data
 	if a := image.Content.Attachment; image.Kind != event.Image || a == nil || a.Key != attachment.Key || a.Caption != "look" || a.Width != 2 || a.ThumbnailKey != attachment.ThumbnailKey {
 		t.Errorf("image: %+v", image.Content)
@@ -107,7 +110,7 @@ func TestMessages(t *testing.T) {
 	if edit.ActorID != "ada" || edit.TargetSeq != 3 || edit.Seq != 7 || edit.Content == nil || edit.Content.Text != "hello @helper" {
 		t.Errorf("edit: %+v", edit)
 	}
-	if recall := decode[event.MessageChangeData](t, pub.msgs[4]).Data; recall.TargetSeq != 3 || recall.Content != nil {
+	if recall := decode[event.MessageChangeData](t, pub.msgs[4]).Data; recall.TargetSeq != 3 || recall.Content != nil || recall.Mentions != nil {
 		t.Errorf("recall: %+v", recall)
 	}
 	created := decode[event.ConversationData](t, pub.msgs[5]).Data
@@ -134,7 +137,10 @@ func TestMessages(t *testing.T) {
 func TestContentLeftOut(t *testing.T) {
 	pub := &capture{}
 	f := feed.Feed{Publisher: pub}
-	for _, e := range []chats.MessageEvent{message(chat.Text, chat.Content{Text: "secret"}), message(chat.Edit, chat.Content{Text: "secret"})} {
+	reply := message(chat.Text, chat.Content{Text: "secret", Mentions: []string{"helper", "bob"}, MentionAll: true})
+	reply.Message.ReplyToSeq = 5
+	edit := message(chat.Edit, chat.Content{Text: "secret", Mentions: []string{"helper"}})
+	for _, e := range []chats.MessageEvent{reply, edit} {
 		e.Type = chat.Direct
 		if err := f.Message(t.Context(), e); err != nil {
 			t.Fatal(err)
@@ -147,7 +153,14 @@ func TestContentLeftOut(t *testing.T) {
 	if text.Content != nil || text.ConversationType != event.Direct || text.Kind != event.Text {
 		t.Errorf("text: %+v", text)
 	}
-	if edit := decode[event.MessageChangeData](t, pub.msgs[1]).Data; edit.Content != nil {
+	// Mentions and replies are not content: they are told all the same.
+	if len(text.Mentions) != 2 || !text.Mentioned("bob") || !text.MentionAll || text.ReplyToSeq != 5 {
+		t.Errorf("text mentions: %+v", text)
+	}
+	if !bytes.Contains(pub.msgs[0].Payload, []byte(`"mentions":["helper","bob"],"mentionAll":true,"replyToSeq":"5"`)) {
+		t.Errorf("text JSON: %s", pub.msgs[0].Payload)
+	}
+	if edit := decode[event.MessageChangeData](t, pub.msgs[1]).Data; edit.Content != nil || len(edit.Mentions) != 1 || edit.Mentions[0] != "helper" || edit.MentionAll {
 		t.Errorf("edit: %+v", edit)
 	}
 	for _, m := range pub.msgs {

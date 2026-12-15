@@ -141,10 +141,20 @@ type SendMessageRequest struct {
 	// Required: a retry with the same ID returns the first message.
 	ClientMsgId string `protobuf:"bytes,3,opt,name=client_msg_id,json=clientMsgId,proto3" json:"client_msg_id,omitempty"`
 	// TEXT, IMAGE, FILE, AUDIO, VIDEO or CUSTOM.
-	Kind          MessageKind `protobuf:"varint,4,opt,name=kind,proto3,enum=lark.chat.v1.MessageKind" json:"kind,omitempty"`
-	Text          string      `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`
-	Attachment    *Attachment `protobuf:"bytes,6,opt,name=attachment,proto3" json:"attachment,omitempty"`
-	Custom        *Custom     `protobuf:"bytes,7,opt,name=custom,proto3" json:"custom,omitempty"`
+	Kind       MessageKind `protobuf:"varint,4,opt,name=kind,proto3,enum=lark.chat.v1.MessageKind" json:"kind,omitempty"`
+	Text       string      `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`
+	Attachment *Attachment `protobuf:"bytes,6,opt,name=attachment,proto3" json:"attachment,omitempty"`
+	Custom     *Custom     `protobuf:"bytes,7,opt,name=custom,proto3" json:"custom,omitempty"`
+	// The IDs of the users, or agents, the message addresses, in the form of
+	// user IDs, at most messages.max_mentions after repeats are dropped. They
+	// need not be members. Any kind may mention.
+	Mentions []string `protobuf:"bytes,8,rep,name=mentions,proto3" json:"mentions,omitempty"`
+	// Address every member of a group. The owner and admins only, unless
+	// groups.members_can_mention_all is set; not in direct conversations.
+	MentionAll bool `protobuf:"varint,9,opt,name=mention_all,json=mentionAll,proto3" json:"mention_all,omitempty"`
+	// The seq of an earlier message of the conversation, of TEXT to CUSTOM
+	// kind and not recalled, that this one answers.
+	ReplyToSeq    int64 `protobuf:"varint,10,opt,name=reply_to_seq,json=replyToSeq,proto3" json:"reply_to_seq,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -226,6 +236,27 @@ func (x *SendMessageRequest) GetCustom() *Custom {
 		return x.Custom
 	}
 	return nil
+}
+
+func (x *SendMessageRequest) GetMentions() []string {
+	if x != nil {
+		return x.Mentions
+	}
+	return nil
+}
+
+func (x *SendMessageRequest) GetMentionAll() bool {
+	if x != nil {
+		return x.MentionAll
+	}
+	return false
+}
+
+func (x *SendMessageRequest) GetReplyToSeq() int64 {
+	if x != nil {
+		return x.ReplyToSeq
+	}
+	return 0
 }
 
 type SendMessageResponse struct {
@@ -836,8 +867,13 @@ type EditMessageRequest struct {
 	ConversationId int64                  `protobuf:"varint,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
 	Seq            int64                  `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
 	Text           string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The message's mentions after the edit, as in SendMessageRequest. They
+	// replace its mentions: an edit without them leaves the message
+	// mentioning no one.
+	Mentions      []string `protobuf:"bytes,4,rep,name=mentions,proto3" json:"mentions,omitempty"`
+	MentionAll    bool     `protobuf:"varint,5,opt,name=mention_all,json=mentionAll,proto3" json:"mention_all,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EditMessageRequest) Reset() {
@@ -889,6 +925,20 @@ func (x *EditMessageRequest) GetText() string {
 		return x.Text
 	}
 	return ""
+}
+
+func (x *EditMessageRequest) GetMentions() []string {
+	if x != nil {
+		return x.Mentions
+	}
+	return nil
+}
+
+func (x *EditMessageRequest) GetMentionAll() bool {
+	if x != nil {
+		return x.MentionAll
+	}
+	return false
 }
 
 type EditMessageResponse struct {
@@ -2337,7 +2387,7 @@ var File_lark_chat_v1_chat_proto protoreflect.FileDescriptor
 
 const file_lark_chat_v1_chat_proto_rawDesc = "" +
 	"\n" +
-	"\x17lark/chat/v1/chat.proto\x12\flark.chat.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1clark/chat/v1/resources.proto\x1a\x15trans/v1/access.proto\"\xa5\x02\n" +
+	"\x17lark/chat/v1/chat.proto\x12\flark.chat.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1clark/chat/v1/resources.proto\x1a\x15trans/v1/access.proto\"\x84\x03\n" +
 	"\x12SendMessageRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x12\x17\n" +
 	"\apeer_id\x18\x02 \x01(\tR\x06peerId\x12\"\n" +
@@ -2347,7 +2397,13 @@ const file_lark_chat_v1_chat_proto_rawDesc = "" +
 	"\n" +
 	"attachment\x18\x06 \x01(\v2\x18.lark.chat.v1.AttachmentR\n" +
 	"attachment\x12,\n" +
-	"\x06custom\x18\a \x01(\v2\x14.lark.chat.v1.CustomR\x06custom\"d\n" +
+	"\x06custom\x18\a \x01(\v2\x14.lark.chat.v1.CustomR\x06custom\x12\x1a\n" +
+	"\bmentions\x18\b \x03(\tR\bmentions\x12\x1f\n" +
+	"\vmention_all\x18\t \x01(\bR\n" +
+	"mentionAll\x12 \n" +
+	"\freply_to_seq\x18\n" +
+	" \x01(\x03R\n" +
+	"replyToSeq\"d\n" +
 	"\x13SendMessageResponse\x12/\n" +
 	"\amessage\x18\x01 \x01(\v2\x15.lark.chat.v1.MessageR\amessage\x12\x1c\n" +
 	"\tduplicate\x18\x02 \x01(\bR\tduplicate\"\xa6\x01\n" +
@@ -2382,11 +2438,14 @@ const file_lark_chat_v1_chat_proto_rawDesc = "" +
 	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x03R\x03seq\"D\n" +
 	"\x15RecallMessageResponse\x12+\n" +
-	"\x05event\x18\x01 \x01(\v2\x15.lark.chat.v1.MessageR\x05event\"c\n" +
+	"\x05event\x18\x01 \x01(\v2\x15.lark.chat.v1.MessageR\x05event\"\xa0\x01\n" +
 	"\x12EditMessageRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x03R\x03seq\x12\x12\n" +
-	"\x04text\x18\x03 \x01(\tR\x04text\"B\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x1a\n" +
+	"\bmentions\x18\x04 \x03(\tR\bmentions\x12\x1f\n" +
+	"\vmention_all\x18\x05 \x01(\bR\n" +
+	"mentionAll\"B\n" +
 	"\x13EditMessageResponse\x12+\n" +
 	"\x05event\x18\x01 \x01(\v2\x15.lark.chat.v1.MessageR\x05event\":\n" +
 	"\x1fCreateDirectConversationRequest\x12\x17\n" +

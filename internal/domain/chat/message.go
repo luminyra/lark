@@ -2,6 +2,8 @@ package chat
 
 import (
 	"io/fs"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -81,6 +83,21 @@ type Content struct {
 	Attachment *Attachment    `json:"attachment,omitempty"`
 	Custom     *CustomContent `json:"custom,omitempty"`
 	System     *SystemEvent   `json:"system,omitempty"`
+	// Mentions are the IDs of the users, or agents, that the message
+	// addresses, without repeats, in the order the sender gave. lark does
+	// not check that they are members, or ward users: they are opaque IDs
+	// in the form of user IDs. A message of any kind that members send may
+	// mention; an edit replaces the mentions with its own, and a recall
+	// erases them with the rest of the content.
+	Mentions []string `json:"mentions,omitempty"`
+	// MentionAll addresses every member of a group.
+	MentionAll bool `json:"mention_all,omitempty"`
+}
+
+// Mentioned reports whether the content addresses user: by ID, or as a
+// member of a group mentioned all at once.
+func (c Content) Mentioned(user string) bool {
+	return c.MentionAll || slices.Contains(c.Mentions, user)
 }
 
 // Message is one entry of a conversation, numbered by Seq.
@@ -96,6 +113,9 @@ type Message struct {
 	Content     Content
 	// TargetSeq is the message a Recall or Edit changes.
 	TargetSeq int64
+	// ReplyToSeq is the earlier message of the conversation that this one
+	// answers, 0 for none. Only messages that members send reply.
+	ReplyToSeq int64
 	// MsgCount is the conversation's MsgCount after this message.
 	MsgCount  int64
 	Recalled  bool
@@ -109,6 +129,9 @@ type Limits struct {
 	MaxTextBytes int
 	// MaxCustomBytes bounds the data of a custom message.
 	MaxCustomBytes int
+	// MaxMentions bounds the users a message mentions, after repeats are
+	// dropped.
+	MaxMentions int
 }
 
 // MaxClientMsgID is the longest client message ID.
@@ -119,6 +142,8 @@ type Draft struct {
 	ClientMsgID string
 	Kind        Kind
 	Content     Content
+	// ReplyToSeq is the message the draft answers, 0 for none.
+	ReplyToSeq int64
 }
 
 // Validate checks a draft against limits, and that its attachments lie
@@ -130,6 +155,9 @@ func (d Draft) Validate(limits Limits, prefix string) error {
 	c := d.Content
 	if c.System != nil {
 		return Invalid("kind", "system messages are lark's own")
+	}
+	if d.ReplyToSeq < 0 {
+		return Invalid("reply_to_seq", "reply_to_seq must not be negative")
 	}
 	switch {
 	case d.Kind == Text:
@@ -158,6 +186,29 @@ func (d Draft) Validate(limits Limits, prefix string) error {
 		return checkText("custom.fallback_text", c.Custom.FallbackText, limits)
 	}
 	return Invalid("kind", "kind must be text, image, file, audio, video or custom")
+}
+
+// Mentions validates the IDs that a message mentions, each in the form of a
+// user ID, and drops repeats, keeping the order of first mention. More than
+// limit different IDs are refused.
+func Mentions(ids []string, limit int) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, min(len(ids), limit))
+	for _, id := range ids {
+		if id == "" || len(id) > MaxUserID || strings.ContainsFunc(id, isSpaceOrControl) {
+			return nil, Invalid("mentions", "mentions must be user IDs")
+		}
+		if slices.Contains(out, id) {
+			continue
+		}
+		if len(out) == limit {
+			return nil, Invalid("mentions", "a message mentions at most "+strconv.Itoa(limit)+" users")
+		}
+		out = append(out, id)
+	}
+	return out, nil
 }
 
 // ValidObjectKey accepts relative object keys without empty or dot segments.

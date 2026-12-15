@@ -56,6 +56,7 @@ func (f Feed) Message(ctx context.Context, e chats.MessageEvent) error {
 		data := event.MessageData{
 			Conversation: conv, Seq: m.Seq, MessageID: m.ID, SenderID: m.SenderID,
 			Kind: kinds[m.Kind], ClientMsgID: m.ClientMsgID, CreatedAt: m.CreatedAt,
+			Mentions: m.Content.Mentions, MentionAll: m.Content.MentionAll, ReplyToSeq: m.ReplyToSeq,
 		}
 		if f.Content {
 			data.Content = content(m.Content)
@@ -65,7 +66,7 @@ func (f Feed) Message(ctx context.Context, e chats.MessageEvent) error {
 		data := event.MessageChangeData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: m.SenderID, TargetSeq: m.TargetSeq, At: m.CreatedAt}
 		t := event.MessageRecalled
 		if m.Kind == chat.Edit {
-			t = event.MessageEdited
+			t, data.Mentions, data.MentionAll = event.MessageEdited, m.Content.Mentions, m.Content.MentionAll
 			if f.Content {
 				data.Content = &event.Content{Text: m.Content.Text}
 			}

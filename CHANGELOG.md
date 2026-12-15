@@ -6,6 +6,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+Release `event/v0.2.0` first, then bump the root module's requirement of `github.com/luminyra/lark/event` to v0.2.0 and release lark.
+
+### Added
+
+- Mentions: a message of any kind that members send carries `mentions`, the IDs of the users or agents it addresses, and `mention_all`, every member of a group. lark validates their form like user IDs, drops repeats and allows at most `messages.max_mentions` (50), without checking that they are members or ward users. Only the owner and admins may mention everyone, unless `groups.members_can_mention_all` is set, and never in a direct conversation (`LARK_NOT_A_GROUP`). Mentions are stored in the message's JSON content.
+- Replies: `reply_to_seq` names an earlier message of the conversation, sent by a member, readable by the sender and not recalled, that a message answers. Stored in the new column `messages.reply_to_seq` (migration 0006, added without a table rewrite).
+- `Message`, `SendMessageRequest` and `EditMessageRequest` have the new fields (`mentions` 15/8/4, `mention_all` 16/9/5, `reply_to_seq` 17/10), so they reach clients in responses, `MessagePush` frames, pulls and `EDIT` events. Clients that ignore them keep working.
+- A member who muted a conversation still gets a push notification of a message that mentions them, by ID or with everyone.
+- `lark/event` v0.2.0: `MessageData` gains `mentions`, `mentionAll` and `replyToSeq`, and `MessageChangeData` an edit's new `mentions` and `mentionAll`, all omitted when empty and sent even with `events.include_content` off. `MessageData.Mentioned` reports whether a message addresses an ID. The change is additive: receivers built on v0.1.0 ignore the new fields.
+
+### Changed
+
+- `EditMessage` replaces the message's mentions with the request's: an edit from a client that does not send mentions clears them.
+
 ## [0.6.0] - 2026-12-15
 
 Released as `v0.6.0`, with `event/v0.1.0`.

@@ -91,6 +91,7 @@ func Message(m chat.Message) *chatv1.Message {
 		MessageId: m.ID, ConversationId: m.ConversationID, Seq: m.Seq, SenderId: m.SenderID,
 		Kind: chatv1.MessageKind(m.Kind), ClientMsgId: m.ClientMsgID, Text: m.Content.Text,
 		TargetSeq: m.TargetSeq, CreateTime: Timestamp(m.CreatedAt), EditTime: Timestamp(m.EditedAt), Recalled: m.Recalled,
+		Mentions: m.Content.Mentions, MentionAll: m.Content.MentionAll, ReplyToSeq: m.ReplyToSeq,
 	}
 	if a := m.Content.Attachment; a != nil {
 		pb.Attachment = &chatv1.Attachment{
@@ -145,7 +146,7 @@ func Sync(r chats.SyncResult) *chatv1.SyncResponse {
 
 // Draft returns the message that a request asks to send.
 func Draft(r *chatv1.SendMessageRequest) chats.SendInput {
-	content := chat.Content{Text: r.GetText()}
+	content := chat.Content{Text: r.GetText(), Mentions: r.GetMentions(), MentionAll: r.GetMentionAll()}
 	if a := r.GetAttachment(); a != nil {
 		content.Attachment = &chat.Attachment{
 			Key: a.GetKey(), ContentType: a.GetContentType(), Size: a.GetSize(), Name: a.GetName(),
@@ -159,7 +160,13 @@ func Draft(r *chatv1.SendMessageRequest) chats.SendInput {
 	return chats.SendInput{
 		ConversationID: r.GetConversationId(), PeerID: r.GetPeerId(),
 		ClientMsgID: r.GetClientMsgId(), Kind: chat.Enum[chat.Kind](r.GetKind()), Content: content,
+		ReplyToSeq: r.GetReplyToSeq(),
 	}
+}
+
+// Edit returns the new text and mentions that a request asks for.
+func Edit(r *chatv1.EditMessageRequest) chats.EditInput {
+	return chats.EditInput{Text: r.GetText(), Mentions: r.GetMentions(), MentionAll: r.GetMentionAll()}
 }
 
 // Pull converts the result of reading messages.

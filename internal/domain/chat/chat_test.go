@@ -39,6 +39,8 @@ func TestDraftValidate(t *testing.T) {
 		{"custom without type", Draft{ClientMsgID: "1", Kind: Custom, Content: Content{Custom: &CustomContent{}}}, ErrInvalid, "custom.type"},
 		{"custom too large", Draft{ClientMsgID: "1", Kind: Custom, Content: Content{Custom: &CustomContent{Type: "t", Data: []byte("12345")}}}, ErrTooLarge, "custom.data"},
 		{"unknown kind", Draft{ClientMsgID: "1", Kind: Edit, Content: Content{Text: "x"}}, ErrInvalid, "kind"},
+		{"reply", Draft{ClientMsgID: "1", Kind: Text, Content: Content{Text: "x"}, ReplyToSeq: 3}, nil, ""},
+		{"negative reply", Draft{ClientMsgID: "1", Kind: Text, Content: Content{Text: "x"}, ReplyToSeq: -1}, ErrInvalid, "reply_to_seq"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -72,6 +74,31 @@ func TestContent(t *testing.T) {
 		if got := len(c.c.Texts()); got != c.texts {
 			t.Errorf("Texts() has %d, want %d", got, c.texts)
 		}
+	}
+}
+
+func TestMentions(t *testing.T) {
+	got, err := Mentions([]string{"b", "a", "b", "agent:1", "a"}, 3)
+	if err != nil || strings.Join(got, ",") != "b,a,agent:1" {
+		t.Errorf("Mentions() = %v, %v", got, err)
+	}
+	if got, err := Mentions(nil, 3); got != nil || err != nil {
+		t.Errorf("no mentions = %v, %v", got, err)
+	}
+	for name, ids := range map[string][]string{
+		"empty":    {""},
+		"spaced":   {"a b"},
+		"long":     {strings.Repeat("x", MaxUserID+1)},
+		"too many": {"a", "b", "c", "d"},
+	} {
+		_, err := Mentions(ids, 3)
+		if field, _ := Field.Outer(err); !errors.Is(err, ErrInvalid) || field != "mentions" {
+			t.Errorf("%s: %v (field %q)", name, err, field)
+		}
+	}
+	c := Content{Mentions: []string{"a"}}
+	if !c.Mentioned("a") || c.Mentioned("b") || !(Content{MentionAll: true}).Mentioned("b") {
+		t.Error("Mentioned")
 	}
 }
 
@@ -130,6 +157,13 @@ func TestGroupRules(t *testing.T) {
 	rules := GroupRules{MaxMembers: 3}
 	if rules.CanAdd(Member) == nil || rules.CanAdd(Admin) != nil || (GroupRules{MembersCanAdd: true}).CanAdd(Member) != nil {
 		t.Error("CanAdd")
+	}
+	group, direct := Conversation{Type: Group}, Conversation{Type: Direct}
+	if rules.CanMentionAll(group, Admin) != nil || rules.CanMentionAll(group, Owner) != nil ||
+		!errors.Is(rules.CanMentionAll(group, Member), ErrForbidden) ||
+		(GroupRules{MembersCanMentionAll: true}).CanMentionAll(group, Member) != nil ||
+		!errors.Is(rules.CanMentionAll(direct, Owner), ErrNotGroup) {
+		t.Error("CanMentionAll")
 	}
 	if rules.Fits(2, 1) != nil || !errors.Is(rules.Fits(2, 2), ErrGroupFull) || (GroupRules{}).Fits(100, 100) != nil {
 		t.Error("Fits")

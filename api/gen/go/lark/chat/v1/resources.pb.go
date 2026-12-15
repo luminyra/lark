@@ -152,7 +152,8 @@ const (
 	MessageKind_MESSAGE_KIND_SYSTEM MessageKind = 7
 	// The message at target_seq was recalled; clients drop its content.
 	MessageKind_MESSAGE_KIND_RECALL MessageKind = 8
-	// The text of the message at target_seq is now text.
+	// The message at target_seq now says text, and mentions those in
+	// mentions and mention_all instead of its old ones.
 	MessageKind_MESSAGE_KIND_EDIT MessageKind = 9
 )
 
@@ -942,7 +943,19 @@ type Message struct {
 	// Set on a message whose text was edited.
 	EditTime *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=edit_time,json=editTime,proto3" json:"edit_time,omitempty"`
 	// The message was recalled; its content is gone.
-	Recalled      bool `protobuf:"varint,14,opt,name=recalled,proto3" json:"recalled,omitempty"`
+	Recalled bool `protobuf:"varint,14,opt,name=recalled,proto3" json:"recalled,omitempty"`
+	// The users, or agents, that the message addresses, by ID, without
+	// repeats. lark does not check that they are members. Clients render
+	// mentions from the text, which holds whatever the sender's client wrote,
+	// such as "@Ada", and use these IDs to know who is meant. An EDIT event
+	// carries the target's new mentions, which replace its old ones; a recall
+	// clears them.
+	Mentions []string `protobuf:"bytes,15,rep,name=mentions,proto3" json:"mentions,omitempty"`
+	// The message addresses every member of the group.
+	MentionAll bool `protobuf:"varint,16,opt,name=mention_all,json=mentionAll,proto3" json:"mention_all,omitempty"`
+	// The earlier message of the conversation that this one answers, 0 for
+	// none. It may since have been recalled.
+	ReplyToSeq    int64 `protobuf:"varint,17,opt,name=reply_to_seq,json=replyToSeq,proto3" json:"reply_to_seq,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1073,6 +1086,27 @@ func (x *Message) GetRecalled() bool {
 		return x.Recalled
 	}
 	return false
+}
+
+func (x *Message) GetMentions() []string {
+	if x != nil {
+		return x.Mentions
+	}
+	return nil
+}
+
+func (x *Message) GetMentionAll() bool {
+	if x != nil {
+		return x.MentionAll
+	}
+	return false
+}
+
+func (x *Message) GetReplyToSeq() int64 {
+	if x != nil {
+		return x.ReplyToSeq
+	}
+	return 0
 }
 
 // Change is an entry of a user's change log.
@@ -1350,7 +1384,7 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
 	"avatar_key\x18\x05 \x01(\tR\tavatarKey\x12&\n" +
-	"\x04role\x18\x06 \x01(\x0e2\x12.lark.chat.v1.RoleR\x04role\"\xb3\x04\n" +
+	"\x04role\x18\x06 \x01(\x0e2\x12.lark.chat.v1.RoleR\x04role\"\x92\x05\n" +
 	"\aMessage\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\x03R\tmessageId\x12'\n" +
@@ -1371,7 +1405,12 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\vcreate_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x127\n" +
 	"\tedit_time\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\beditTime\x12\x1a\n" +
-	"\brecalled\x18\x0e \x01(\bR\brecalled\"\xdd\x02\n" +
+	"\brecalled\x18\x0e \x01(\bR\brecalled\x12\x1a\n" +
+	"\bmentions\x18\x0f \x03(\tR\bmentions\x12\x1f\n" +
+	"\vmention_all\x18\x10 \x01(\bR\n" +
+	"mentionAll\x12 \n" +
+	"\freply_to_seq\x18\x11 \x01(\x03R\n" +
+	"replyToSeq\"\xdd\x02\n" +
 	"\x06Change\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x03R\x03seq\x12,\n" +
 	"\x04type\x18\x02 \x01(\x0e2\x18.lark.chat.v1.ChangeTypeR\x04type\x12'\n" +

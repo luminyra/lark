@@ -300,6 +300,9 @@ type Groups struct {
 	MaxMembers int `yaml:"max_members" env:"MAX_MEMBERS" default:"1000"`
 	// MembersCanAdd lets members who are not admins add members.
 	MembersCanAdd bool `yaml:"members_can_add" env:"MEMBERS_CAN_ADD" default:"true"`
+	// MembersCanMentionAll lets members who are not admins mention
+	// everyone in a group.
+	MembersCanMentionAll bool `yaml:"members_can_mention_all" env:"MEMBERS_CAN_MENTION_ALL"`
 	// ReadReceipts sends read receipts in groups up to
 	// delivery.full_push_limit members, as in direct conversations.
 	ReadReceipts bool `yaml:"read_receipts" env:"READ_RECEIPTS"`
@@ -309,6 +312,8 @@ type Groups struct {
 type Messages struct {
 	MaxTextBytes   int `yaml:"max_text_bytes" env:"MAX_TEXT_BYTES" default:"16384"`
 	MaxCustomBytes int `yaml:"max_custom_bytes" env:"MAX_CUSTOM_BYTES" default:"32768"`
+	// MaxMentions bounds the users one message mentions.
+	MaxMentions int `yaml:"max_mentions" env:"MAX_MENTIONS" default:"50"`
 	// RecallWindow is how long a sender may recall; zero is always.
 	RecallWindow time.Duration `yaml:"recall_window" env:"RECALL_WINDOW" default:"2m"`
 	// EditWindow is how long a sender may edit a text; zero is always.
@@ -534,6 +539,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Messages.MaxTextBytes < 1 || c.Messages.MaxCustomBytes < 1 {
 		p.add("messages.max_text_bytes", "max_text_bytes and max_custom_bytes must be positive")
+	}
+	if c.Messages.MaxMentions < 1 {
+		p.add("messages.max_mentions", "must be positive")
 	}
 	if c.Messages.RecallWindow < 0 || c.Messages.EditWindow < 0 {
 		p.add("messages.recall_window", "recall_window and edit_window must not be negative")

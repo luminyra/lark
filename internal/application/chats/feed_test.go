@@ -115,11 +115,13 @@ func TestFeedCommitsWithTheChange(t *testing.T) {
 	})
 	var sent chat.Message
 	fx.faults(t, "Send", func() (err error) {
-		sent, _, err = fx.svc.Send(ctx, alice, chats.SendInput{ConversationID: direct.Conversation.ID, Draft: text("m1", "hello @helper")})
+		d := text("m1", "hello @helper")
+		d.Content.Mentions = []string{"agent:helper"}
+		sent, _, err = fx.svc.Send(ctx, alice, chats.SendInput{ConversationID: direct.Conversation.ID, Draft: d})
 		return err
 	})
 	fx.faults(t, "Edit", func() error {
-		_, err := fx.svc.Edit(ctx, alice, direct.Conversation.ID, sent.Seq, "hello @helper, please")
+		_, err := fx.svc.Edit(ctx, alice, direct.Conversation.ID, sent.Seq, chats.EditInput{Text: "hello @helper, please", Mentions: []string{"agent:helper", "bob"}})
 		return err
 	})
 	fx.faults(t, "Recall", func() error {
@@ -193,12 +195,18 @@ func TestFeedCommitsWithTheChange(t *testing.T) {
 		}
 	}
 	for _, m := range got {
-		if m.Headers[event.HeaderType] != string(event.MessageEdited) {
-			continue
-		}
-		edit, err := event.Decode[event.MessageChangeData](m.ID, m.Payload)
-		if err != nil || edit.Data.Content == nil || edit.Data.Content.Text != "hello @helper, please" || edit.Data.TargetSeq != sent.Seq {
-			t.Errorf("edit %+v: %v", edit, err)
+		switch m.Headers[event.HeaderType] {
+		case string(event.MessageEdited):
+			edit, err := event.Decode[event.MessageChangeData](m.ID, m.Payload)
+			if err != nil || edit.Data.Content == nil || edit.Data.Content.Text != "hello @helper, please" || edit.Data.TargetSeq != sent.Seq ||
+				!slices.Equal(edit.Data.Mentions, []string{"agent:helper", "bob"}) {
+				t.Errorf("edit %+v: %v", edit, err)
+			}
+		case string(event.MessageCreated):
+			created, err := event.Decode[event.MessageData](m.ID, m.Payload)
+			if err != nil || created.Data.ConversationID == direct.Conversation.ID && !created.Data.Mentioned("agent:helper") {
+				t.Errorf("created %+v: %v", created, err)
+			}
 		}
 	}
 }

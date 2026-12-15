@@ -75,8 +75,8 @@ service ChatService {
     option (trans.v1.access) = {};
   }
 
-  // EditMessage replaces the text of the caller's text message. Also over
-  // pier.
+  // EditMessage replaces the text and the mentions of the caller's text
+  // message. Also over pier.
   rpc EditMessage(EditMessageRequest) returns (EditMessageResponse) {
     option (google.api.http) = {
       post: "/v1/conversations/{conversation_id}/messages/{seq}:edit"
@@ -240,6 +240,16 @@ message SendMessageRequest {
   string text = 5;
   Attachment attachment = 6;
   Custom custom = 7;
+  // The IDs of the users, or agents, the message addresses, in the form of
+  // user IDs, at most messages.max_mentions after repeats are dropped. They
+  // need not be members. Any kind may mention.
+  repeated string mentions = 8;
+  // Address every member of a group. The owner and admins only, unless
+  // groups.members_can_mention_all is set; not in direct conversations.
+  bool mention_all = 9;
+  // The seq of an earlier message of the conversation, of TEXT to CUSTOM
+  // kind and not recalled, that this one answers.
+  int64 reply_to_seq = 10;
 }
 
 message SendMessageResponse {
@@ -328,6 +338,11 @@ message EditMessageRequest {
   int64 conversation_id = 1;
   int64 seq = 2;
   string text = 3;
+  // The message's mentions after the edit, as in SendMessageRequest. They
+  // replace its mentions: an edit without them leaves the message
+  // mentioning no one.
+  repeated string mentions = 4;
+  bool mention_all = 5;
 }
 
 message EditMessageResponse {

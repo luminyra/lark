@@ -243,7 +243,7 @@ func (s *Server) EditMessage(ctx context.Context, r *chatv1.EditMessageRequest) 
 	if err != nil {
 		return nil, err
 	}
-	m, err := s.Chats.Edit(ctx, caller, r.GetConversationId(), r.GetSeq(), r.GetText())
+	m, err := s.Chats.Edit(ctx, caller, r.GetConversationId(), r.GetSeq(), wire.Edit(r))
 	if err != nil {
 		return nil, err
 	}

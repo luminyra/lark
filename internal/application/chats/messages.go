@@ -36,6 +36,10 @@ func (s *Service) Send(ctx context.Context, caller Caller, in SendInput) (chat.M
 	if err := checkID(id); err != nil {
 		return chat.Message{}, false, err
 	}
+	var err error
+	if in.Content.Mentions, err = chat.Mentions(in.Content.Mentions, s.o.Limits.MaxMentions); err != nil {
+		return chat.Message{}, false, err
+	}
 	if err := in.Validate(s.o.Limits, attachmentPrefix(caller.App, id)); err != nil {
 		return chat.Message{}, false, err
 	}
@@ -44,7 +48,7 @@ func (s *Service) Send(ctx context.Context, caller Caller, in SendInput) (chat.M
 	}
 	var sent chat.Message
 	duplicate := false
-	err := s.o.Store.Tx(ctx, func(ctx context.Context) error {
+	err = s.o.Store.Tx(ctx, func(ctx context.Context) error {
 		c, m, err := s.member(ctx, caller, id, true)
 		if err != nil {
 			return err
@@ -57,7 +61,19 @@ func (s *Service) Send(ctx context.Context, caller Caller, in SendInput) (chat.M
 		if !errors.Is(err, chat.ErrMessageNotFound) {
 			return err
 		}
-		sent, err = s.post(ctx, &c, chat.Message{SenderID: caller.User, Kind: in.Kind, ClientMsgID: in.ClientMsgID, Content: in.Content}, caller.Session)
+		if in.Content.MentionAll {
+			if err := s.o.Groups.CanMentionAll(c, m.Role); err != nil {
+				return err
+			}
+		}
+		if in.ReplyToSeq > 0 {
+			if err := s.replyable(ctx, c, m, in.ReplyToSeq); err != nil {
+				return err
+			}
+		}
+		sent, err = s.post(ctx, &c, chat.Message{
+			SenderID: caller.User, Kind: in.Kind, ClientMsgID: in.ClientMsgID, Content: in.Content, ReplyToSeq: in.ReplyToSeq,
+		}, caller.Session)
 		if err != nil {
 			return err
 		}
@@ -65,6 +81,25 @@ func (s *Service) Send(ctx context.Context, caller Caller, in SendInput) (chat.M
 		return err
 	})
 	return sent, duplicate, err
+}
+
+// replyable checks that m, a member of c, may answer the message at seq:
+// one that a member sent, that m can read and that is not recalled.
+func (s *Service) replyable(ctx context.Context, c chat.Conversation, m chat.Membership, seq int64) error {
+	if seq < m.JoinSeq || seq > c.MaxSeq {
+		return chat.ErrMessageNotFound
+	}
+	target, err := s.o.Store.Message(ctx, c.ID, seq)
+	if err != nil {
+		return err
+	}
+	switch {
+	case !target.Kind.Counts():
+		return chat.Invalid("reply_to_seq", "a reply answers a message that a member sent")
+	case target.Recalled:
+		return chat.Invalid("reply_to_seq", "the message was recalled")
+	}
+	return nil
 }
 
 // filter passes every text of content through the word filter.
@@ -242,13 +277,25 @@ func (s *Service) Recall(ctx context.Context, caller Caller, id, seq int64) (cha
 	return event, err
 }
 
-// Edit replaces the text of the caller's text message at seq; an Edit event
-// with a seq of its own tells the members.
-func (s *Service) Edit(ctx context.Context, caller Caller, id, seq int64, text string) (chat.Message, error) {
+// EditInput is the new text of a message, with its mentions, which replace
+// the message's.
+type EditInput struct {
+	Text       string
+	Mentions   []string
+	MentionAll bool
+}
+
+// Edit replaces the text and the mentions of the caller's text message at
+// seq; an Edit event with a seq of its own tells the members.
+func (s *Service) Edit(ctx context.Context, caller Caller, id, seq int64, in EditInput) (chat.Message, error) {
 	if err := s.checkChange(ctx, caller, id, seq); err != nil {
 		return chat.Message{}, err
 	}
-	content := chat.Content{Text: text}
+	mentions, err := chat.Mentions(in.Mentions, s.o.Limits.MaxMentions)
+	if err != nil {
+		return chat.Message{}, err
+	}
+	content := chat.Content{Text: in.Text, Mentions: mentions, MentionAll: in.MentionAll}
 	draft := chat.Draft{ClientMsgID: "edit", Kind: chat.Text, Content: content}
 	if err := draft.Validate(s.o.Limits, ""); err != nil {
 		return chat.Message{}, err
@@ -257,8 +304,8 @@ func (s *Service) Edit(ctx context.Context, caller Caller, id, seq int64, text s
 		return chat.Message{}, err
 	}
 	var event chat.Message
-	err := s.o.Store.Tx(ctx, func(ctx context.Context) error {
-		c, _, target, err := s.target(ctx, caller, id, seq)
+	err = s.o.Store.Tx(ctx, func(ctx context.Context) error {
+		c, m, target, err := s.target(ctx, caller, id, seq)
 		if err != nil {
 			return err
 		}
@@ -266,7 +313,13 @@ func (s *Service) Edit(ctx context.Context, caller Caller, id, seq int64, text s
 		if err := target.CanEdit(caller.User, s.o.EditWindow, now); err != nil {
 			return err
 		}
+		if content.MentionAll {
+			if err := s.o.Groups.CanMentionAll(c, m.Role); err != nil {
+				return err
+			}
+		}
 		target.Content.Text, target.EditedAt = content.Text, now
+		target.Content.Mentions, target.Content.MentionAll = content.Mentions, content.MentionAll
 		if err := s.o.Store.UpdateMessage(ctx, target); err != nil {
 			return err
 		}

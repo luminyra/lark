@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -265,7 +266,7 @@ func TestUseCasesSurviveFailures(t *testing.T) {
 	})
 	fx.faults(t, "Typing", func() error { return fx.svc.Typing(ctx, bob, direct.Conversation.ID, true) })
 	fx.faults(t, "Edit", func() error {
-		_, err := fx.svc.Edit(ctx, alice, direct.Conversation.ID, sent.Seq, "hello!")
+		_, err := fx.svc.Edit(ctx, alice, direct.Conversation.ID, sent.Seq, chats.EditInput{Text: "hello!"})
 		return err
 	})
 	fx.faults(t, "Recall", func() error {
@@ -420,9 +421,9 @@ func TestRefusals(t *testing.T) {
 	wantErr(t, "recall seq 0", err, chat.ErrInvalid)
 	_, err = fx.svc.Recall(ctx, alice, 0, 1)
 	wantErr(t, "recall without a conversation", err, chat.ErrInvalid)
-	_, err = fx.svc.Edit(ctx, alice, d, m.Seq, "")
+	_, err = fx.svc.Edit(ctx, alice, d, m.Seq, chats.EditInput{Text: ""})
 	wantErr(t, "edit to nothing", err, chat.ErrInvalid)
-	_, err = fx.svc.Edit(ctx, alice, d, m.Seq, "bad")
+	_, err = fx.svc.Edit(ctx, alice, d, m.Seq, chats.EditInput{Text: "bad"})
 	wantErr(t, "edit to a filtered word", err, chat.ErrRejected)
 	_, err = fx.svc.Recall(ctx, bob, d, m.Seq)
 	wantErr(t, "recall the peer's", err, chat.ErrForbidden)
@@ -620,7 +621,7 @@ func TestRecallErasesHistoryAndDownloads(t *testing.T) {
 	}
 	id := m.ConversationID
 	for _, v := range []string{"first edit", "final edit"} {
-		if _, err = s.Edit(ctx, a, id, m.Seq, v); err != nil {
+		if _, err = s.Edit(ctx, a, id, m.Seq, chats.EditInput{Text: v}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -790,5 +791,123 @@ func TestUserDeletedAfterPublishFailure(t *testing.T) {
 	got, err := fx.store.Message(ctx, msg.ConversationID, msg.Seq)
 	if err != nil || got.SenderID != "" || got.ClientMsgID != "" {
 		t.Fatal(got, err)
+	}
+}
+
+func TestMentionsAndReplies(t *testing.T) {
+	fx := setup(t, func(o *chats.Options) { o.Limits.MaxMentions = 3 })
+	ctx := t.Context()
+	alice, bob, dave := caller("alice"), caller("bob"), caller("dave")
+	g, err := fx.svc.CreateGroup(ctx, alice, chats.GroupInput{Name: "Team", MemberIDs: []string{"bob", "carol"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := g.Conversation.ID
+	send := func(who chats.Caller, d chat.Draft) (chat.Message, error) {
+		m, _, err := fx.svc.Send(ctx, who, chats.SendInput{ConversationID: id, Draft: d})
+		return m, err
+	}
+	mention := func(clientID string, ids []string, all bool) chat.Draft {
+		d := text(clientID, "hey")
+		d.Content.Mentions, d.Content.MentionAll = ids, all
+		return d
+	}
+
+	// Mentions are deduplicated and need not be members.
+	first, err := send(alice, mention("m1", []string{"bob", "agent:helper", "bob"}, false))
+	if err != nil || !slices.Equal(first.Content.Mentions, []string{"bob", "agent:helper"}) {
+		t.Fatalf("send %+v: %v", first.Content, err)
+	}
+	if n := fx.events.notices[len(fx.events.notices)-1]; !slices.Equal(n.Mentions, first.Content.Mentions) || n.MentionAll || !n.Mentioned("bob") {
+		t.Errorf("notice %+v", n)
+	}
+	_, err = send(alice, mention("m2", []string{"a b"}, false))
+	wantErr(t, "bad mention", err, chat.ErrInvalid)
+	_, err = send(alice, mention("m2", []string{"a", "b", "c", "d"}, false))
+	wantErr(t, "too many mentions", err, chat.ErrInvalid)
+
+	// Everyone: the owner and admins, in groups.
+	_, err = send(bob, mention("b1", nil, true))
+	wantErr(t, "a member mentions everyone", err, chat.ErrForbidden)
+	all, err := send(alice, mention("m3", nil, true))
+	if err != nil || !all.Content.MentionAll || !fx.events.notices[len(fx.events.notices)-1].MentionAll {
+		t.Fatalf("everyone: %+v, %v", all, err)
+	}
+	direct, err := fx.svc.CreateDirect(ctx, alice, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = fx.svc.Send(ctx, alice, chats.SendInput{ConversationID: direct.Conversation.ID, Draft: mention("d1", nil, true)})
+	wantErr(t, "everyone in a direct conversation", err, chat.ErrNotGroup)
+
+	// An attachment's caption mentions too.
+	img := chat.Draft{ClientMsgID: "i1", Kind: chat.Image, Content: chat.Content{
+		Attachment: &chat.Attachment{Key: fmt.Sprintf("app/%d/k", id), Caption: "@Bob"}, Mentions: []string{"bob"},
+	}}
+	if m, err := send(alice, img); err != nil || !slices.Equal(m.Content.Mentions, []string{"bob"}) {
+		t.Fatalf("image: %+v, %v", m, err)
+	}
+
+	// Replies answer a message that a member sent, which the replier can
+	// read and that is still there.
+	var reply chat.Message
+	fx.faults(t, "Send a reply", func() (err error) {
+		d := text("b2", "sure")
+		d.ReplyToSeq = first.Seq
+		reply, err = send(bob, d)
+		return err
+	})
+	if reply.ReplyToSeq != first.Seq {
+		t.Fatalf("reply %+v", reply)
+	}
+	replyTo := func(who chats.Caller, clientID string, seq int64) error {
+		d := text(clientID, "re")
+		d.ReplyToSeq = seq
+		_, err := send(who, d)
+		return err
+	}
+	wantErr(t, "reply to a system message", replyTo(bob, "b3", 1), chat.ErrInvalid)
+	wantErr(t, "reply to the future", replyTo(bob, "b3", 1000), chat.ErrMessageNotFound)
+	wantErr(t, "negative reply", replyTo(bob, "b3", -1), chat.ErrInvalid)
+	if _, err := fx.svc.Recall(ctx, alice, id, all.Seq); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, "reply to a recalled message", replyTo(bob, "b3", all.Seq), chat.ErrInvalid)
+	if _, err := fx.svc.AddMembers(ctx, alice, id, []string{"dave"}); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, "reply from before joining", replyTo(dave, "d1", first.Seq), chat.ErrMessageNotFound)
+
+	// An edit replaces the mentions; a recall erases them.
+	edit, err := fx.svc.Edit(ctx, alice, id, first.Seq, chats.EditInput{Text: "hey @Carol", Mentions: []string{"carol", "carol"}})
+	if err != nil || !slices.Equal(edit.Content.Mentions, []string{"carol"}) || edit.Content.Text != "hey @Carol" {
+		t.Fatalf("edit %+v: %v", edit, err)
+	}
+	_, err = fx.svc.Edit(ctx, alice, id, first.Seq, chats.EditInput{Text: "x", Mentions: []string{""}})
+	wantErr(t, "edit to a bad mention", err, chat.ErrInvalid)
+	_, err = fx.svc.Edit(ctx, bob, id, reply.Seq, chats.EditInput{Text: "all of you", MentionAll: true})
+	wantErr(t, "a member edits in everyone", err, chat.ErrForbidden)
+	pulled, err := fx.svc.Pull(ctx, bob, id, 0, 0, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bySeq := map[int64]chat.Message{}
+	for _, m := range pulled.Messages {
+		bySeq[m.Seq] = m
+	}
+	if m := bySeq[first.Seq]; !slices.Equal(m.Content.Mentions, []string{"carol"}) || m.EditedAt.IsZero() {
+		t.Errorf("edited %+v", m)
+	}
+	if m := bySeq[reply.Seq]; m.ReplyToSeq != first.Seq {
+		t.Errorf("pulled reply %+v", m)
+	}
+	if m := bySeq[all.Seq]; !m.Recalled || m.Content.MentionAll {
+		t.Errorf("recalled %+v", m)
+	}
+	if _, err := fx.svc.Edit(ctx, alice, id, first.Seq, chats.EditInput{Text: "nobody"}); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := fx.store.Message(ctx, id, first.Seq); err != nil || m.Content.Mentions != nil || m.Content.MentionAll {
+		t.Errorf("edited without mentions %+v: %v", m.Content, err)
 	}
 }

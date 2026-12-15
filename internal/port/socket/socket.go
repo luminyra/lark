@@ -183,7 +183,7 @@ func (h *Handler) recall(ctx context.Context, caller chats.Caller, r *chatv1.Rec
 }
 
 func (h *Handler) edit(ctx context.Context, caller chats.Caller, r *chatv1.EditMessageRequest) (*chatv1.EditMessageResponse, error) {
-	m, err := h.Chats.Edit(ctx, caller, r.GetConversationId(), r.GetSeq(), r.GetText())
+	m, err := h.Chats.Edit(ctx, caller, r.GetConversationId(), r.GetSeq(), wire.Edit(r))
 	if err != nil {
 		return nil, err
 	}

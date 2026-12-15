@@ -85,8 +85,10 @@ events:
 
 groups:
   max_members: 1000
+  members_can_mention_all: false   # true lets every member mention everyone, not just the owner and admins
 
 messages:
+  max_mentions: 50        # users one message may mention
   recall_window: 2m
   edit_window: 24h
 

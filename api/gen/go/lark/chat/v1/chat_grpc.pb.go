@@ -71,8 +71,8 @@ type ChatServiceClient interface {
 	Sync(ctx context.Context, in *SyncRequest, opts ...grpc.CallOption) (*SyncResponse, error)
 	// RecallMessage withdraws a message. Also over pier.
 	RecallMessage(ctx context.Context, in *RecallMessageRequest, opts ...grpc.CallOption) (*RecallMessageResponse, error)
-	// EditMessage replaces the text of the caller's text message. Also over
-	// pier.
+	// EditMessage replaces the text and the mentions of the caller's text
+	// message. Also over pier.
 	EditMessage(ctx context.Context, in *EditMessageRequest, opts ...grpc.CallOption) (*EditMessageResponse, error)
 	// CreateDirectConversation returns the caller's direct conversation with
 	// peer_id, creating it the first time.
@@ -382,8 +382,8 @@ type ChatServiceServer interface {
 	Sync(context.Context, *SyncRequest) (*SyncResponse, error)
 	// RecallMessage withdraws a message. Also over pier.
 	RecallMessage(context.Context, *RecallMessageRequest) (*RecallMessageResponse, error)
-	// EditMessage replaces the text of the caller's text message. Also over
-	// pier.
+	// EditMessage replaces the text and the mentions of the caller's text
+	// message. Also over pier.
 	EditMessage(context.Context, *EditMessageRequest) (*EditMessageResponse, error)
 	// CreateDirectConversation returns the caller's direct conversation with
 	// peer_id, creating it the first time.

@@ -98,7 +98,8 @@ type notice struct {
 // message's frame found it connected with the app in the foreground,
 // which then got the frame instead; one whose app is in the background,
 // or that is not connected at all, gets the notification as well. Members who muted
-// the conversation get none, and neither does the sender. PushKit tokens
+// the conversation get none, unless the message mentions them, by ID or
+// with everyone, and neither does the sender. PushKit tokens
 // (apns_voip) are for calls and get none either.
 //
 // Each notification collapses with the conversation's earlier ones, and
@@ -200,7 +201,7 @@ func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) 
 	for _, m := range members {
 		switch {
 		case only != "" && m.UserID != only, m.UserID == e.SenderID, m.JoinSeq > e.Seq:
-		case m.Muted:
+		case m.Muted && !e.Mentioned(m.UserID):
 			muted++
 		default:
 			users = append(users, m.UserID)

@@ -1,6 +1,7 @@
 package chats
 
 import (
+	"slices"
 	"time"
 
 	"github.com/luminyra/lark/internal/domain/chat"
@@ -65,6 +66,16 @@ type NotifyEvent struct {
 	// operator hides message content.
 	Preview string    `json:"preview,omitempty"`
 	At      time.Time `json:"at"`
+	// Mentions and MentionAll are the message's: a mentioned member gets
+	// the notification even with the conversation muted.
+	Mentions   []string `json:"mentions,omitempty"`
+	MentionAll bool     `json:"mention_all,omitempty"`
+}
+
+// Mentioned reports whether the message mentions user, by ID or with
+// everyone.
+func (e NotifyEvent) Mentioned(user string) bool {
+	return e.MentionAll || slices.Contains(e.Mentions, user)
 }
 
 // ConversationEvent tells other backends of a direct conversation created,

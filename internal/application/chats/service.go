@@ -86,6 +86,7 @@ func New(o Options) (*Service, error) {
 	}
 	o.Limits.MaxTextBytes = cmp.Or(o.Limits.MaxTextBytes, 16<<10)
 	o.Limits.MaxCustomBytes = cmp.Or(o.Limits.MaxCustomBytes, 32<<10)
+	o.Limits.MaxMentions = cmp.Or(o.Limits.MaxMentions, 50)
 	o.LargeGroup = cmp.Or(o.LargeGroup, 200)
 	o.SyncMargin = cmp.Or(o.SyncMargin, time.Minute)
 	o.SyncRetention = cmp.Or(o.SyncRetention, 30*24*time.Hour)
@@ -137,7 +138,10 @@ func (s *Service) post(ctx context.Context, c *chat.Conversation, m chat.Message
 	}
 	event := MessageEvent{App: c.App, Type: c.Type, Message: m, Session: session, Also: also}
 	if m.Kind.Counts() {
-		event.Notify = &NotifyEvent{App: c.App, ConversationID: c.ID, Seq: m.Seq, SenderID: m.SenderID, Kind: m.Kind, At: m.CreatedAt}
+		event.Notify = &NotifyEvent{
+			App: c.App, ConversationID: c.ID, Seq: m.Seq, SenderID: m.SenderID, Kind: m.Kind, At: m.CreatedAt,
+			Mentions: m.Content.Mentions, MentionAll: m.Content.MentionAll,
+		}
 		if !s.o.HidePreviews {
 			event.Notify.Preview = m.Content.Preview()
 		}

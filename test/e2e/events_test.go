@@ -254,3 +254,84 @@ func TestEventsWithoutContent(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestMentionsAndReplies follows mentions and a reply through every way
+// out of lark: the answer, frames, history, push notifications and events.
+func TestMentionsAndReplies(t *testing.T) {
+	e := start(t, settings{extra: "events:\n  enabled: true\n  interval: 100ms\n"})
+	e.ward.setTargets("carol", target("c1", "fcm", "tok-c1", ""))
+	g := e.group("alice", "bob", "carol")
+	id := g.GetConversationId()
+	path := func(s string) string { return fmt.Sprintf("/v1/conversations/%d%s", id, s) }
+	if status, _ := e.api("carol", http.MethodPost, path(":setMuted"), &chatv1.SetMutedRequest{Muted: true}, nil); status != http.StatusOK {
+		t.Fatal("mute")
+	}
+	b := e.backend("agents")
+	bob := e.connect("bob", "b1")
+
+	// Carol muted the group, but hears of a message that mentions her.
+	var sent chatv1.SendMessageResponse
+	e.must("alice", "a1", chatv1.Command_COMMAND_SEND_MESSAGE, &chatv1.SendMessageRequest{
+		ConversationId: id, ClientMsgId: "m1", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "@Carol @Helper look",
+		Mentions: []string{"carol", "agent:helper", "carol"},
+	}, &sent)
+	want := []string{"carol", "agent:helper"}
+	if m := sent.GetMessage(); m.GetSeq() != 2 || !slices.Equal(m.GetMentions(), want) {
+		t.Fatalf("sent %v", m)
+	}
+	if got := bob.message(2).GetMessage(); !slices.Equal(got.GetMentions(), want) {
+		t.Fatalf("frame %v", got)
+	}
+	if got := e.push.tokens(t, 1); !slices.Equal(got, []string{"fcm:tok-c1"}) {
+		t.Fatalf("pushed to %v", got)
+	}
+
+	// A reply, over HTTP, mentions no one: carol hears nothing.
+	var reply chatv1.SendMessageResponse
+	if status, problem := e.api("bob", http.MethodPost, path("/messages"), &chatv1.SendMessageRequest{
+		ClientMsgId: "r1", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "on it", ReplyToSeq: 2,
+	}, &reply); status != http.StatusOK || reply.GetMessage().GetReplyToSeq() != 2 {
+		t.Fatalf("reply: %d %v %v", status, problem, &reply)
+	}
+	e.push.none(t, 200*time.Millisecond)
+	err := e.call("bob", "b1", chatv1.Command_COMMAND_SEND_MESSAGE, &chatv1.SendMessageRequest{
+		ConversationId: id, ClientMsgId: "r2", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "@all", MentionAll: true,
+	}, nil)
+	if code(err) != "LARK_FORBIDDEN" {
+		t.Fatalf("a member mentions everyone: %v", err)
+	}
+	if status, _ := e.api("bob", http.MethodPost, path("/messages"), &chatv1.SendMessageRequest{
+		ClientMsgId: "r3", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "re", ReplyToSeq: 1,
+	}, nil); status != http.StatusBadRequest {
+		t.Fatalf("reply to a system message: %d", status)
+	}
+
+	// An edit replaces the mentions.
+	var edit chatv1.EditMessageResponse
+	if status, problem := e.api("alice", http.MethodPost, path("/messages/2:edit"), &chatv1.EditMessageRequest{
+		Text: "@Bob look", Mentions: []string{"bob"},
+	}, &edit); status != http.StatusOK || !slices.Equal(edit.GetEvent().GetMentions(), []string{"bob"}) {
+		t.Fatalf("edit: %d %v %v", status, problem, &edit)
+	}
+	var page chatv1.PullMessagesResponse
+	e.must("carol", "c1", chatv1.Command_COMMAND_PULL_MESSAGES, &chatv1.PullMessagesRequest{ConversationId: id, FromSeq: 2}, &page)
+	if ms := page.GetMessages(); len(ms) != 3 || !slices.Equal(ms[0].GetMentions(), []string{"bob"}) || ms[1].GetReplyToSeq() != 2 ||
+		!slices.Equal(ms[2].GetMentions(), []string{"bob"}) || ms[2].GetKind() != chatv1.MessageKind_MESSAGE_KIND_EDIT {
+		t.Fatalf("history %v", &page)
+	}
+
+	// Backends route on mentions and replies without parsing the text.
+	got := b.wait(4)
+	if want := []event.Type{event.ConversationCreated, event.MessageCreated, event.MessageCreated, event.MessageEdited}; !slices.Equal(types(got, id), want) {
+		t.Fatalf("events %v, want %v", types(got, id), want)
+	}
+	if m := got[1].message; !slices.Equal(m.Mentions, want) || !m.Mentioned("agent:helper") || m.ReplyToSeq != 0 {
+		t.Errorf("mentions %+v", m)
+	}
+	if m := got[2].message; m.Mentions != nil || m.ReplyToSeq != 2 {
+		t.Errorf("reply %+v", m)
+	}
+	if c := got[3].change; !slices.Equal(c.Mentions, []string{"bob"}) || c.TargetSeq != 2 {
+		t.Errorf("edit %+v", c)
+	}
+}

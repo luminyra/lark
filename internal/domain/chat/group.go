@@ -13,6 +13,9 @@ type GroupRules struct {
 	// MembersCanAdd lets every member add others; otherwise only the owner
 	// and admins may.
 	MembersCanAdd bool
+	// MembersCanMentionAll lets every member mention all the members of a
+	// group at once; otherwise only the owner and admins may.
+	MembersCanMentionAll bool
 }
 
 // MaxNameBytes bounds a group's name.
@@ -51,6 +54,19 @@ func Users(field string, ids []string, self string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// CanMentionAll reports whether a member of c with role may mention every
+// member at once: only in groups, by the owner and admins, or by anyone
+// with MembersCanMentionAll.
+func (r GroupRules) CanMentionAll(c Conversation, role Role) error {
+	if !c.IsGroup() {
+		return ErrNotGroup
+	}
+	if role == Owner || role == Admin || r.MembersCanMentionAll {
+		return nil
+	}
+	return ErrForbidden
 }
 
 // CanAdd reports whether a member with role may add members.
