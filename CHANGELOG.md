@@ -6,6 +6,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Clear sender idempotency keys during anonymization, preserve member pagination after departures, bound push fanout, batch badges and cleanup, validate object keys and expire node leases conservatively. Report gateway verification status.
+
 - Erase edit history on recall and require a live attachment or avatar reference for new download URLs. Migration 0004 clears historical edits and indexes these checks.
 
 ## [0.4.0] - 2026-12-15

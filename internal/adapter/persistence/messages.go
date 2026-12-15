@@ -107,7 +107,7 @@ func (s *Store) CountAt(ctx context.Context, conversation, seq int64) (int64, er
 }
 
 func (s *Store) Anonymize(ctx context.Context, conversation int64, user string) error {
-	_, err := s.db.Exec(ctx, "UPDATE messages SET sender_id = '' WHERE conversation_id = @c AND sender_id = @u",
+	_, err := s.db.Exec(ctx, "UPDATE messages SET sender_id = '', client_msg_id = NULL WHERE conversation_id = @c AND sender_id = @u",
 		cask.Args{"c": conversation, "u": user})
 	return err
 }
@@ -166,11 +166,19 @@ func (s *Store) LastChange(ctx context.Context, app, user string) (int64, error)
 }
 
 func (s *Store) DeleteChangesBefore(ctx context.Context, t time.Time) (int64, error) {
-	result, err := s.db.Exec(ctx, "DELETE FROM user_changes WHERE created_at < @t", cask.Args{"t": t})
-	if err != nil {
-		return 0, err
+	const batch = 1000
+	var total int64
+	for {
+		result, err := s.db.Exec(ctx, "DELETE FROM user_changes WHERE ctid IN (SELECT ctid FROM user_changes WHERE created_at < @t ORDER BY created_at LIMIT @batch FOR UPDATE SKIP LOCKED)", cask.Args{"t": t, "batch": batch})
+		if err != nil {
+			return total, err
+		}
+		n, err := result.RowsAffected()
+		total += n
+		if err != nil || n < batch {
+			return total, err
+		}
 	}
-	return result.RowsAffected()
 }
 
 func (s *Store) PutUser(ctx context.Context, app, user, name string) error {

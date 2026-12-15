@@ -86,7 +86,7 @@ func (s faultyStore) Members(ctx context.Context, conversation int64) ([]chat.Me
 	return s.next.Members(ctx, conversation)
 }
 
-func (s faultyStore) MemberPage(ctx context.Context, conversation int64, after string, limit int) ([]chat.Membership, error) {
+func (s faultyStore) MemberPage(ctx context.Context, conversation int64, after chats.MemberPosition, limit int) ([]chat.Membership, error) {
 	if err := s.f.fail(); err != nil {
 		return nil, err
 	}

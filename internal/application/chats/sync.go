@@ -36,9 +36,12 @@ type cursor struct {
 // tell old ones apart.
 const cursorVersion = "1."
 
-func (c cursor) encode() string {
-	data, _ := json.Marshal(c) //nolint:errchkjson // int64 fields alone: Marshal cannot fail
-	return cursorVersion + base64.RawURLEncoding.EncodeToString(data)
+func (c cursor) encode() (string, error) {
+	token, err := encodeToken(c)
+	if err != nil {
+		return "", err
+	}
+	return cursorVersion + token, nil
 }
 
 func decodeCursor(s string) (cursor, error) {
@@ -90,7 +93,8 @@ func (s *Service) Sync(ctx context.Context, caller Caller, encoded string, limit
 		if err != nil {
 			return SyncResult{}, err
 		}
-		return SyncResult{Cursor: cursor{Log: head, Since: now.UnixMicro()}.encode()}, nil
+		token, err := cursor{Log: head, Since: now.UnixMicro()}.encode()
+		return SyncResult{Cursor: token}, err
 	}
 	c, err := decodeCursor(encoded)
 	if err != nil {
@@ -130,8 +134,9 @@ func (s *Service) Sync(ctx context.Context, caller Caller, encoded string, limit
 	} else {
 		next.Since, next.Pass, next.AfterAt, next.AfterID = until.UnixMicro(), 0, 0, 0
 	}
-	result.Conversations, result.Cursor = active, next.encode()
-	return result, nil
+	result.Conversations = active
+	result.Cursor, err = next.encode()
+	return result, err
 }
 
 // Housekeep deletes the change log entries older than SyncRetention.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/luminyra/lark/internal/domain/chat"
 )
@@ -112,7 +113,7 @@ func (s *Service) CreateGroup(ctx context.Context, caller Caller, in GroupInput)
 // checkAvatar accepts an empty key, an avatar upload of the app, or an
 // upload of the conversation.
 func checkAvatar(app string, conversation int64, key string) error {
-	if key == "" || strings.HasPrefix(key, avatarPrefix(app)) || conversation != 0 && strings.HasPrefix(key, attachmentPrefix(app, conversation)) {
+	if key == "" || chat.ValidObjectKey(key) && (strings.HasPrefix(key, avatarPrefix(app)) || conversation != 0 && strings.HasPrefix(key, attachmentPrefix(app, conversation))) {
 		return nil
 	}
 	return chat.Invalid("avatar_key", "avatar_key must be an upload of this app")
@@ -312,10 +313,25 @@ func (s *Service) ListMembers(ctx context.Context, caller Caller, id int64, size
 	if err != nil {
 		return nil, "", err
 	}
-	var after string
+	var after MemberPosition
 	if token != "" {
 		if err := decodeToken(token, &after); err != nil {
-			return nil, "", err
+			// Accept existing user-only cursors while that membership still exists.
+			var legacy string
+			if decodeToken(token, &legacy) != nil || legacy == "" {
+				return nil, "", err
+			}
+			if _, _, err := s.member(ctx, caller, id, false); err != nil {
+				return nil, "", err
+			}
+			m, err := s.o.Store.Member(ctx, id, legacy)
+			if err != nil {
+				return nil, "", err
+			}
+			after = MemberPosition{m.JoinedAt, m.UserID}
+		}
+		if after.UserID == "" || after.JoinedAt.IsZero() {
+			return nil, "", chat.Invalid("page_token", "page_token is invalid")
 		}
 	}
 	if _, _, err := s.member(ctx, caller, id, false); err != nil {
@@ -326,8 +342,15 @@ func (s *Service) ListMembers(ctx context.Context, caller Caller, id int64, size
 		return members, "", err
 	}
 	members = members[:size]
-	next, err := encodeToken(members[size-1].UserID)
+	last := members[size-1]
+	next, err := encodeToken(MemberPosition{last.JoinedAt, last.UserID})
 	return members, next, err
+}
+
+// MemberPosition remains usable even after a member leaves.
+type MemberPosition struct {
+	JoinedAt time.Time
+	UserID   string
 }
 
 // AddMembers adds users to a group and returns those who were not members

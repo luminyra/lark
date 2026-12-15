@@ -302,7 +302,11 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `id_nodes` | The snowflake node leases |
 | `lark_delivery*`, `lark_push*` | The two outboxes, kept for `delivery.retention` and `push.retention` once relayed |
 
-**Probes.** `/livez` and `/readyz` on `internal.addr`. Readiness needs PostgreSQL and NATS.
+Member page tokens retain the join time and user ID, so paging can continue after the member leaves. Anonymizing a sender also removes their client message IDs. Attachment and avatar keys must be relative paths without empty or dot segments.
+
+Push delivery fetches unread counts in batches of up to 1,000 users and runs up to eight recipient lookups and sends per notice. A failed target lookup is retried for that recipient only. The retry rechecks membership and mute settings. If the outbox itself cannot persist a retry, the relay may redeliver the original notice.
+
+**Probes.** `/livez` and `/readyz` on `internal.addr`. Readiness needs PostgreSQL and NATS. The internal `GET /status` reports `identity_verification`. Missing gateway secrets produce a warning at startup and on every successful reload. Public Quay routes leave the client address unsigned, so the bearer token is used.
 
 **Metrics** (Prometheus on `/metrics`, or OTLP), along with the HTTP, gRPC, dove and database metrics of the libraries:
 

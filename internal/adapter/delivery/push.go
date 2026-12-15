@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/luminyra/beam"
@@ -25,7 +27,7 @@ type PushStore interface {
 	Conversation(ctx context.Context, app string, id int64) (chat.Conversation, error)
 	Members(ctx context.Context, conversation int64) ([]chat.Membership, error)
 	UserName(ctx context.Context, app, user string) (string, error)
-	Badge(ctx context.Context, app, user string) (int64, error)
+	Badges(ctx context.Context, app string, users []string) (map[string]int64, error)
 }
 
 // TargetCache holds users' push tokens, as *ward.Targets does.
@@ -133,6 +135,7 @@ var _ dove.Publisher = (*Push)(nil)
 
 // retry is a notification to send to one token again.
 type retry struct {
+	Member       *notice           `json:"member,omitempty"`
 	App          string            `json:"app"`
 	User         string            `json:"user"`
 	Target       beam.Target       `json:"target"`
@@ -173,6 +176,10 @@ func (p *Push) notify(ctx context.Context, payload []byte) error {
 	if err != nil {
 		return err
 	}
+	return p.deliver(ctx, e, "", 1)
+}
+
+func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) error {
 	sender := p.Senders[e.App]
 	if sender == nil {
 		return nil
@@ -192,7 +199,7 @@ func (p *Push) notify(ctx context.Context, payload []byte) error {
 	muted := 0
 	for _, m := range members {
 		switch {
-		case m.UserID == e.SenderID, m.JoinSeq > e.Seq:
+		case only != "" && m.UserID != only, m.UserID == e.SenderID, m.JoinSeq > e.Seq:
 		case m.Muted:
 			muted++
 		default:
@@ -211,12 +218,24 @@ func (p *Push) notify(ctx context.Context, payload []byte) error {
 	if err != nil {
 		return err
 	}
-	for _, user := range users {
-		if err := p.send(ctx, e.App, user, n, sender, foreground); err != nil {
-			return err
-		}
+	badges, err := p.Store.Badges(ctx, e.App, users)
+	if err != nil {
+		return err
 	}
-	return nil
+	// All common lookups are complete before the first send. Each failed
+	// lookup below can now be retried without repeating other recipients.
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 8)
+	failures := make([]error, len(users))
+	for i, user := range users {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			failures[i] = p.send(ctx, e, user, n, sender, foreground, badges[user], attempt)
+		})
+	}
+	wg.Wait()
+	return errors.Join(failures...)
 }
 
 // notification is what the members of c see of e: for a direct
@@ -256,10 +275,19 @@ func senderName(t ward.Target) string {
 	return t.Provider
 }
 
-func (p *Push) send(ctx context.Context, app, user string, n beam.Notification, sender Sender, foreground map[Session]bool) error {
+func (p *Push) send(ctx context.Context, e notice, user string, n beam.Notification, sender Sender, foreground map[Session]bool, badge int64, attempt int) error {
+	app := e.App
 	all, err := p.Targets.Get(ctx, app, user)
 	if err != nil {
-		return err
+		if attempt >= cmp.Or(p.MaxAttempts, 5) {
+			p.logger().WarnContext(ctx, "push recipient lookup given up", slog.Any("error", err))
+			return nil
+		}
+		if p.Stage == nil {
+			return err
+		}
+		e.Foreground = slices.DeleteFunc(slices.Clone(e.Foreground), func(s Session) bool { return s.User != user })
+		return p.stageRetry(ctx, retry{App: app, User: user, Member: &e, Attempt: attempt + 1}, p.now().Add(retryDelay(attempt)))
 	}
 	var targets []beam.Target
 	online := false
@@ -280,12 +308,8 @@ func (p *Push) send(ctx context.Context, app, user string, n beam.Notification, 
 		p.Metrics.Skipped(ctx, reason, 1)
 		return nil
 	}
-	badge, err := p.Store.Badge(ctx, app, user)
-	if err != nil {
-		return err
-	}
 	n.Badge = new(int(badge))
-	return p.handle(ctx, app, user, n, 1, sender.Send(ctx, n, targets...))
+	return p.handle(ctx, app, user, n, attempt, sender.Send(ctx, n, targets...))
 }
 
 // handle acts on the results of a send: it forgets refused tokens and
@@ -314,7 +338,7 @@ func (p *Push) handle(ctx context.Context, app, user string, n beam.Notification
 				p.logger().WarnContext(ctx, "push notification given up", slog.String("provider", r.Provider), slog.Any("error", r.Err))
 				continue
 			}
-			wait := max(r.RetryAfter, time.Duration(1<<attempt)*time.Second)
+			wait := max(r.RetryAfter, retryDelay(attempt))
 			if err := p.stageRetry(ctx, retry{App: app, User: user, Target: r.Target, Notification: n, Attempt: attempt + 1}, p.now().Add(wait)); err != nil {
 				return err
 			}
@@ -325,15 +349,21 @@ func (p *Push) handle(ctx context.Context, app, user string, n beam.Notification
 	return nil
 }
 
+func retryDelay(attempt int) time.Duration { return time.Second << min(max(attempt, 1), 12) }
+
 // stageRetry stages r, for the relay to send at.
 func (p *Push) stageRetry(ctx context.Context, r retry, at time.Time) error {
 	payload, err := json.Marshal(r)
 	if err != nil {
 		return err
 	}
-	sum := sha256.Sum256([]byte(r.Target.Provider + "\x00" + r.Target.Token))
+	key, prefix := r.Target.Provider+"\x00"+r.Target.Token, "t:"
+	if r.Member != nil {
+		key, prefix = r.App+"\x00"+r.User, "u:"
+	}
+	sum := sha256.Sum256([]byte(key))
 	return p.Stage(ctx, dove.Message{
-		Topic: TopicPushRetry, Key: "t:" + hex.EncodeToString(sum[:16]), Payload: payload,
+		Topic: TopicPushRetry, Key: prefix + hex.EncodeToString(sum[:16]), Payload: payload,
 		Headers: map[string]string{dove.HeaderContentType: "application/json"}, DeliverAt: at,
 	})
 }
@@ -342,6 +372,12 @@ func (p *Push) retry(ctx context.Context, payload []byte) error {
 	r, err := decode[retry](payload)
 	if err != nil {
 		return err
+	}
+	if r.Member != nil {
+		if r.User == "" || r.Member.App != r.App {
+			return dove.Permanent(errors.New("invalid member retry"))
+		}
+		return p.deliver(ctx, *r.Member, r.User, r.Attempt)
 	}
 	sender := p.Senders[r.App]
 	if sender == nil {

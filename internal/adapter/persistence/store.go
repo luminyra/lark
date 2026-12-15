@@ -197,12 +197,11 @@ func (s *Store) Members(ctx context.Context, conversation int64) ([]chat.Members
 	return members(pos), err
 }
 
-func (s *Store) MemberPage(ctx context.Context, conversation int64, after string, limit int) ([]chat.Membership, error) {
+func (s *Store) MemberPage(ctx context.Context, conversation int64, after chats.MemberPosition, limit int) ([]chat.Membership, error) {
 	pos, err := s.db.List[memberPO](ctx, `
 		SELECT `+memberColumns+` FROM members m
-		WHERE m.conversation_id = @c AND (@after = '' OR (m.joined_at, m.user_id) > (
-			SELECT a.joined_at, a.user_id FROM members a WHERE a.conversation_id = @c AND a.user_id = @after))
-		ORDER BY m.joined_at, m.user_id LIMIT @limit`, cask.Args{"c": conversation, "after": after, "limit": limit})
+		WHERE m.conversation_id = @c AND (@after = '' OR (m.joined_at, m.user_id) > (@joined,@after))
+		ORDER BY m.joined_at, m.user_id LIMIT @limit`, cask.Args{"c": conversation, "after": after.UserID, "joined": after.JoinedAt, "limit": limit})
 	return members(pos), err
 }
 
@@ -297,4 +296,27 @@ func (s *Store) Activity(ctx context.Context, app, user string, since, until tim
 		out[i] = po.domain()
 	}
 	return out, err
+}
+
+// Badges sums unmuted unread messages for a group of recipients.
+func (s *Store) Badges(ctx context.Context, app string, users []string) (map[string]int64, error) {
+	type row struct {
+		User  string `db:"user_id"`
+		Count int64  `db:"badge"`
+	}
+	badges := make(map[string]int64, len(users))
+	for len(users) > 0 {
+		n := min(1000, len(users))
+		rows, err := s.db.List[row](ctx, `SELECT m.user_id,sum(greatest(c.msg_count-m.read_count,0))::BIGINT AS badge
+ FROM members m JOIN conversations c ON c.id=m.conversation_id
+ WHERE m.app_id=@app AND m.user_id IN (@users) AND NOT m.muted GROUP BY m.user_id`, cask.Args{"app": app, "users": users[:n]})
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			badges[r.User] = r.Count
+		}
+		users = users[n:]
+	}
+	return badges, nil
 }

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,14 +45,15 @@ func (r *router) DeliverRoutes(_ context.Context, f moor.Frame, routes []moor.Ro
 }
 
 type store struct {
-	members []chat.Membership
-	conv    chat.Conversation
-	err     error
-	convErr error
-	names   map[string]string
-	nameErr error
-	badge   int64
-	badgeEr error
+	members    []chat.Membership
+	conv       chat.Conversation
+	err        error
+	convErr    error
+	names      map[string]string
+	nameErr    error
+	badge      int64
+	badgeEr    error
+	badgeCalls int
 }
 
 func (s *store) Members(context.Context, int64) ([]chat.Membership, error) { return s.members, s.err }
@@ -60,7 +63,14 @@ func (s *store) Conversation(context.Context, string, int64) (chat.Conversation,
 func (s *store) UserName(_ context.Context, _, user string) (string, error) {
 	return s.names[user], s.nameErr
 }
-func (s *store) Badge(context.Context, string, string) (int64, error) { return s.badge, s.badgeEr }
+func (s *store) Badges(_ context.Context, _ string, users []string) (map[string]int64, error) {
+	s.badgeCalls++
+	out := make(map[string]int64)
+	for _, u := range users {
+		out[u] = s.badge
+	}
+	return out, s.badgeEr
+}
 
 func msg(t *testing.T, topic string, v any) dove.Message {
 	t.Helper()
@@ -262,12 +272,16 @@ type locator struct {
 func (l *locator) Lookup(context.Context, ...string) ([]moor.Route, error) { return l.routes, l.err }
 
 type cache struct {
+	failed  string
 	targets map[string][]ward.Target
 	err     error
 	forgot  []string
 }
 
 func (c *cache) Get(_ context.Context, _, user string) ([]ward.Target, error) {
+	if user == c.failed && user != "" {
+		return nil, errDown
+	}
 	return c.targets[user], c.err
 }
 
@@ -287,12 +301,15 @@ func (u *unregisterer) Unregister(_ context.Context, _, provider, token string) 
 }
 
 type sender struct {
+	mu       sync.Mutex
 	sent     []beam.Notification
 	targets  []beam.Target
 	statuses map[string]beam.Status
 }
 
 func (s *sender) Send(_ context.Context, n beam.Notification, targets ...beam.Target) beam.Results {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	out := make(beam.Results, len(targets))
 	for i, t := range targets {
 		s.sent = append(s.sent, n)
@@ -414,7 +431,6 @@ func TestPush(t *testing.T) {
 		"conversation": func() { s.convErr = errDown },
 		"members":      func() { s.err = errDown },
 		"name":         func() { s.nameErr = errDown },
-		"targets":      func() { c.err = errDown },
 		"badge":        func() { s.badgeEr = errDown },
 	} {
 		s.convErr, s.err, s.nameErr, c.err, s.badgeEr = nil, nil, nil, nil, nil
@@ -424,7 +440,7 @@ func TestPush(t *testing.T) {
 			t.Errorf("%s failure: %v", name, err)
 		}
 	}
-	s.badgeEr = nil
+	s.convErr, s.err, s.nameErr, c.err, s.badgeEr = nil, nil, nil, nil, nil
 	p.Stage = func(context.Context, dove.Message) error { return errDown }
 	p.MaxAttempts = 0
 	if err := p.Publish(ctx, msg(t, TopicNotify, event)); !errors.Is(err, errDown) {
@@ -447,5 +463,69 @@ func TestPush(t *testing.T) {
 func TestFrameNegativeCommand(t *testing.T) {
 	if _, err := Frame(-1, &chatv1.MessagePush{}); err == nil {
 		t.Fatalf("negative command: %v", err)
+	}
+}
+
+func TestMemberRetry(t *testing.T) {
+	s := &store{conv: chat.Conversation{ID: 1, Type: chat.Group}, members: members("a", "b", "c", "d")}
+	c := &cache{failed: "c", targets: map[string][]ward.Target{}}
+	for _, user := range []string{"b", "c", "d"} {
+		c.targets[user] = []ward.Target{{Provider: "fcm", Token: user}}
+	}
+	b := &sender{}
+	var staged []dove.Message
+	p := newPush(s, c, b, &unregisterer{}, &staged)
+	event := notice{App: "app", ConversationID: 1, Seq: 2, SenderID: "a", Kind: chat.Image}
+	if err := p.Publish(t.Context(), msg(t, TopicNotify, event)); err != nil || s.badgeCalls != 1 || len(staged) != 1 || len(b.targets) != 2 {
+		t.Fatalf("targets %+v staged %d %v", b.targets, len(staged), err)
+	}
+	c.failed = ""
+	if err := p.Publish(t.Context(), staged[0]); err != nil || len(b.targets) != 3 || b.targets[2].Token != "c" {
+		t.Fatalf("retry %+v %v", b.targets, err)
+	}
+}
+
+type blockedTargets struct {
+	*cache
+	started chan struct{}
+	release chan struct{}
+}
+
+func (c blockedTargets) Get(ctx context.Context, _, _ string) ([]ward.Target, error) {
+	c.started <- struct{}{}
+	select {
+	case <-c.release:
+		return nil, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+func TestBoundedFanout(t *testing.T) {
+	s := &store{}
+	for i := range 16 {
+		s.members = append(s.members, chat.Membership{UserID: fmt.Sprint(i)})
+	}
+	c := blockedTargets{&cache{}, make(chan struct{}, 16), make(chan struct{})}
+	p := newPush(s, c.cache, &sender{}, &unregisterer{}, nil)
+	p.Targets = c
+	done := make(chan error, 1)
+	m := msg(t, TopicNotify, notice{App: "app", Seq: 2})
+	go func() { done <- p.Publish(t.Context(), m) }()
+	for range 8 {
+		select {
+		case <-c.started:
+		case <-time.After(time.Second):
+			close(c.release)
+			t.Fatal("fanout stalled")
+		}
+	}
+	select {
+	case <-c.started:
+		t.Error("more than eight workers")
+	case <-time.After(10 * time.Millisecond):
+	}
+	close(c.release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

@@ -13,6 +13,8 @@ import (
 	"encoding/pem"
 	"errors"
 	"flag"
+	"log/slog"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -285,5 +287,21 @@ func TestSenders(t *testing.T) {
 		if _, err := newSenders(cfg.Apps); err == nil {
 			t.Errorf("%s: broken provider accepted", name)
 		}
+	}
+}
+
+func TestGatewayVerificationStatus(t *testing.T) {
+	var buf bytes.Buffer
+	s := Service{logger: slog.New(slog.NewTextHandler(&buf, nil))}
+	for _, on := range []bool{false, true} {
+		s.verifiesGateway = on
+		s.warnUnsigned()
+		w := httptest.NewRecorder()
+		s.status(w, nil)
+		var b map[string]bool
+		if json.Unmarshal(w.Body.Bytes(), &b) != nil || len(b) != 1 || b["identity_verification"] != on || strings.Contains(buf.String(), "identity verification disabled") == on {
+			t.Fatal(w.Body, buf.String())
+		}
+		buf.Reset()
 	}
 }

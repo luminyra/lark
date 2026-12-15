@@ -39,16 +39,23 @@ func (l Leases) Source(ctx context.Context) ordo.NodeSource {
 	return func(_ context.Context, maxNode int64) (ordo.Lease, error) {
 		owner := rand.Text()
 		ttl := l.ttl()
-		node, err := l.take(ctx, owner, maxNode, ttl)
+		// PostgreSQL now() is measured from the start of the statement.
+		deadline := time.Now().Add(ttl - ttl/10)
+		takeCtx, cancel := context.WithDeadline(ctx, deadline)
+		defer cancel()
+		node, err := l.take(takeCtx, owner, maxNode, ttl)
 		if err != nil {
 			return ordo.Lease{}, err
+		}
+		if !time.Now().Before(deadline) {
+			return ordo.Lease{}, context.DeadlineExceeded
 		}
 		done := make(chan struct{})
 		stop := make(chan struct{})
 		stopped := make(chan struct{})
 		go func() {
 			defer close(stopped)
-			l.renew(ctx, node, owner, ttl, done, stop)
+			l.renew(ctx, node, owner, ttl, deadline, done, stop)
 		}()
 		release := func(ctx context.Context) error {
 			close(stop)
@@ -77,31 +84,44 @@ func (l Leases) take(ctx context.Context, owner string, maxNode int64, ttl time.
 	return node, err
 }
 
-func (l Leases) renew(ctx context.Context, node int64, owner string, ttl time.Duration, done, stop chan struct{}) {
+func (l Leases) renew(ctx context.Context, node int64, owner string, ttl time.Duration, deadline time.Time, done, stop chan struct{}) {
 	ticker := time.NewTicker(ttl / 3)
 	defer ticker.Stop()
-	deadline := time.Now().Add(ttl)
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
 	for {
 		select {
 		case <-stop:
+			return
+		case <-timer.C:
+			close(done)
 			return
 		case <-ctx.Done():
 			close(done)
 			return
 		case <-ticker.C:
 		}
-		renewCtx, cancel := context.WithTimeout(ctx, ttl/3)
+		started := time.Now()
+		if !started.Before(deadline) {
+			close(done)
+			return
+		}
+		renewCtx, cancel := context.WithTimeout(ctx, min(ttl/3, time.Until(deadline)))
 		result, err := l.DB.Exec(renewCtx, `
 			UPDATE id_nodes SET expires = now() + @ttl * interval '1 microsecond'
-			WHERE node = @node AND owner = @owner`, cask.Args{"node": node, "owner": owner, "ttl": ttl.Microseconds()})
+			WHERE node = @node AND owner = @owner AND expires > clock_timestamp()`, cask.Args{"node": node, "owner": owner, "ttl": ttl.Microseconds()})
 		cancel()
 		var n int64
 		if err == nil {
 			n, err = result.RowsAffected()
 		}
 		switch {
+		case !time.Now().Before(deadline):
+			close(done)
+			return
 		case err == nil && n == 1:
-			deadline = time.Now().Add(ttl)
+			deadline = started.Add(ttl - ttl/10)
+			timer.Reset(time.Until(deadline))
 		case err == nil:
 			l.logger().Error("node ID lease taken over", slog.Int64("node", node))
 			close(done)

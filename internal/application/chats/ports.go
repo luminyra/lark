@@ -50,8 +50,8 @@ type Store interface {
 	// joined.
 	Members(ctx context.Context, conversation int64) ([]chat.Membership, error)
 	// MemberPage reads up to limit memberships in the order they joined,
-	// after the one of the user after, if any.
-	MemberPage(ctx context.Context, conversation int64, after string, limit int) ([]chat.Membership, error)
+	// after the supplied position, if any.
+	MemberPage(ctx context.Context, conversation int64, after MemberPosition, limit int) ([]chat.Membership, error)
 	InsertMembers(ctx context.Context, members []chat.Membership) error
 	// UpdateMember writes the role and the muted and hidden flags of m.
 	UpdateMember(ctx context.Context, m chat.Membership) error

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"io/fs"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -159,14 +160,19 @@ func (d Draft) Validate(limits Limits, prefix string) error {
 	return Invalid("kind", "kind must be text, image, file, audio, video or custom")
 }
 
+// ValidObjectKey accepts relative object keys without empty or dot segments.
+func ValidObjectKey(key string) bool {
+	return key != "." && fs.ValidPath(key) && !strings.ContainsAny(key, "\\\x00")
+}
+
 func (a *Attachment) validate(limits Limits, prefix string) error {
 	if a == nil || a.Key == "" {
 		return Invalid("attachment.key", "attachment.key is required")
 	}
-	if !strings.HasPrefix(a.Key, prefix) {
+	if !ValidObjectKey(a.Key) || !strings.HasPrefix(a.Key, prefix) {
 		return Invalid("attachment.key", "attachment.key must be an upload of this conversation")
 	}
-	if a.ThumbnailKey != "" && !strings.HasPrefix(a.ThumbnailKey, prefix) {
+	if a.ThumbnailKey != "" && (!ValidObjectKey(a.ThumbnailKey) || !strings.HasPrefix(a.ThumbnailKey, prefix)) {
 		return Invalid("attachment.thumbnail_key", "attachment.thumbnail_key must be an upload of this conversation")
 	}
 	if a.Size < 0 || a.Width < 0 || a.Height < 0 || a.DurationMS < 0 {

@@ -654,3 +654,75 @@ func TestRecallErasesHistoryAndDownloads(t *testing.T) {
 		}
 	}
 }
+
+func TestAnonymizeSameClientID(t *testing.T) {
+	fx := setup(t, nil)
+	s := fx.svc
+	ctx := t.Context()
+	group, err := s.CreateGroup(ctx, caller("owner"), chats.GroupInput{Name: "test", MemberIDs: []string{"bob", "carol"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := group.Conversation.ID
+	for _, user := range []string{"bob", "carol"} {
+		if _, _, err := s.Send(ctx, caller(user), chats.SendInput{ConversationID: id, Draft: text("same", "hi")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	badges, err := fx.store.(*persistence.Store).Badges(ctx, "app", []string{"owner", "bob", "carol"})
+	if err != nil || badges["owner"] != 2 {
+		t.Fatalf("badges %v %v", badges, err)
+	}
+	for _, user := range []string{"bob", "carol"} {
+		if err := s.UserDeleted(ctx, "app", user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ms, err := fx.store.Messages(ctx, id, 1, 1, 100, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, m := range ms {
+		if m.Kind == chat.Text {
+			count++
+			if m.SenderID != "" || m.ClientMsgID != "" {
+				t.Fatal(m)
+			}
+		}
+	}
+	if count != 2 {
+		t.Fatal(count)
+	}
+}
+func TestMemberPageAfterLeave(t *testing.T) {
+	s := setup(t, nil).svc
+	ctx := t.Context()
+	group, err := s.CreateGroup(ctx, caller("alice"), chats.GroupInput{Name: "test", MemberIDs: []string{"bob", "carol"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := group.Conversation.ID
+	list, next, err := s.ListMembers(ctx, caller("carol"), id, 1, "")
+	if err != nil || next == "" {
+		t.Fatal(err)
+	}
+	if err := s.Leave(ctx, caller(list[0].UserID), id); err != nil {
+		t.Fatal(err)
+	}
+	list, _, err = s.ListMembers(ctx, caller("carol"), id, 4, next)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("after leave: %+v %v", list, err)
+	}
+}
+
+func TestHousekeepBatches(t *testing.T) {
+	db := dbtest.DB(t)
+	if _, err := db.Exec(t.Context(), "INSERT INTO user_changes (app_id,user_id,seq,type,conversation_id,data,created_at) SELECT 'app','a',n,1,1,'{}',now()-interval '1 day' FROM generate_series(1,2001) n"); err != nil {
+		t.Fatal(err)
+	}
+	n, err := persistence.New(db).DeleteChangesBefore(t.Context(), time.Now())
+	if err != nil || n != 2001 {
+		t.Fatalf("deleted %d %v", n, err)
+	}
+}

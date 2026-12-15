@@ -67,3 +67,21 @@ func TestLeases(t *testing.T) {
 		t.Error("defaults")
 	}
 }
+
+func TestNeverReviveExpiredLease(t *testing.T) {
+	db := dbtest.DB(t)
+	ctx := t.Context()
+	l, err := (Leases{DB: db, TTL: 300 * time.Millisecond}).Source(ctx)(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Release(ctx)
+	if _, err := db.Exec(ctx, "UPDATE id_nodes SET expires=now() WHERE node=@node", cask.Args{"node": l.Node}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-l.Done:
+	case <-time.After(time.Second):
+		t.Error("renewed expired lease")
+	}
+}

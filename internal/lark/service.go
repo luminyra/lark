@@ -2,6 +2,7 @@ package lark
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -42,9 +43,10 @@ import (
 // housekeeping, ward's events, the socket responder and the API server.
 // The container closes the resources after Run returns.
 type Service struct {
-	lifecycle *srv.App
-	webhook   *webhook
-	logger    *slog.Logger
+	lifecycle       *srv.App
+	webhook         *webhook
+	logger          *slog.Logger
+	verifiesGateway bool
 }
 
 // Watch reloads live while the service runs and applies the webhook secrets
@@ -57,6 +59,7 @@ func (s *Service) Watch(live *conf.Live[Config]) {
 			s.logger.Error("configuration not applied", slog.Any("error", err))
 			return
 		}
+		s.warnUnsigned()
 		s.logger.Info("configuration reloaded")
 	})
 	live.OnError(func(err error) {
@@ -67,6 +70,16 @@ func (s *Service) Watch(live *conf.Live[Config]) {
 		s.logger.Error("configuration not reloaded; the previous one stays", slog.Any("error", err))
 	})
 	s.lifecycle.Add(srv.Worker("config", live.Run))
+}
+
+func (s *Service) warnUnsigned() {
+	if !s.verifiesGateway {
+		s.logger.Warn("lark: gateway identity verification disabled")
+	}
+}
+func (s *Service) status(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]bool{"identity_verification": s.verifiesGateway})
 }
 
 // Run serves until ctx ends, then shuts down gracefully.
@@ -86,14 +99,16 @@ func registerService(c *ioc.Container) {
 			}
 			return nil
 		})
-		s := &Service{lifecycle: lifecycle, webhook: &webhook{events: allEvents(service), logger: logger}, logger: logger}
+		s := &Service{verifiesGateway: len(cfg.Auth.GatewaySecrets) > 0, lifecycle: lifecycle, webhook: &webhook{events: allEvents(service), logger: logger}, logger: logger}
 		if err := s.webhook.apply(cfg.Ward.Webhook); err != nil {
 			return nil, srv.UsageError(err)
 		}
 
+		s.warnUnsigned()
 		addrs := map[string]func() net.Addr{}
 		if !cfg.Internal.Disabled {
 			internal := lifecycle.InternalServer(cfg.Internal.Addr, map[string]http.Handler{
+				"GET /status":                   http.HandlerFunc(s.status),
 				"GET /metrics":                  c.Need[*telemetry.Instruments]().PrometheusHandler(),
 				"POST " + cfg.Ward.Webhook.Path: s.webhook,
 			})
