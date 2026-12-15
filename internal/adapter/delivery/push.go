@@ -31,7 +31,7 @@ type PushStore interface {
 // TargetCache holds users' push tokens, as *ward.Targets does.
 type TargetCache interface {
 	Get(ctx context.Context, app, user string) ([]ward.Target, error)
-	Forget(ctx context.Context, app, user string)
+	Forget(ctx context.Context, app, user string) error
 }
 
 // Unregisterer tells ward of a token that its push service refused, as
@@ -297,7 +297,9 @@ func (p *Push) handle(ctx context.Context, app, user string, n beam.Notification
 		switch r.Status {
 		case beam.Unregistered:
 			if !forgot {
-				p.Targets.Forget(ctx, app, user)
+				if err := p.Targets.Forget(ctx, app, user); err != nil {
+					p.logger().WarnContext(ctx, "push cache invalidation failed", slog.Any("error", err))
+				}
 				forgot = true
 			}
 			provider := r.Provider

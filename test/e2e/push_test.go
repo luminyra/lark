@@ -13,6 +13,9 @@ import (
 
 	"github.com/luminyra/beam"
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
+	targets "github.com/luminyra/lark/internal/adapter/ward"
+	memonats "github.com/luminyra/memo/nats"
+	wardsdk "github.com/luminyra/ward/sdk"
 )
 
 // tokens collects the tokens of the next n sends.
@@ -208,15 +211,42 @@ func TestWardEvents(t *testing.T) {
 		t.Fatalf("first push to %s", s.Token)
 	}
 
+	// Another replica has a warm cache but no JetStream consumer.
+	client, err := targets.Dial(wardsdk.ClientConfig{Address: e.ward.grpc.Addr, Insecure: true, SecretKeys: map[string]string{appID: secretKey}}, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	bus, err := memonats.NewBroadcaster(e.nc, memonats.BroadcasterConfig{Name: "lark.push_targets"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer, err := targets.SharedTargets(client, 10, time.Hour, bus)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	token := func() string {
+		got, err := peer.Get(t.Context(), appID, "bob")
+		if err != nil || len(got) != 1 {
+			t.Fatal(got, err)
+		}
+		return got[0].Token
+	}
+	if token() != "old" {
+		t.Fatal("cold replica")
+	}
 	// A session that ends over NATS drops the cached tokens.
 	e.ward.setTargets("bob", target("b2", "fcm", "new", ""))
 	e.event("session.ended", map[string]any{"userId": "bob", "sessionId": "b1", "reason": "logout"})
+	eventually(t, "peer sees replacement", func() bool { return token() == "new" })
 	eventually(t, "tokens read again", func() bool { return pushesTo(e, g, "new") })
 
 	// A user's new name, then their deletion.
 	e.event("user.updated", map[string]any{"user": map[string]any{"userId": "alice", "username": "ali"}})
 	e.ward.setTargets("bob", target("b2", "fcm", "newer", ""))
 	e.event("session.push_tokens_changed", map[string]any{"userId": "bob", "sessionId": "b2", "providers": []string{"fcm"}})
+	eventually(t, "peer sees registered token", func() bool { return token() == "newer" })
 	eventually(t, "name and tokens", func() bool {
 		e.send("alice", "a1", g.GetConversationId(), "n"+strconv.FormatInt(time.Now().UnixNano(), 10), "hi")
 		s := e.push.next(t)

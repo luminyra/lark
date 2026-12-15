@@ -8,6 +8,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Erase edit history on recall and require a live attachment or avatar reference for new download URLs. Migration 0004 clears historical edits and indexes these checks.
 
+## [0.4.0] - 2026-12-15
+
+- Share the durable ward session consumer across replicas. Grant Core NATS publish and subscribe on `memo.invalidate.lark.push_targets` for invalidation. Old per-replica consumers expire after inactivity.
+
 ## [0.3.2] - 2026-12-15
 
 ### Fixed

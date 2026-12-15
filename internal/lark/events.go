@@ -2,8 +2,6 @@ package lark
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -39,17 +37,15 @@ func userEvents(service *chats.Service) ward.Events {
 	}}
 }
 
-// sessionEvents drop the push tokens that this replica cached of a user
+// sessionEvents drop the push tokens that replicas cached of a user
 // whose session ended or whose tokens changed.
 func sessionEvents(service *chats.Service) ward.Events {
 	return ward.Events{
 		SessionEnded: func(ctx context.Context, m event.Message[event.SessionData]) error {
-			service.SessionEnded(ctx, m.Data.AppID, m.Data.UserID)
-			return nil
+			return service.SessionEnded(ctx, m.Data.AppID, m.Data.UserID)
 		},
 		PushTokensChanged: func(ctx context.Context, m event.Message[event.PushTokensData]) error {
-			service.PushTokensChanged(ctx, m.Data.AppID, m.Data.UserID)
-			return nil
+			return service.PushTokensChanged(ctx, m.Data.AppID, m.Data.UserID)
 		},
 	}
 }
@@ -67,20 +63,13 @@ type subscription struct {
 	topic  string
 	group  string
 	events ward.Events
-	// own makes the durable consumer this replica's alone: it starts with
-	// new events, and the server deletes it once the replica is gone.
-	own bool
 }
 
-// eventWorkers consume ward's events over NATS: the user events once across
-// the replicas, in the group of ward.events.group, and the session events on
-// every replica, each in a group of its own.
+// eventWorkers share one durable per subject across all replicas.
 func eventWorkers(cfg WardEvents, js jetstream.JetStream, service *chats.Service, logger *slog.Logger) []srv.Component {
-	suffix := make([]byte, 6)
-	_, _ = rand.Read(suffix)
 	subs := []subscription{
 		{name: "ward-user-events", topic: cfg.SubjectPrefix + ".user.>", group: cfg.Group, events: userEvents(service)},
-		{name: "ward-session-events", topic: cfg.SubjectPrefix + ".session.>", group: cfg.Group + "-cache-" + hex.EncodeToString(suffix), events: sessionEvents(service), own: true},
+		{name: "ward-session-events", topic: cfg.SubjectPrefix + ".session.>", group: cfg.Group, events: sessionEvents(service)},
 	}
 	var out []srv.Component
 	for _, s := range subs {
@@ -89,10 +78,6 @@ func eventWorkers(cfg WardEvents, js jetstream.JetStream, service *chats.Service
 	}
 	return out
 }
-
-// inactiveThreshold is how long the server keeps a replica's own consumer
-// after the replica stops fetching.
-const inactiveThreshold = 10 * time.Minute
 
 type eventWorker struct {
 	stream          string
@@ -106,12 +91,6 @@ type eventWorker struct {
 // starts with NATS, then consumes until ctx ends.
 func (w *eventWorker) run(ctx context.Context) error {
 	cfg := dovenats.Config{JS: w.js, Stream: w.stream}
-	if w.sub.own {
-		cfg.Consumer = func(c *jetstream.ConsumerConfig) {
-			c.DeliverPolicy = jetstream.DeliverNewPolicy
-			c.InactiveThreshold = inactiveThreshold
-		}
-	}
 	delay := w.retry
 	var src *dovenats.Source
 	for {

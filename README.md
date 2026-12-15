@@ -166,7 +166,9 @@ ward publishes every change to an app's users and sessions to the JetStream stre
 | Consumer | Subjects | Shared by | lark |
 | --- | --- | --- | --- |
 | `ward.events.group`, `lark` | `ward.events.user.>` | All replicas, durable | `user.created`, `user.updated`: keeps the user's display name, for notifications. `user.deleted`: removes the user from their conversations, and with `users.on_delete: anonymize` also clears their ID from their messages |
-| `lark-cache-<random>` | `ward.events.session.>` | One replica each, new events only, removed 10 minutes after the replica goes | `session.ended`, `session.push_tokens_changed`: drops the user's cached push tokens on that replica |
+| `ward.events.group`, `lark` | `ward.events.session.>` | All replicas, durable | `session.ended`, `session.push_tokens_changed` invalidate cached targets on all replicas |
+
+One replica handles each session event and broadcasts the app and user key through Core NATS. Allow publishing and subscribing on `memo.invalidate.lark.push_targets`. Webhooks use the same invalidation path. Token values stay local. Delivery is best effort, so `ward.targets_ttl` bounds reuse after message loss and reconnect clears local targets.
 
 An event that fails is redelivered with a growing delay, up to 10 times. ward creates the stream; until it exists, lark retries the consumers in the background and serves as usual. Set `ward.events.disabled` to read no events.
 

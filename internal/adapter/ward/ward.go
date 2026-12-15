@@ -100,7 +100,13 @@ func (t *Targets) Cost() int64 { return t.cache.Cost() }
 
 // NewTargets caches up to capacity users' tokens from source for ttl.
 func NewTargets(source Source, capacity int, ttl time.Duration) (*Targets, error) {
+	return SharedTargets(source, capacity, ttl, nil)
+}
+
+// SharedTargets broadcasts committed token changes to all replicas.
+func SharedTargets(source Source, capacity int, ttl time.Duration, bus memo.Broadcaster) (*Targets, error) {
 	cache, err := memo.New(memo.Config[userKey, []Target]{
+		Broadcaster: bus, Codec: memo.Codec[userKey, []Target]{Key: func(k userKey) string { return k.app + "\x00" + k.user }},
 		Capacity: capacity, TTL: ttl, Jitter: 0.1,
 		Loader: func(ctx context.Context, keys []userKey) (map[userKey][]Target, error) {
 			out := make(map[userKey][]Target, len(keys))
@@ -126,8 +132,10 @@ func (t *Targets) Get(ctx context.Context, app, user string) ([]Target, error) {
 	return targets, err
 }
 
-// Forget drops a user's entry on this replica.
-func (t *Targets) Forget(_ context.Context, app, user string) { t.cache.Delete(userKey{app, user}) }
+// Forget drops a user's entry on every replica.
+func (t *Targets) Forget(ctx context.Context, app, user string) error {
+	return t.cache.Invalidate(ctx, userKey{app, user})
+}
 
 // Close releases the cache.
 func (t *Targets) Close() error { return t.cache.Close() }

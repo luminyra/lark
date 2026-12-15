@@ -36,7 +36,7 @@ func TestEventWorkerWaitsForTheStream(t *testing.T) {
 	var log lockedBuffer
 	logger := slog.New(slog.NewTextHandler(&log, nil))
 	w := &eventWorker{stream: "WARD_EVENTS", js: js, logger: logger, retry: 5 * time.Millisecond, maxRetry: 10 * time.Millisecond,
-		sub: subscription{topic: "ward.events.session.>", group: "lark-cache-test", own: true}}
+		sub: subscription{topic: "ward.events.session.>", group: "lark"}}
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)

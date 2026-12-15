@@ -143,8 +143,7 @@ type WardEvents struct {
 	// SubjectPrefix is ward's nats.subject_prefix.
 	SubjectPrefix string `yaml:"subject_prefix" env:"SUBJECT_PREFIX" default:"ward.events"`
 	// Group is the durable consumer group of lark's replicas, which share
-	// the user events. Each replica also reads the session events alone,
-	// in a group of its own named after this one.
+	// both user and session events.
 	Group string `yaml:"group" env:"GROUP" default:"lark"`
 }
 
