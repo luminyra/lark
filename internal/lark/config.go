@@ -4,12 +4,18 @@ package lark
 
 import (
 	"cmp"
+	"encoding/base64"
+	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/luminyra/beam/apns"
@@ -24,52 +30,52 @@ import (
 	"github.com/luminyra/lark/internal/adapter/filter"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/seal"
+	"github.com/luminyra/seal/pass"
 	"github.com/luminyra/silo"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/srv"
 	"github.com/luminyra/veto"
 )
 
-// Config is the whole configuration. It applies at start; a change needs a
-// restart, except the word lists, which reload as filter.reload says.
+// Config is the whole configuration. lark reloads it while it runs, but only
+// the webhook secrets under ward.webhook take effect at once; a change to any
+// other setting, tagged reload:"restart", is logged and waits for the next
+// start. The word lists reload on their own, as filter.reload says.
 type Config struct {
 	// Apps are the ward apps lark serves. Each has its own users and
 	// conversations.
-	Apps     []App           `yaml:"apps"`
-	Auth     Auth            `yaml:"auth" env:"AUTH"`
+	Apps     []App           `yaml:"apps" reload:"restart"`
+	Auth     Auth            `yaml:"auth" env:"AUTH" reload:"restart"`
 	Ward     Ward            `yaml:"ward" env:"WARD"`
-	Database cask.PoolConfig `yaml:"database" env:"DATABASE"`
-	NATS     NATS            `yaml:"nats" env:"NATS"`
-	HTTP     HTTP            `yaml:"http" env:"HTTP"`
-	GRPC     GRPC            `yaml:"grpc" env:"GRPC"`
-	Internal Internal        `yaml:"internal" env:"INTERNAL"`
-	Delivery Delivery        `yaml:"delivery" env:"DELIVERY"`
-	Push     Push            `yaml:"push" env:"PUSH"`
-	Groups   Groups          `yaml:"groups" env:"GROUPS"`
-	Messages Messages        `yaml:"messages" env:"MESSAGES"`
-	Filter   Filter          `yaml:"filter" env:"FILTER"`
-	Limits   Limits          `yaml:"limits" env:"LIMITS"`
-	Uploads  Uploads         `yaml:"uploads" env:"UPLOADS"`
+	Database cask.PoolConfig `yaml:"database" env:"DATABASE" reload:"restart"`
+	NATS     NATS            `yaml:"nats" env:"NATS" reload:"restart"`
+	HTTP     HTTP            `yaml:"http" env:"HTTP" reload:"restart"`
+	GRPC     GRPC            `yaml:"grpc" env:"GRPC" reload:"restart"`
+	Internal Internal        `yaml:"internal" env:"INTERNAL" reload:"restart"`
+	Delivery Delivery        `yaml:"delivery" env:"DELIVERY" reload:"restart"`
+	Push     Push            `yaml:"push" env:"PUSH" reload:"restart"`
+	Groups   Groups          `yaml:"groups" env:"GROUPS" reload:"restart"`
+	Messages Messages        `yaml:"messages" env:"MESSAGES" reload:"restart"`
+	Filter   Filter          `yaml:"filter" env:"FILTER" reload:"restart"`
+	Limits   Limits          `yaml:"limits" env:"LIMITS" reload:"restart"`
+	Uploads  Uploads         `yaml:"uploads" env:"UPLOADS" reload:"restart"`
 	// Storage is the bucket of attachments. Without it, uploads are off.
-	Storage   *silo.Config     `yaml:"storage"`
-	Sync      Sync             `yaml:"sync" env:"SYNC"`
-	Users     Users            `yaml:"users" env:"USERS"`
-	IDs       IDs              `yaml:"ids" env:"IDS"`
-	Log       sl.Config        `yaml:"log" env:"LOG"`
-	Telemetry telemetry.Config `yaml:"telemetry" env:"TELEMETRY"`
-	Lifecycle srv.Config       `yaml:"lifecycle" env:"LIFECYCLE"`
+	Storage   *silo.Config     `yaml:"storage" reload:"restart"`
+	Sync      Sync             `yaml:"sync" env:"SYNC" reload:"restart"`
+	Users     Users            `yaml:"users" env:"USERS" reload:"restart"`
+	IDs       IDs              `yaml:"ids" env:"IDS" reload:"restart"`
+	Log       sl.Config        `yaml:"log" env:"LOG" reload:"restart"`
+	Telemetry telemetry.Config `yaml:"telemetry" env:"TELEMETRY" reload:"restart"`
+	Lifecycle srv.Config       `yaml:"lifecycle" env:"LIFECYCLE" reload:"restart"`
 }
 
 // App is a ward app that lark serves.
 type App struct {
 	// ID is the app's ID, the aud of its access tokens.
 	ID string `yaml:"id"`
-	// SecretKey is one of the app's ward secret keys, with which lark reads
-	// push tokens.
+	// SecretKey is one of the app's ward secret keys (sk_...), with which
+	// lark reads push tokens over ward's gRPC API.
 	SecretKey string `yaml:"secret_key" secret:"true"`
-	// WebhookSecrets verify the app's webhooks (whsec_...). List the new
-	// one first while rotating.
-	WebhookSecrets []string `yaml:"webhook_secrets" secret:"true"`
 	// Push sends the app's push notifications. Each provider is optional;
 	// tokens of a provider that is not set get none.
 	Push AppPush `yaml:"push"`
@@ -86,57 +92,111 @@ type AppPush struct {
 	WNS         *wns.Config  `yaml:"wns"`
 }
 
-// Auth verifies ward's access tokens.
+// Auth says who may call lark: users with ward's access tokens, and the
+// callers that a gateway in front, quay over HTTP or pier over NATS, vouches
+// for in signed Identity-* headers.
 type Auth struct {
-	// Issuer is ward's issuer setting.
+	// Issuer is ward's issuer setting. ward's keys are read from
+	// <issuer>/.well-known/jwks.json, unless JWKSURL says otherwise.
 	Issuer string `yaml:"issuer" env:"ISSUER" required:"true"`
-	// JWKSURL serves ward's keys, such as https://auth.example.com/.well-known/jwks.json.
-	JWKSURL    string          `yaml:"jwks_url" env:"JWKS_URL" required:"true"`
-	JWKS       seal.JWKSConfig `yaml:"jwks" env:"JWKS"`
-	Algorithms []string        `yaml:"algorithms" env:"ALGORITHMS"`
-	Leeway     time.Duration   `yaml:"leeway" env:"LEEWAY" default:"30s"`
+	// JWKSURL, when set, is where lark fetches ward's keys instead, such as
+	// ward's internal address, http://ward:8080/.well-known/jwks.json.
+	JWKSURL string          `yaml:"jwks_url" env:"JWKS_URL"`
+	JWKS    seal.JWKSConfig `yaml:"jwks" env:"JWKS"`
+	Leeway  time.Duration   `yaml:"leeway" env:"LEEWAY" default:"30s"`
+	// GatewaySecrets are the secrets with which quay and pier sign the
+	// Identity-* headers, each base64 of at least 32 bytes. A request that
+	// carries a signature is taken as the gateway says. Several allow
+	// rotation. Empty accepts access tokens over HTTP and gRPC alone, and
+	// takes pier's unsigned headers as they come.
+	GatewaySecrets []string `yaml:"gateway_secrets" env:"GATEWAY_SECRETS" secret:"true"`
 }
 
-// Ward is where lark reads push tokens.
+// Ward is where lark reads push tokens and hears of users and sessions.
 type Ward struct {
-	// URL is ward's base URL.
-	URL     string        `yaml:"url" env:"URL" required:"true"`
-	Timeout time.Duration `yaml:"timeout" env:"TIMEOUT" default:"5s"`
-	// TargetsTTL is how long a user's push tokens are cached. A token a
-	// device registers is used after at most this long, unless ward
-	// tells lark of the change with a session.push_tokens_changed webhook.
-	TargetsTTL time.Duration `yaml:"targets_ttl" env:"TARGETS_TTL" default:"1m"`
+	// Address is ward's gRPC address, host:port. Required when an app has a
+	// secret key.
+	Address string `yaml:"address" env:"ADDRESS" reload:"restart"`
+	// Insecure calls ward without TLS, inside a private network only.
+	Insecure bool          `yaml:"insecure" env:"INSECURE" reload:"restart"`
+	Timeout  time.Duration `yaml:"timeout" env:"TIMEOUT" default:"5s" reload:"restart"`
+	// TargetsTTL is how long a user's push tokens are cached. ward's
+	// session events drop a user's entry at once; without them, a token a
+	// device registers is used after at most this long.
+	TargetsTTL time.Duration `yaml:"targets_ttl" env:"TARGETS_TTL" default:"1m" reload:"restart"`
 	// TargetsCapacity bounds the users whose tokens are cached.
-	TargetsCapacity int `yaml:"targets_capacity" env:"TARGETS_CAPACITY" default:"100000"`
+	TargetsCapacity int `yaml:"targets_capacity" env:"TARGETS_CAPACITY" default:"100000" reload:"restart"`
+	// Events are ward's events over NATS JetStream.
+	Events WardEvents `yaml:"events" env:"EVENTS" reload:"restart"`
+	// Webhook receives ward's webhooks on the internal listener.
+	Webhook Webhook `yaml:"webhook" env:"WEBHOOK"`
+}
+
+// WardEvents reads the events that ward publishes to NATS JetStream, with
+// its nats setting, on the NATS that lark uses.
+type WardEvents struct {
+	// Disabled turns them off, for a ward that does not publish to this
+	// NATS; use webhooks then.
+	Disabled bool `yaml:"disabled" env:"DISABLED"`
+	// Stream is ward's stream.
+	Stream string `yaml:"stream" env:"STREAM" default:"WARD_EVENTS"`
+	// SubjectPrefix is ward's nats.subject_prefix.
+	SubjectPrefix string `yaml:"subject_prefix" env:"SUBJECT_PREFIX" default:"ward.events"`
+	// Group is the durable consumer group of lark's replicas, which share
+	// the user events. Each replica also reads the session events alone,
+	// in a group of its own named after this one.
+	Group string `yaml:"group" env:"GROUP" default:"lark"`
+}
+
+// Webhook receives ward's webhooks, for deployments where ward does not
+// publish to lark's NATS. Only the replica that a webhook reaches drops its
+// cached push tokens; the others drop them within ward.targets_ttl.
+type Webhook struct {
+	// Path is where ward posts, on the internal listener.
+	Path string `yaml:"path" env:"PATH" default:"/hooks/ward" reload:"restart"`
+	// Secrets are the whsec_ secrets of webhooks that take the events of
+	// every app lark serves. Secrets and AppSecrets reload at once.
+	Secrets []string `yaml:"secrets" env:"SECRETS" secret:"true"`
+	// AppSecrets are the whsec_ secrets of each app's own webhooks, by app
+	// ID.
+	AppSecrets map[string][]string `yaml:"app_secrets" secret:"true"`
+}
+
+// Configured reports whether a secret is set, which turns the webhook on.
+func (w Webhook) Configured() bool {
+	if len(w.Secrets) > 0 {
+		return true
+	}
+	for _, s := range w.AppSecrets {
+		if len(s) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // NATS carries requests from pier, frames to pier's nodes, routes, rate
-// limits and cache invalidations.
+// limits and, with ward.events, ward's events.
 type NATS struct {
 	URL       string `yaml:"url" env:"URL" default:"nats://127.0.0.1:4222"`
 	CredsFile string `yaml:"creds_file" env:"CREDS_FILE"`
 	// RPCPrefix and Subject make the subject of lark's requests,
 	// <rpc_prefix>.<subject>, as pier's service 1 names it.
-	RPCPrefix string `yaml:"rpc_prefix" env:"RPC_PREFIX" default:"im.rpc"`
+	RPCPrefix string `yaml:"rpc_prefix" env:"RPC_PREFIX" default:"im.rpc"` // pier.DefaultRPCPrefix
 	Subject   string `yaml:"subject" env:"SUBJECT" default:"chat"`
 	// Queue is the queue group of lark's replicas.
 	Queue string `yaml:"queue" env:"QUEUE" default:"lark"`
 	// Concurrency bounds the requests a replica answers at once.
 	Concurrency int `yaml:"concurrency" env:"CONCURRENCY" default:"64"`
 	// PushPrefix comes before pier's node IDs, as in pier.
-	PushPrefix string `yaml:"push_prefix" env:"PUSH_PREFIX" default:"im.push"`
+	PushPrefix string `yaml:"push_prefix" env:"PUSH_PREFIX" default:"im.push"` // pier.DefaultPushPrefix
 	// RoutesBucket is pier's routes bucket.
-	RoutesBucket string `yaml:"routes_bucket" env:"ROUTES_BUCKET" default:"moor_routes"`
-	// ForgetSubject tells the replicas to drop a user's cached push
-	// tokens.
-	ForgetSubject string `yaml:"forget_subject" env:"FORGET_SUBJECT" default:"lark.targets.forget"`
+	RoutesBucket string `yaml:"routes_bucket" env:"ROUTES_BUCKET" default:"moor_routes"` // pier.DefaultRoutesBucket
 }
 
-// HTTP serves the HTTP/JSON API and ward's webhooks.
+// HTTP serves the HTTP/JSON API.
 type HTTP struct {
 	Addr string `yaml:"addr" env:"ADDR" default:":8080"`
-	// WebhookPath is where pier or ward posts ward's webhooks.
-	WebhookPath string `yaml:"webhook_path" env:"WEBHOOK_PATH" default:"/hooks/ward"`
 	// TrustedProxies are the proxies whose X-Forwarded-For is believed.
 	TrustedProxies []netip.Prefix `yaml:"trusted_proxies" env:"TRUSTED_PROXIES"`
 }
@@ -146,8 +206,8 @@ type GRPC struct {
 	Addr string `yaml:"addr" env:"ADDR" default:":9090"`
 }
 
-// Internal serves /metrics, /livez and /readyz, which clients must not
-// reach.
+// Internal serves /metrics, /livez, /readyz and ward's webhooks, which
+// clients must not reach.
 type Internal struct {
 	Addr     string `yaml:"addr" env:"ADDR" default:":9100"`
 	Disabled bool   `yaml:"disabled" env:"DISABLED"`
@@ -291,19 +351,44 @@ func Decode(data []byte, v any) error { return yaml.Unmarshal(data, v) }
 
 // Program returns how lark loads its configuration: from a Consul key when
 // LARK_CONSUL_KEY is set, then the file that -config or LARK_CONFIG names,
-// then LARK_ variables.
-func Program(lookup func(string) (string, bool)) conf.Program {
+// then LARK_ variables; and the triggers that reload it besides SIGHUP.
+func Program(lookup func(string) (string, bool)) (conf.Program, []conf.Trigger) {
 	if lookup == nil {
 		lookup = os.LookupEnv
 	}
 	program := conf.Program{Name: "lark", Decode: Decode, Keys: "yaml", Env: true, Lookup: lookup}
-	if key, ok := lookup("LARK_CONSUL_KEY"); ok && key != "" {
-		kv := consul.KVConfig{Key: key}
-		kv.Addr, _ = lookup("LARK_CONSUL_ADDR")
-		kv.Token, _ = lookup("LARK_CONSUL_TOKEN")
-		program.Sources = []conf.Source{consul.KV(kv, Decode)}
+	key, ok := lookup("LARK_CONSUL_KEY")
+	if !ok || key == "" {
+		return program, nil
 	}
-	return program
+	kv := consul.KVConfig{Key: key}
+	kv.Addr, _ = lookup("LARK_CONSUL_ADDR")
+	kv.Token, _ = lookup("LARK_CONSUL_TOKEN")
+	program.Sources = []conf.Source{consul.KV(kv, Decode)}
+	return program, []conf.Trigger{consul.Changes(kv)}
+}
+
+// Load reads and validates the configuration once, for lark check.
+func Load(args []string, lookup func(string) (string, bool), out io.Writer) (Config, error) {
+	program, _ := Program(lookup)
+	program.Output = out
+	cfg, err := program.Load[Config](args)
+	if err != nil && !errors.Is(err, flag.ErrHelp) {
+		return cfg, srv.UsageError(err)
+	}
+	return cfg, err
+}
+
+// WatchConfig loads the configuration and returns it live: it reloads on
+// SIGHUP and when the Consul key changes, once Run runs.
+func WatchConfig(args []string, lookup func(string) (string, bool), out io.Writer) (*conf.Live[Config], error) {
+	program, triggers := Program(lookup)
+	program.Output = out
+	live, err := program.Watch[Config](args, append(triggers, conf.Signal(syscall.SIGHUP))...)
+	if err != nil && !errors.Is(err, flag.ErrHelp) {
+		return nil, srv.UsageError(err)
+	}
+	return live, err
 }
 
 // AppIDs returns the IDs of the apps.
@@ -315,26 +400,13 @@ func (c *Config) AppIDs() []string {
 	return ids
 }
 
-// WebhookSecrets returns the parsed webhook secrets of each app.
-func (c *Config) WebhookSecrets() (map[string][]hail.Secret, error) {
-	out := map[string][]hail.Secret{}
-	for _, a := range c.Apps {
-		for _, s := range a.WebhookSecrets {
-			secret, err := hail.ParseSecret(s)
-			if err != nil {
-				return nil, err
-			}
-			out[a.ID] = append(out[a.ID], secret)
-		}
-	}
-	return out, nil
-}
-
-// SecretKeys returns the ward secret key of each app.
+// SecretKeys returns the ward secret key of each app that has one.
 func (c *Config) SecretKeys() map[string]string {
 	out := map[string]string{}
 	for _, a := range c.Apps {
-		out[a.ID] = a.SecretKey
+		if a.SecretKey != "" {
+			out[a.ID] = a.SecretKey
+		}
 	}
 	return out
 }
@@ -375,10 +447,8 @@ func (c *Config) Validate() error {
 			p.add(field+".id", "is listed twice")
 		}
 		seen[a.ID] = true
-		for j, s := range a.WebhookSecrets {
-			if _, err := hail.ParseSecret(s); err != nil {
-				p.add(at(field+".webhook_secrets", j), "must be a webhook secret (whsec_...)")
-			}
+		if a.SecretKey != "" && !strings.HasPrefix(a.SecretKey, "sk_") {
+			p.add(field+".secret_key", "must be a secret key that ward issued, starting with sk_")
 		}
 		push := a.Push
 		if push.APNs != nil {
@@ -403,9 +473,8 @@ func (c *Config) Validate() error {
 	if !c.Internal.Disabled {
 		p.address("internal.addr", c.Internal.Addr)
 	}
-	if !strings.HasPrefix(c.HTTP.WebhookPath, "/") {
-		p.add("http.webhook_path", "must start with /")
-	}
+	c.validateAuth(&p)
+	c.validateWard(&p, seen)
 	if c.Delivery.FullPushLimit < 1 {
 		p.add("delivery.full_push_limit", "must be positive")
 	}
@@ -454,4 +523,100 @@ func (c *Config) Validate() error {
 		return nil
 	}
 	return &veto.Error{Violations: p.list}
+}
+
+func (c *Config) validateAuth(p *problems) {
+	if u, err := url.Parse(c.Auth.Issuer); err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" {
+		p.add("auth.issuer", "must be ward's public URL, such as https://auth.example.com")
+	}
+	if c.Auth.JWKSURL != "" {
+		if u, err := url.Parse(c.Auth.JWKSURL); err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" {
+			p.add("auth.jwks_url", "must be an http or https URL")
+		}
+	}
+	p.check("auth.jwks", c.Auth.JWKS.Validate())
+	if c.Auth.Leeway < 0 {
+		p.add("auth.leeway", "must not be negative")
+	}
+	for i, s := range c.Auth.GatewaySecrets {
+		if b, err := decodeSecret(s); err != nil || len(b) < pass.MinSecretSize {
+			p.add(at("auth.gateway_secrets", i), "must be base64 of at least %d bytes", pass.MinSecretSize)
+		}
+	}
+}
+
+func (c *Config) validateWard(p *problems, apps map[string]bool) {
+	w := c.Ward
+	if len(c.SecretKeys()) > 0 {
+		p.address("ward.address", w.Address)
+	}
+	if w.Timeout <= 0 {
+		p.add("ward.timeout", "must be positive")
+	}
+	if w.TargetsTTL <= 0 || w.TargetsCapacity < 1 {
+		p.add("ward.targets_ttl", "targets_ttl and targets_capacity must be positive")
+	}
+	if e := w.Events; !e.Disabled {
+		if !validToken(e.Stream) {
+			p.add("ward.events.stream", "must be a stream name without '.', '*', '>' or spaces")
+		}
+		if !validSubject(e.SubjectPrefix) {
+			p.add("ward.events.subject_prefix", "must be a NATS subject without wildcards")
+		}
+		if !validToken(e.Group) {
+			p.add("ward.events.group", "must be a name without '.', '*', '>' or spaces")
+		}
+	}
+	h := w.Webhook
+	if !strings.HasPrefix(h.Path, "/") {
+		p.add("ward.webhook.path", "must start with /")
+	}
+	for i, s := range h.Secrets {
+		if _, err := hail.ParseSecret(s); err != nil {
+			p.add(at("ward.webhook.secrets", i), "must be a webhook secret (whsec_...)")
+		}
+	}
+	for app, secrets := range h.AppSecrets {
+		field := "ward.webhook.app_secrets." + app
+		if !apps[app] {
+			p.add(field, "names no app in apps")
+		}
+		for i, s := range secrets {
+			if _, err := hail.ParseSecret(s); err != nil {
+				p.add(at(field, i), "must be a webhook secret (whsec_...)")
+			}
+		}
+	}
+	if h.Configured() && c.Internal.Disabled {
+		p.add("ward.webhook", "is served on the internal listener, which is disabled")
+	}
+}
+
+// decodeSecret decodes base64, standard or URL-safe, padded or not, as
+// ward's SDK reads gateway secrets.
+func decodeSecret(s string) ([]byte, error) {
+	s = strings.TrimSpace(s)
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		if b, err := enc.DecodeString(s); err == nil {
+			return b, nil
+		}
+	}
+	return nil, errors.New("not base64")
+}
+
+// validToken reports whether s is a non-empty NATS subject token.
+func validToken(s string) bool {
+	return s != "" && !strings.ContainsFunc(s, func(r rune) bool {
+		return r <= ' ' || r == '.' || r == '*' || r == '>' || r > 0x7e
+	})
+}
+
+// validSubject reports whether s is a NATS subject of literal tokens.
+func validSubject(s string) bool {
+	for t := range strings.SplitSeq(s, ".") {
+		if !validToken(t) {
+			return false
+		}
+	}
+	return true
 }

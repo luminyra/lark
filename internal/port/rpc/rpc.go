@@ -4,9 +4,10 @@ package rpc
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
+	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/luminyra/errs"
@@ -16,8 +17,11 @@ import (
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/seal"
+	"github.com/luminyra/seal/pass"
 	"github.com/luminyra/trans"
 	"github.com/luminyra/trans/rpc/mw"
+	ward "github.com/luminyra/ward/sdk"
+	"google.golang.org/grpc/metadata"
 )
 
 // ErrorDomain qualifies lark's error reasons.
@@ -60,46 +64,72 @@ func ToPublic(err error) error {
 	return errs.Wrap(ErrorDomain.Error(status, code, message), err.Error())
 }
 
-// Auth finds the caller of an authenticated call from ward's claims.
+// Auth authenticates calls and finds their caller: by the Identity-*
+// headers that quay signed, when Gateway is set and a call carries a
+// signature, and else by ward's access token.
 type Auth struct {
-	// Apps are the app IDs lark serves; the first that a token's audience
-	// names is the caller's app.
+	// Apps are the app IDs lark serves.
 	Apps []string
+	// Verifier checks access tokens and, with gateway secrets, the
+	// signed identity headers.
+	Verifier *ward.Verifier
+	// Gateway says that Verifier has gateway secrets.
+	Gateway bool
 }
 
-// Caller returns the caller of a call that seal authenticated.
+// IdentityHeaders are the headers that carry a gateway's signed identity,
+// which the HTTP gateway passes on to the RPCs.
+var IdentityHeaders = []string{
+	pass.HeaderIssuer, pass.HeaderSubject, pass.HeaderApp, pass.HeaderSession, pass.HeaderDevice,
+	pass.HeaderPlatform, pass.HeaderRoles, pass.HeaderOrg, pass.HeaderOrgRoles, pass.HeaderScopes,
+	pass.HeaderAuthMethod, pass.HeaderClientIP, pass.HeaderSignature,
+}
+
+// Authenticate fits mw.Authenticate: it verifies the signed identity in the
+// call's metadata or its Bearer authorization, and returns a context that
+// ward.FromContext reads the caller from.
+func (a Auth) Authenticate(ctx context.Context, authorization string) (context.Context, error) {
+	md, _ := metadata.FromIncomingContext(ctx)
+	if !a.Gateway || len(md.Get(pass.HeaderSignature)) == 0 {
+		return a.Verifier.Authenticate(ctx, authorization)
+	}
+	id, err := a.Verifier.ReadIdentity(metadataCarrier(md))
+	if err != nil {
+		return ctx, err
+	}
+	p := id.Pass()
+	return pass.WithIdentity(seal.WithClaims(ctx, p.Claims()), p), nil
+}
+
+// metadataCarrier adapts gRPC metadata, whose keys are lower case, for
+// pass. A key present more than once returns its values joined by line
+// feeds, which pass refuses.
+type metadataCarrier metadata.MD
+
+func (m metadataCarrier) Get(name string) string {
+	return strings.Join(metadata.MD(m).Get(name), "\n")
+}
+
+func (m metadataCarrier) Set(name, value string) { metadata.MD(m).Set(name, value) }
+
+func (m metadataCarrier) Del(name string) { metadata.MD(m).Delete(name) }
+
+func (m metadataCarrier) Keys() []string { return slices.Collect(maps.Keys(m)) }
+
+// Caller returns the caller of an authenticated call.
 func (a Auth) Caller(ctx context.Context) (chats.Caller, error) {
-	claims, ok := seal.FromContext(ctx)
-	if !ok {
+	id, ok := ward.FromContext(ctx)
+	if !ok || !slices.Contains(a.Apps, id.AppID) {
 		return chats.Caller{}, errNoApp
 	}
-	c := chats.Caller{User: claims.Subject}
-	for _, aud := range claims.Audience {
-		if slices.Contains(a.Apps, aud) {
-			c.App = aud
-			break
-		}
-	}
-	if c.App == "" {
-		return chats.Caller{}, errNoApp
-	}
-	c.Session = rawString(claims.Raw, "sid")
-	c.Device = rawString(claims.Raw, "device_id")
-	c.Platform = rawString(claims.Raw, "platform")
-	return c, nil
+	return chats.Caller{App: id.AppID, User: id.UserID, Session: id.SessionID, Device: id.DeviceID, Platform: id.Platform}, nil
 }
 
-func rawString(raw map[string]json.RawMessage, key string) string {
-	var s string
-	_ = json.Unmarshal(raw[key], &s)
-	return s
-}
-
-// Middleware returns the server's middleware: authentication with
-// ward's access tokens, the request log and the error mapping.
-func Middleware(verifier *seal.Verifier, logger *slog.Logger) []mw.Server {
+// Middleware returns the server's middleware: authentication, the request
+// log and the error mapping.
+func Middleware(auth Auth, logger *slog.Logger) []mw.Server {
 	return []mw.Server{
-		mw.Authenticate(verifier.Authenticate),
+		mw.Authenticate(auth.Authenticate),
 		mw.Log(logger, mw.LogConfig{}),
 		mw.Authorize(seal.RequireScopes),
 		mw.MapErrors(ToPublic),

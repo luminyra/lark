@@ -39,7 +39,7 @@ lark needs PostgreSQL, the NATS cluster that pier uses with JetStream on, and a 
 
 ```sh
 make dev                        # Writes deploy/lark.local.yaml and stops
-$EDITOR deploy/lark.local.yaml  # The app's ID and a secret key from ward
+$EDITOR deploy/lark.local.yaml  # The app's ID, its sk_ secret key and ward's address
 make dev                        # lark on :8080 (HTTP), :9090 (gRPC) and :9100 (metrics, probes)
 ```
 
@@ -75,10 +75,10 @@ The same message over pier is command `0x00010001` with a `SendMessageRequest` p
                                        ▼            │
                                      lark ── PostgreSQL ── outbox relays ──┘
                                        │                         └── beam ── APNs / FCM / WNS
- ward ── webhooks ── pier ─────────────┘   ward ── push tokens ──┘
+ ward ── events ── NATS ───────────────┘   ward ── push tokens ──┘
 ```
 
-1. A request comes in over pier, as a [dove](https://github.com/luminyra/dove) request on `im.rpc.chat` in queue group `lark`, or over HTTP or gRPC with a ward access token checked against ward's JWKS with [seal](https://github.com/luminyra/seal).
+1. A request comes in over pier, as a [dove](https://github.com/luminyra/dove) request on `im.rpc.chat` in queue group `lark` with the caller in signed `Identity-*` headers, or over HTTP or gRPC with a ward access token that ward's [SDK](https://github.com/luminyra/ward/tree/main/sdk) checks against ward's keys, or the `Identity-*` headers of a gateway such as [quay](https://github.com/luminyra/quay). See [Callers](#callers).
 2. lark writes the change in one PostgreSQL transaction: the message with the conversation's next number, taken from its row, the conversation's counters, the changes to the members' logs, and the events to deliver, in an outbox table.
 3. Right after the commit, the replica wakes its delivery relay, which forwards the staged events in commit order. For a message, it looks up the members' connections once with a [moor](https://github.com/luminyra/moor) locator, delivers the frame over those routes to the pier nodes that hold them, and stages a push notification for the members it did not find in the foreground in a second outbox. The push relay sends notifications with [beam](https://github.com/luminyra/beam).
 4. Devices that missed a frame, or were offline, sync and pull the messages they lack.
@@ -152,7 +152,7 @@ Frames are addressed to `<app>:<user>`, the key pier registers each connection u
 
 Each recipient's sessions get a notification unless they have a connection with the app in the foreground. The delivery relay decides it from the same lookup of routes that carried the frame, so each device gets the frame, the notification or, connected in the background, both. Muted members get none, and neither does the sender.
 
-- **Tokens** come from ward's push targets, read with the app's secret key and cached for `ward.targets_ttl`, a minute by default. A `session.ended` webhook drops the user's cached tokens on every replica, and so does `session.push_tokens_changed`, which ward v0.5.0 and later send when a session's push tokens change.
+- **Tokens** come from ward's push targets, read with the app's secret key and cached for `ward.targets_ttl`, a minute by default. ward's `session.ended` and `session.push_tokens_changed` events drop the user's cached tokens on every replica.
 - **Content** is the sender's name and the text, or a word from `push.texts` for attachments, with the group's name as the title in groups. Set `push.hide_previews` to send `push.texts.hidden` instead.
 - **Collapsing.** Notifications of one conversation share a collapse key and a thread, so each replaces the last on the device, and the badge is the user's unread count over the conversations they did not mute.
 - **Failures.** A token that its service reports as unregistered is dropped and reported to ward, which deletes it. A retryable failure is staged again for that token, to be sent after a growing delay, or the delay the service asked for, up to `push.max_attempts` times. The push outbox holds it until then.
@@ -161,16 +161,16 @@ Each app configures its own APNs, APNs sandbox, FCM and WNS credentials. A token
 
 ## Hearing from ward
 
-ward has one webhook URL per app, which points at pier. Set pier's `webhook.forward_url` to lark's `http.webhook_path`, `/hooks/ward`, and put the app's secret in `apps[].webhook_secrets`. lark verifies every webhook with [hail](https://github.com/luminyra/hail):
+ward publishes every change to an app's users and sessions to the JetStream stream `WARD_EVENTS`, on `ward.events.<type>`, when its `nats.url` is set. Point it at the NATS that lark and pier use. lark reads the events with ward's SDK through two consumers:
 
-| Webhook | lark |
-| --- | --- |
-| `user.created`, `user.updated` | Keeps the user's display name, for notifications |
-| `user.deleted` | Removes the user from their conversations. With `users.on_delete: anonymize` it also clears their ID from their messages |
-| `session.ended` | Drops the user's cached push tokens on every replica |
-| `session.push_tokens_changed` | The same. ward v0.5.0 and later send it when a session's push tokens change (data: `appId`, `userId`, `sessionId`, `providers`) |
+| Consumer | Subjects | Shared by | lark |
+| --- | --- | --- | --- |
+| `ward.events.group`, `lark` | `ward.events.user.>` | All replicas, durable | `user.created`, `user.updated`: keeps the user's display name, for notifications. `user.deleted`: removes the user from their conversations, and with `users.on_delete: anonymize` also clears their ID from their messages |
+| `lark-cache-<random>` | `ward.events.session.>` | One replica each, new events only, removed 10 minutes after the replica goes | `session.ended`, `session.push_tokens_changed`: drops the user's cached push tokens on that replica |
 
-lark answers every other verified webhook with 204 and ignores it.
+An event that fails is redelivered with a growing delay, up to 10 times. ward creates the stream; until it exists, lark retries the consumers in the background and serves as usual. Set `ward.events.disabled` to read no events.
+
+A ward that does not share lark's NATS can send webhooks instead. Add a webhook for the app in ward that points at lark's internal listener, `POST /hooks/ward` on `internal.addr` (`ward.webhook.path`), through whatever route your network gives ward to it, and put its secret in `ward.webhook.secrets`, or in `ward.webhook.app_secrets.<app>` for one app. lark verifies each with [hail](https://github.com/luminyra/hail) and handles every event type above. The secrets reload without a restart. Without any, the path answers 404. The public `http.addr` serves no webhook.
 
 ## API
 
@@ -186,7 +186,12 @@ The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1)
 | `0x00010006` | RecallMessage | `RecallMessageRequest` → `RecallMessageResponse` |
 | `0x00010007` | EditMessage | `EditMessageRequest` → `EditMessageResponse` |
 
-lark trusts the `Pier-*` headers that pier sets, so only pier and lark may publish on `im.rpc.>`. Enforce that with NATS accounts or permissions. lark answers only apps in `apps`.
+### Callers
+
+lark answers only apps in `apps`, for users that a gateway or a ward access token names:
+
+- **Over pier**, pier sets `Pier-Command`, `Pier-Method`, `Pier-Request-Id` and the other headers of [pier's API](https://github.com/luminyra/pier/tree/main/api), and puts the caller in [seal](https://github.com/luminyra/seal)'s `Identity-*` headers: user, app, session, device and platform. With `auth.gateway_secrets` set to pier's `auth.identity.secret`, lark refuses headers that the secret did not sign, with `LARK_UNAUTHENTICATED`. Without it lark takes the headers as they come, so only pier and lark may publish on `im.rpc.>`; enforce that with NATS accounts or permissions.
+- **Over HTTP and gRPC**, lark takes a ward access token in `Authorization: Bearer`, checked against the keys at `<auth.issuer>/.well-known/jwks.json`, or at `auth.jwks_url`. Behind quay, which checks the token itself, lark takes the `Identity-*` headers that quay signs with one of `auth.gateway_secrets` instead, and refuses a signature that none of them made with 401. Headers without a signature fall back to the access token.
 
 The whole service, `lark.chat.v1.ChatService`, is also served over gRPC on `grpc.addr` and as HTTP/JSON on `http.addr`, with `Authorization: Bearer <access token>`:
 
@@ -212,6 +217,7 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 
 | Code | HTTP | Meaning |
 | --- | --- | --- |
+| `LARK_UNAUTHENTICATED` | (pier only) | The request names no caller, or its `Identity-*` signature is not valid |
 | `LARK_INVALID_ARGUMENT` | 400 | The request is invalid |
 | `LARK_TOO_LARGE` | 400 | The message is too large |
 | `LARK_CONTENT_REJECTED` | 400 | The word filter refused the text (`filter.mode: reject`) |
@@ -233,19 +239,25 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 
 ## Configuration
 
-lark reads a YAML file named by `-config` or `LARK_CONFIG`, then `LARK_` environment variables. Each variable can also be read from the file that `<NAME>_FILE` names. With `LARK_CONSUL_KEY` set, the file comes from that Consul key instead, at `LARK_CONSUL_ADDR` with `LARK_CONSUL_TOKEN`. `lark -h` lists every variable. The configuration applies at start, except the word lists. [deploy/lark.yaml](deploy/lark.yaml) is a complete example.
+lark reads a YAML file named by `-config` or `LARK_CONFIG`, then `LARK_` environment variables. Each variable can also be read from the file that `<NAME>_FILE` names. With `LARK_CONSUL_KEY` set, the file comes from that Consul key instead, at `LARK_CONSUL_ADDR` with `LARK_CONSUL_TOKEN`. `lark -h` lists every variable, and `lark check` validates the configuration and exits. [deploy/lark.yaml](deploy/lark.yaml) is a complete example.
+
+lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It applies `ward.webhook.secrets` and `ward.webhook.app_secrets` at once; a change to any other setting is logged and waits for a restart. A configuration that fails to validate is logged and ignored. The word lists reload on their own, every `filter.reload`.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `apps[]` | | `id`, `secret_key` (reads push tokens), `webhook_secrets`, and `push.{apns, apns_sandbox, fcm, wns}` |
-| `auth.issuer`, `auth.jwks_url` | required | ward's issuer and key set |
-| `ward.url` | required | ward's base URL, for push tokens |
-| `ward.targets_ttl` | `1m` | How long push tokens are cached, unless a webhook drops them |
+| `apps[]` | | `id`, `secret_key` (ward's `sk_` key, which reads push tokens), and `push.{apns, apns_sandbox, fcm, wns}` |
+| `auth.issuer` | required | ward's issuer |
+| `auth.jwks_url`, `auth.jwks`, `auth.leeway` | `<issuer>/.well-known/jwks.json`, [seal](https://github.com/luminyra/seal)'s, `30s` | Where ward's keys are fetched, how, and the clock skew allowed |
+| `auth.gateway_secrets` | none | Secrets that pier and quay sign `Identity-*` headers with, base64 of at least 32 bytes. See [Callers](#callers) |
+| `ward.address`, `ward.insecure`, `ward.timeout` | required with a `secret_key`, off, `5s` | ward's gRPC API, for push tokens. `insecure` turns TLS off, for a local ward |
+| `ward.targets_ttl`, `ward.targets_capacity` | `1m`, `100000` | How long push tokens are cached, unless an event drops them, and for how many users |
+| `ward.events.stream`, `.subject_prefix`, `.group`, `.disabled` | `WARD_EVENTS`, `ward.events`, `lark`, off | ward's events. See [Hearing from ward](#hearing-from-ward) |
+| `ward.webhook.path`, `.secrets`, `.app_secrets` | `/hooks/ward`, none, none | ward's webhooks on `internal.addr`, for every app or one |
 | `database.url`, `database.password` | required | PostgreSQL. lark migrates its schema at start |
 | `nats.url` | `nats://127.0.0.1:4222` | pier's NATS, with JetStream |
 | `nats.rpc_prefix`, `nats.subject`, `nats.queue` | `im.rpc`, `chat`, `lark` | Where pier's requests arrive |
 | `nats.push_prefix`, `nats.routes_bucket` | `im.push`, `moor_routes` | As in pier |
-| `http.addr`, `grpc.addr`, `internal.addr` | `:8080`, `:9090`, `:9100` | HTTP/JSON and webhooks, gRPC, and metrics and probes |
+| `http.addr`, `grpc.addr`, `internal.addr` | `:8080`, `:9090`, `:9100` | HTTP/JSON, gRPC, and metrics, probes and ward's webhooks |
 | `delivery.full_push_limit` | `200` | Largest group that gets messages in full |
 | `delivery.interval`, `push.interval` | `200ms`, `500ms` | How often the relays poll the outboxes, besides being woken on commit: the delay of events another replica's relay left, and of push retries that came due |
 | `delivery.concurrency`, `push.concurrency` | `4`, `4` | Outbox lanes each relay forwards in parallel, each lane in order and on a database connection of its own |
@@ -284,7 +296,7 @@ lark reads a YAML file named by `-config` or `LARK_CONFIG`, then `LARK_` environ
 | `messages` | Keyed by conversation and `seq`, with the snowflake `id`, `client_msg_id` (unique per sender) and the content as JSON |
 | `user_changes` | Each user's numbered change log, kept for `sync.retention` |
 | `user_logs` | The newest number of each user's change log |
-| `users` | Display names from ward's webhooks |
+| `users` | Display names from ward's events |
 | `id_nodes` | The snowflake node leases |
 | `lark_delivery*`, `lark_push*` | The two outboxes, kept for `delivery.retention` and `push.retention` once relayed |
 
@@ -313,7 +325,7 @@ lark reads a YAML file named by `-config` or `LARK_CONFIG`, then `LARK_` environ
 ## Limitations
 
 - Frames arrive right after the commit when the replica that committed forwards them. An event that another replica's relay forwards, such as one whose lane that relay held at the time, waits for its next poll, up to `delivery.interval`.
-- With ward older than v0.5.0, which sends no `session.push_tokens_changed`, a push token that a device registers is used after at most `ward.targets_ttl`.
+- With `ward.events.disabled` and no webhook, a push token that a device registers is used after at most `ward.targets_ttl`.
 - One conversation's sends take turns on its row, which bounds the message rate of a single conversation; see [Operating lark](#operating-lark).
 - There is no message search, no history beyond PostgreSQL, and no end-to-end encryption.
 
@@ -330,7 +342,7 @@ make image        # The lark:dev image, built from the workspace root
 make help         # Every target
 ```
 
-The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, recall and edit, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, and ward's webhooks.
+The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, recall and edit, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, and ward's events and webhooks against a fake ward.
 
 ## License
 

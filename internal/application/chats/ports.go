@@ -176,6 +176,7 @@ type Upload struct {
 
 // PushTargets caches the push tokens of users.
 type PushTargets interface {
-	// Forget drops a user's cached tokens, on every replica.
+	// Forget drops a user's cached tokens on this replica; ward's session
+	// events reach every replica.
 	Forget(ctx context.Context, app, user string)
 }

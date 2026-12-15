@@ -1,0 +1,232 @@
+package lark
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/luminyra/cask"
+	"github.com/luminyra/conf"
+	"github.com/luminyra/dove"
+	dovenats "github.com/luminyra/dove/nats"
+	"github.com/luminyra/dove/outbox"
+	"github.com/luminyra/ioc"
+	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
+	"github.com/luminyra/lark/internal/adapter/delivery"
+	"github.com/luminyra/lark/internal/adapter/meter"
+	"github.com/luminyra/lark/internal/adapter/persistence"
+	"github.com/luminyra/lark/internal/adapter/persistence/migrations"
+	"github.com/luminyra/lark/internal/adapter/ward"
+	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/lark/internal/port/rpc"
+	"github.com/luminyra/lark/internal/port/socket"
+	"github.com/luminyra/moor"
+	moornats "github.com/luminyra/moor/nats"
+	"github.com/luminyra/obs/oteldove"
+	"github.com/luminyra/obs/otelresil"
+	"github.com/luminyra/obs/oteltrans"
+	"github.com/luminyra/obs/telemetry"
+	"github.com/luminyra/resil"
+	"github.com/luminyra/srv"
+	"github.com/luminyra/trans/rest"
+	wardsdk "github.com/luminyra/ward/sdk"
+	"github.com/nats-io/nats.go/jetstream"
+)
+
+// Service is the assembled lark process. srv runs it: the internal
+// listener first, so that lark answers /livez while it migrates; then the
+// migrations, the message IDs, the relays of frames and notifications,
+// housekeeping, ward's events, the socket responder and the API server.
+// The container closes the resources after Run returns.
+type Service struct {
+	lifecycle *srv.App
+	webhook   *webhook
+	logger    *slog.Logger
+}
+
+// Watch reloads live while the service runs and applies the webhook secrets
+// of a new configuration. A change of any other setting is logged as one
+// that waits for a restart; an invalid configuration is logged and not
+// applied. Call Watch before Run.
+func (s *Service) Watch(live *conf.Live[Config]) {
+	live.OnChange(func(_, next *Config) {
+		if err := s.webhook.apply(next.Ward.Webhook); err != nil {
+			s.logger.Error("configuration not applied", slog.Any("error", err))
+			return
+		}
+		s.logger.Info("configuration reloaded")
+	})
+	live.OnError(func(err error) {
+		if errors.Is(err, conf.ErrRestart) {
+			s.logger.Warn("configuration change takes effect after a restart", slog.Any("error", err))
+			return
+		}
+		s.logger.Error("configuration not reloaded; the previous one stays", slog.Any("error", err))
+	})
+	s.lifecycle.Add(srv.Worker("config", live.Run))
+}
+
+// Run serves until ctx ends, then shuts down gracefully.
+func (s *Service) Run(ctx context.Context) error { return s.lifecycle.Run(ctx) }
+
+func registerService(c *ioc.Container) {
+	c.Provide(func(c *ioc.Container) (*Service, error) {
+		cfg, logger, db := c.Need[Config](), c.Need[*slog.Logger](), c.Need[*cask.DB]()
+		service, nc := c.Need[*chats.Service](), c.Need[natsConn]()
+		life := cfg.Lifecycle
+		life.Logger = logger
+		lifecycle := srv.New(life)
+		lifecycle.Check("postgres", db.Ping)
+		lifecycle.Check("nats", func(context.Context) error {
+			if !nc.IsConnected() {
+				return errors.New("not connected to NATS")
+			}
+			return nil
+		})
+		s := &Service{lifecycle: lifecycle, webhook: &webhook{events: allEvents(service), logger: logger}, logger: logger}
+		if err := s.webhook.apply(cfg.Ward.Webhook); err != nil {
+			return nil, srv.UsageError(err)
+		}
+
+		addrs := map[string]func() net.Addr{}
+		if !cfg.Internal.Disabled {
+			internal := lifecycle.InternalServer(cfg.Internal.Addr, map[string]http.Handler{
+				"GET /metrics":                  c.Need[*telemetry.Instruments]().PrometheusHandler(),
+				"POST " + cfg.Ward.Webhook.Path: s.webhook,
+			})
+			addrs["internal"] = internal.Addr
+			lifecycle.Add(srv.Serve("internal", internal))
+		}
+		server, err := newServer(c, lifecycle)
+		if err != nil {
+			return nil, err
+		}
+		addrs["http"], addrs["grpc"] = server.HTTPAddr, server.GRPCAddr
+		responder, err := newResponder(c)
+		if err != nil {
+			return nil, err
+		}
+		frames, pushes := newRelays(c)
+		ids := c.Need[*lazyIDs]()
+		lifecycle.Add(
+			srv.Hook("migrations", func(ctx context.Context) error { return db.Migrate(ctx, migrations.FS) }, nil),
+			srv.Hook("ids", func(ctx context.Context) error { return ids.start(ctx, cfg.IDs.Node, db, logger) }, ids.stop),
+			srv.Serve("delivery", frames),
+			srv.Serve("push", pushes),
+			srv.Worker("housekeeping", func(ctx context.Context) error { return housekeep(ctx, service, cfg.Sync.Housekeeping, logger) }),
+		)
+		if !cfg.Ward.Events.Disabled {
+			lifecycle.Add(eventWorkers(cfg.Ward.Events, c.Need[jetstream.JetStream](), service, logger)...)
+		}
+		lifecycle.Add(
+			srv.Serve("socket", responder),
+			srv.Serve("server", server),
+		)
+		if words := c.Need[wordList](); words.Live != nil {
+			lifecycle.Add(srv.Worker("filter", words.Run))
+		}
+		started := c.Need[Options]().Started
+		lifecycle.Add(srv.Hook("started", func(context.Context) error {
+			bound := map[string]net.Addr{}
+			for name, addr := range addrs {
+				if a := addr(); a != nil {
+					bound[name] = a
+					logger.Info("listening", slog.String("listener", name), slog.String("address", a.String()))
+				}
+			}
+			logger.Info("serving", slog.Any("apps", cfg.AppIDs()), slog.String("subject", cfg.NATS.RPCPrefix+"."+cfg.NATS.Subject))
+			if started != nil {
+				started(bound)
+			}
+			return nil
+		}, nil))
+		return s, nil
+	})
+}
+
+// newServer serves lark.chat.v1.ChatService over gRPC and HTTP/JSON, for
+// callers with ward's access tokens or a gateway's signed identity.
+func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
+	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
+	auth := rpc.Auth{Apps: cfg.AppIDs(), Verifier: c.Need[*wardsdk.Verifier](), Gateway: len(cfg.Auth.GatewaySecrets) > 0}
+	server := rest.NewServer(rest.ServerOptions{
+		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
+		Middleware:      rpc.Middleware(auth, logger),
+		Gateway:         rest.Options{ForwardHeaders: rpc.IdentityHeaders},
+		Ready:           lifecycle.ReadyHandler(),
+		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),
+		TrustedProxies:  cfg.HTTP.TrustedProxies,
+	})
+	err := chatv1.RegisterChatServiceTrans(server.Gateway(), &rpc.Server{Chats: c.Need[*chats.Service](), Auth: auth, Metrics: c.Need[*meter.Metrics]()})
+	return server, err
+}
+
+// newResponder answers the requests that pier forwards, in the queue group
+// of lark's replicas.
+func newResponder(c *ioc.Container) (*dove.Responder, error) {
+	cfg := c.Need[Config]()
+	calls, err := c.Need[*dovenats.Exchange]().Answer(cfg.NATS.Subject, cfg.NATS.Queue)
+	if err != nil {
+		return nil, err
+	}
+	h := &socket.Handler{Chats: c.Need[*chats.Service](), Apps: cfg.AppIDs(), Metrics: c.Need[*meter.Metrics]()}
+	if len(cfg.Auth.GatewaySecrets) > 0 {
+		h.Gateway = c.Need[*wardsdk.Verifier]()
+	}
+	return dove.NewResponder(calls, h.Reply, dove.ResponderConfig{
+		Concurrency: cfg.NATS.Concurrency, Middleware: []dove.Middleware{oteldove.ResponderMiddleware(c.Need[*telemetry.Instruments]())},
+		Logger: c.Need[*slog.Logger](),
+	}), nil
+}
+
+// newRelays relays committed frames to the devices, and staged
+// notifications to the push services. Notifications and their retries are
+// staged in transactions of their own, after which this replica's push
+// relay looks at once.
+func newRelays(c *ioc.Container) (frames, pushes *outbox.Relay) {
+	cfg, logger, db := c.Need[Config](), c.Need[*slog.Logger](), c.Need[*cask.DB]()
+	metrics, retries := c.Need[*meter.Metrics](), c.Need[*otelresil.Metrics]()
+	store, targets := c.Need[*persistence.Store](), c.Need[*ward.Targets]()
+	frameBox, pushBox := c.Need[frameOutbox](), c.Need[pushOutbox]()
+	pushPublisher := pushBox.TxPublisher(db.TxOf)
+	stagePush := func(ctx context.Context, msg dove.Message) error {
+		return db.Tx(ctx, func(ctx context.Context) error {
+			db.AfterCommit(ctx, func(context.Context) { pushBox.Wake() })
+			return pushPublisher.Publish(ctx, msg)
+		})
+	}
+	frames = frameBox.Relay(&delivery.Frames{
+		Router: c.Need[*moor.Router](), Locator: c.Need[*moornats.Locator](), Members: store, Stage: stagePush,
+		FullPushLimit: cfg.Delivery.FullPushLimit, Metrics: metrics,
+	}, outbox.RelayConfig{
+		Interval: cfg.Delivery.Interval, BatchSize: cfg.Delivery.BatchSize, Concurrency: cfg.Delivery.Concurrency, Retention: cfg.Delivery.Retention,
+		Retry: retries.Retry("delivery", resil.Retry{Delay: 100 * time.Millisecond, MaxDelay: 5 * time.Second}), Claimer: frameBox.Claimer(), Logger: logger,
+	})
+	pushes = pushBox.Relay(&delivery.Push{
+		Store: store, Targets: targets, Ward: c.Need[*ward.Client](), Senders: c.Need[senders](), Stage: stagePush,
+		HidePreviews: cfg.Push.HidePreviews, Texts: cfg.Push.Texts, TTL: cfg.Push.TTL, MaxAttempts: cfg.Push.MaxAttempts,
+		Metrics: metrics, Logger: logger,
+	}, outbox.RelayConfig{
+		Interval: cfg.Push.Interval, BatchSize: cfg.Push.BatchSize, Concurrency: cfg.Push.Concurrency, Retention: cfg.Push.Retention,
+		Retry: retries.Retry("push", resil.Retry{Delay: time.Second, MaxDelay: time.Minute}), Claimer: pushBox.Claimer(), Logger: logger,
+	})
+	return frames, pushes
+}
+
+func housekeep(ctx context.Context, service *chats.Service, every time.Duration, logger *slog.Logger) error {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			if err := service.Housekeep(ctx); err != nil {
+				logger.Warn("change logs not trimmed", slog.Any("error", err))
+			}
+		}
+	}
+}

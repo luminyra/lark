@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -148,7 +149,7 @@ func TestWebhooks(t *testing.T) {
 		t.Fatalf("push after session.ended to %s", s.Token)
 	}
 
-	// So does a change of a session's push tokens, if ward reports it.
+	// So does a change of a session's push tokens.
 	e.ward.setTargets("bob", target("b2", "fcm", "newer", ""))
 	if status := e.webhook("session.push_tokens_changed", map[string]any{"userId": "bob", "sessionId": "b2", "providers": []string{"fcm"}}); status != http.StatusNoContent {
 		t.Fatalf("session.push_tokens_changed: %d", status)
@@ -168,8 +169,18 @@ func TestWebhooks(t *testing.T) {
 		t.Fatalf("after deleting bob %v", &after)
 	}
 
-	// Unsigned, or for another app, or not JSON: refused.
-	req, _ := http.NewRequest(http.MethodPost, "http://"+e.addrs["http"].String()+"/hooks/ward", strings.NewReader(`{"type":"user.deleted","data":{"appId":"app-1","user":{"userId":"alice"}}}`))
+	// The webhook is on the internal listener alone.
+	public, err := http.Post("http://"+e.addrs["http"].String()+"/hooks/ward", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	public.Body.Close()
+	if public.StatusCode == http.StatusNoContent || public.StatusCode == http.StatusUnauthorized {
+		t.Fatalf("webhook served on the API: %d", public.StatusCode)
+	}
+
+	// Unsigned: refused.
+	req, _ := http.NewRequest(http.MethodPost, "http://"+e.addrs["internal"].String()+"/hooks/ward", strings.NewReader(`{"type":"user.deleted","data":{"appId":"app-1","user":{"userId":"alice"}}}`))
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -197,4 +208,42 @@ func TestDeletedUsersAnonymized(t *testing.T) {
 	if len(page.GetMessages()) != 1 || page.GetMessages()[0].GetSenderId() != "" || page.GetMessages()[0].GetText() != "bye" {
 		t.Fatalf("anonymized history %v", &page)
 	}
+}
+
+func TestWardEvents(t *testing.T) {
+	e := start(t, settings{})
+	e.ward.setTargets("bob", target("b1", "fcm", "old", ""))
+	g := e.group("alice", "bob", "carol")
+	e.send("alice", "a1", g.GetConversationId(), "m1", "one")
+	if s := e.push.next(t); s.Token != "old" {
+		t.Fatalf("first push to %s", s.Token)
+	}
+
+	// A session that ends over NATS drops the cached tokens.
+	e.ward.setTargets("bob", target("b2", "fcm", "new", ""))
+	e.event("session.ended", map[string]any{"userId": "bob", "sessionId": "b1", "reason": "logout"})
+	eventually(t, "tokens read again", func() bool { return pushesTo(e, g, "new") })
+
+	// A user's new name, then their deletion.
+	e.event("user.updated", map[string]any{"user": map[string]any{"userId": "alice", "username": "ali"}})
+	e.ward.setTargets("bob", target("b2", "fcm", "newer", ""))
+	e.event("session.push_tokens_changed", map[string]any{"userId": "bob", "sessionId": "b2", "providers": []string{"fcm"}})
+	eventually(t, "name and tokens", func() bool {
+		e.send("alice", "a1", g.GetConversationId(), "n"+strconv.FormatInt(time.Now().UnixNano(), 10), "hi")
+		s := e.push.next(t)
+		return s.Token == "newer" && s.Notification.Body == "ali: hi"
+	})
+	e.event("user.deleted", map[string]any{"user": map[string]any{"userId": "bob"}})
+	eventually(t, "bob removed", func() bool {
+		var after chatv1.Conversation
+		e.api("alice", http.MethodGet, fmt.Sprintf("/v1/conversations/%d", g.GetConversationId()), nil, &after)
+		return after.GetMemberCount() == 2
+	})
+}
+
+// pushesTo sends a message to the group and reports whether its push went
+// to token.
+func pushesTo(e *env, g *chatv1.Conversation, token string) bool {
+	e.send("alice", "a1", g.GetConversationId(), "p"+strconv.FormatInt(time.Now().UnixNano(), 10), "ping")
+	return e.push.next(e.t).Token == token
 }

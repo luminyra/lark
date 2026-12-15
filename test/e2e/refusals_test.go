@@ -5,9 +5,11 @@ package e2e
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
+	"github.com/luminyra/seal/pass"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -65,5 +67,30 @@ func TestStrangersAreRefused(t *testing.T) {
 		if err := e.call("mallory", "m1", command, in, nil); code(err) == "" {
 			t.Errorf("%v: %v", command, err)
 		}
+	}
+}
+
+// TestGatewayIdentity calls lark as quay forwards HTTP requests, with a
+// signed identity and no token, and refuses identities nobody signed.
+func TestGatewayIdentity(t *testing.T) {
+	e := start(t, settings{})
+	e.viaGateway = true
+	g := e.group("alice", "bob")
+	if g.GetMemberCount() != 2 {
+		t.Fatalf("group %v", g)
+	}
+
+	// A signature with another secret is refused, and so is a socket
+	// request whose identity is not signed.
+	forger, err := pass.NewSigner(pass.SignerConfig{Secret: []byte(strings.Repeat("f", 32))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.gateway = forger
+	if status, _ := e.api("alice", http.MethodGet, "/v1/conversations", nil, nil); status != http.StatusUnauthorized {
+		t.Fatalf("forged identity: %d", status)
+	}
+	if err := e.call("alice", "a1", chatv1.Command_COMMAND_SYNC, &chatv1.SyncRequest{}, nil); code(err) != "LARK_UNAUTHENTICATED" {
+		t.Fatalf("forged socket identity: %v", err)
 	}
 }

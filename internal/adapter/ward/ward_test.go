@@ -1,107 +1,101 @@
-package ward
+package ward_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/luminyra/lark/internal/adapter/ward"
+	"github.com/luminyra/lark/internal/adapter/ward/wardtest"
+	wardsdk "github.com/luminyra/ward/sdk"
 )
 
 func TestClient(t *testing.T) {
-	var unregistered map[string]string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer sk" {
-			http.Error(w, "no", http.StatusUnauthorized)
-			return
-		}
-		switch r.URL.Path {
-		case "/v1/users/u1/pushTargets":
-			_, _ = w.Write([]byte(`{"pushTargets":[{"sessionId":"s","provider":"fcm","token":"t"}]}`))
-		case "/v1/users/gone/pushTargets":
-			http.NotFound(w, r)
-		case "/v1/users/bad/pushTargets":
-			_, _ = w.Write([]byte(`{`))
-		case "/v1/users:unregisterPushToken":
-			_ = json.NewDecoder(r.Body).Decode(&unregistered)
-		default:
-			http.Error(w, "boom", http.StatusInternalServerError)
-		}
-	}))
-	defer srv.Close()
-	c := &Client{URL: srv.URL + "/", Keys: map[string]string{"app": "sk", "wrong": "nope"}}
+	fake := wardtest.Start(t, map[string]string{"sk_app": "app"})
+	fake.Set("app", "u1", wardtest.Target{SessionID: "s", Provider: "apns", Token: "t", Environment: "sandbox"})
+	fake.Missing("app", "gone")
+	c, err := ward.Dial(wardsdk.ClientConfig{Address: fake.Addr, SecretKeys: map[string]string{"app": "sk_app", "wrong": "sk_wrong"}, Insecure: true}, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
 	ctx := t.Context()
 	targets, err := c.PushTargets(ctx, "app", "u1")
-	if err != nil || len(targets) != 1 || targets[0].Token != "t" {
+	if err != nil || len(targets) != 1 || targets[0].Token != "t" || targets[0].Environment != "sandbox" || targets[0].SessionID != "s" {
 		t.Fatalf("targets %v, %v", targets, err)
 	}
 	if targets, err := c.PushTargets(ctx, "app", "gone"); err != nil || targets != nil {
 		t.Fatalf("gone user: %v, %v", targets, err)
 	}
-	if _, err := c.PushTargets(ctx, "app", "bad"); err == nil {
-		t.Error("bad JSON accepted")
+	if _, err := c.PushTargets(ctx, "wrong", "u1"); err == nil {
+		t.Error("a wrong key passed")
 	}
-	var status *StatusError
-	if _, err := c.PushTargets(ctx, "app", "other"); !errors.As(err, &status) || status.Status != 500 || status.Error() == "" {
-		t.Errorf("server error: %v", err)
+	if _, err := c.PushTargets(ctx, "none", "u1"); !errors.Is(err, wardsdk.ErrUnknownApp) {
+		t.Errorf("app without a key: %v", err)
 	}
-	if _, err := c.PushTargets(ctx, "wrong", "u1"); !errors.As(err, &status) || status.Status != 401 {
-		t.Errorf("wrong key: %v", err)
+	if err := c.Unregister(ctx, "app", "fcm", "tok"); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := c.PushTargets(ctx, "none", "u1"); !errors.Is(err, ErrNoKey) {
-		t.Errorf("no key: %v", err)
+	if got := fake.Unregistered(); !slices.Equal(got, []string{"app/fcm:tok"}) {
+		t.Errorf("unregistered %v", got)
 	}
-	if err := c.Unregister(ctx, "app", "fcm", "t"); err != nil || unregistered["token"] != "t" {
-		t.Errorf("unregister: %v, %v", unregistered, err)
+	if fake.Reads("app", "u1") != 1 {
+		t.Error("reads not counted")
 	}
-	down := &Client{URL: "http://127.0.0.1:1", Keys: map[string]string{"app": "sk"}, HTTP: &http.Client{Timeout: time.Second}}
-	if _, err := down.PushTargets(ctx, "app", "u"); err == nil {
-		t.Error("unreachable ward")
-	}
-	if _, err := (&Client{URL: "::", Keys: map[string]string{"app": "sk"}}).PushTargets(ctx, "app", "u"); err == nil {
-		t.Error("bad URL")
+	if _, err := ward.Dial(wardsdk.ClientConfig{Address: "x", SecretKeys: map[string]string{"app": "bad"}}, 0); err == nil {
+		t.Error("a key that is not sk_ accepted")
 	}
 }
 
-type source struct {
-	calls int
-	err   error
+func TestClientWithoutKeys(t *testing.T) {
+	c, err := ward.Dial(wardsdk.ClientConfig{}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if targets, err := c.PushTargets(t.Context(), "app", "u"); err != nil || targets != nil {
+		t.Fatal(targets, err)
+	}
+	if c.Unregister(t.Context(), "app", "fcm", "t") != nil || c.Close() != nil {
+		t.Fatal("a client without ward failed")
+	}
 }
 
-func (s *source) PushTargets(_ context.Context, _, user string) ([]Target, error) {
+type source struct{ calls int }
+
+func (s *source) PushTargets(_ context.Context, _, user string) ([]ward.Target, error) {
 	s.calls++
-	return []Target{{Token: user}}, s.err
+	if user == "bad" {
+		return nil, errors.New("down")
+	}
+	return []ward.Target{{SessionID: "s", Provider: "fcm", Token: user}}, nil
 }
 
 func TestTargets(t *testing.T) {
 	src := &source{}
-	targets, err := NewTargets(src, 10, time.Hour)
+	targets, err := ward.NewTargets(src, 10, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer targets.Close()
-	var announced []string
-	targets.Announce = func(app, user string) { announced = append(announced, app+"/"+user) }
 	ctx := t.Context()
 	for range 2 {
-		if got, err := targets.Get(ctx, "app", "u"); err != nil || got[0].Token != "u" {
-			t.Fatalf("get: %v, %v", got, err)
+		if got, err := targets.Get(ctx, "app", "u"); err != nil || len(got) != 1 {
+			t.Fatal(got, err)
 		}
 	}
-	if src.calls != 1 {
-		t.Fatalf("loaded %d times", src.calls)
+	if src.calls != 1 || targets.Len() != 1 || targets.Cost() != 0 || targets.Stats().Hits != 1 {
+		t.Fatalf("calls %d, len %d", src.calls, targets.Len())
 	}
 	targets.Forget(ctx, "app", "u")
-	if _, err := targets.Get(ctx, "app", "u"); err != nil || src.calls != 2 || len(announced) != 1 {
-		t.Fatalf("after forgetting: %d calls, %v", src.calls, announced)
+	if _, err := targets.Get(ctx, "app", "u"); err != nil || src.calls != 2 {
+		t.Fatal("not read again after Forget")
 	}
-	src.err = errors.New("down")
-	if _, err := targets.Get(ctx, "app", "v"); err == nil {
-		t.Error("load failure hidden")
+	if _, err := targets.Get(ctx, "app", "bad"); err == nil {
+		t.Fatal("error lost")
 	}
-	if _, err := NewTargets(src, 0, 0); err == nil {
-		t.Error("zero capacity accepted")
+	if _, err := ward.NewTargets(src, 0, 0); err == nil {
+		t.Fatal("invalid cache accepted")
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -22,6 +23,7 @@ import (
 	"github.com/luminyra/beam/wns"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/lark/internal/domain/chat"
+	pier "github.com/luminyra/pier/api"
 	"github.com/luminyra/silo"
 	"github.com/luminyra/veto"
 )
@@ -29,13 +31,14 @@ import (
 const minimal = `
 apps:
   - id: app-1
-    secret_key: sk
-    webhook_secrets: [%s]
+    secret_key: sk_1
 auth:
   issuer: https://ward.test
-  jwks_url: https://ward.test/.well-known/jwks.json
+  jwks_url: https://ward.internal/.well-known/jwks.json
 ward:
-  url: https://ward.test
+  address: ward.internal:9090
+  webhook:
+    secrets: [%s]
 database:
   url: postgres://lark@localhost/lark
 `
@@ -62,11 +65,14 @@ func TestLoad(t *testing.T) {
 		cfg.Ward.TargetsTTL.Minutes() != 1 || cfg.Delivery.Concurrency != 4 || cfg.Push.Concurrency != 4 {
 		t.Errorf("defaults %+v", cfg)
 	}
-	if ids := cfg.AppIDs(); len(ids) != 1 || ids[0] != "app-1" || cfg.SecretKeys()["app-1"] != "sk" {
+	if ids := cfg.AppIDs(); len(ids) != 1 || ids[0] != "app-1" || cfg.SecretKeys()["app-1"] != "sk_1" {
 		t.Errorf("apps %v", ids)
 	}
-	if secrets, err := cfg.WebhookSecrets(); err != nil || len(secrets["app-1"]) != 1 {
-		t.Errorf("secrets %v, %v", secrets, err)
+	if e := cfg.Ward.Events; e.Disabled || e.Stream != "WARD_EVENTS" || e.SubjectPrefix != "ward.events" || e.Group != "lark" || cfg.Ward.Webhook.Path != "/hooks/ward" || !cfg.Ward.Webhook.Configured() {
+		t.Errorf("ward %+v", cfg.Ward)
+	}
+	if cfg.NATS.RPCPrefix != pier.DefaultRPCPrefix || cfg.NATS.PushPrefix != pier.DefaultPushPrefix || cfg.NATS.RoutesBucket != pier.DefaultRoutesBucket {
+		t.Errorf("pier's defaults differ: %+v", cfg.NATS)
 	}
 	if _, err := Load([]string{"-h"}, noEnv, &bytes.Buffer{}); !errors.Is(err, flag.ErrHelp) {
 		t.Errorf("help: %v", err)
@@ -77,21 +83,34 @@ func TestLoad(t *testing.T) {
 	if _, err := Load([]string{"-config", writeConfig(t, "nonsense: 1\n")}, noEnv, &bytes.Buffer{}); err == nil {
 		t.Error("unknown key accepted")
 	}
-	program := Program(func(key string) (string, bool) {
+	program, triggers := Program(func(key string) (string, bool) {
 		return map[string]string{"LARK_CONSUL_KEY": "lark/config", "LARK_CONSUL_ADDR": "127.0.0.1:1"}[key], key == "LARK_CONSUL_KEY" || key == "LARK_CONSUL_ADDR"
 	})
-	if len(program.Sources) != 1 {
+	if len(program.Sources) != 1 || len(triggers) != 1 {
 		t.Error("no Consul source")
 	}
-	if Program(nil).Lookup == nil {
+	if p, _ := Program(nil); p.Lookup == nil {
 		t.Error("no lookup")
+	}
+	live, err := WatchConfig([]string{"-config", path}, noEnv, &bytes.Buffer{})
+	if err != nil || live.Get().Apps[0].ID != "app-1" {
+		t.Fatalf("watch: %v", err)
+	}
+	if _, err := WatchConfig([]string{"-config", writeConfig(t, "nonsense: 1\n")}, noEnv, &bytes.Buffer{}); err == nil {
+		t.Error("unknown key watched")
 	}
 }
 
 func valid() Config {
 	cfg := Config{
-		Apps:     []App{{ID: "app", SecretKey: "sk"}},
-		HTTP:     HTTP{Addr: ":8080", WebhookPath: "/hooks"},
+		Apps: []App{{ID: "app", SecretKey: "sk_1"}},
+		Auth: Auth{Issuer: "https://ward.test"},
+		Ward: Ward{
+			Address: "ward:9090", Timeout: 1, TargetsTTL: 1, TargetsCapacity: 1,
+			Events:  WardEvents{Stream: "WARD_EVENTS", SubjectPrefix: "ward.events", Group: "lark"},
+			Webhook: Webhook{Path: "/hooks"},
+		},
+		HTTP:     HTTP{Addr: ":8080"},
 		GRPC:     GRPC{Addr: ":9090"},
 		Internal: Internal{Addr: ":9100"},
 		Delivery: Delivery{FullPushLimit: 1, Interval: 1, BatchSize: 1, Concurrency: 1},
@@ -115,10 +134,28 @@ func TestValidate(t *testing.T) {
 		t.Fatalf("valid: %v", cfg.Validate())
 	}
 	cases := map[string]func(*Config){
-		"no apps":          func(c *Config) { c.Apps = nil },
-		"bad app id":       func(c *Config) { c.Apps[0].ID = "a/b" },
-		"twice":            func(c *Config) { c.Apps = append(c.Apps, c.Apps[0]) },
-		"bad secret":       func(c *Config) { c.Apps[0].WebhookSecrets = []string{"nope"} },
+		"no apps":        func(c *Config) { c.Apps = nil },
+		"bad app id":     func(c *Config) { c.Apps[0].ID = "a/b" },
+		"twice":          func(c *Config) { c.Apps = append(c.Apps, c.Apps[0]) },
+		"bad secret key": func(c *Config) { c.Apps[0].SecretKey = "key" },
+		"issuer":         func(c *Config) { c.Auth.Issuer = "ward" },
+		"jwks url":       func(c *Config) { c.Auth.JWKSURL = "ftp://x" },
+		"jwks":           func(c *Config) { c.Auth.JWKS.TTL = -1 },
+		"leeway":         func(c *Config) { c.Auth.Leeway = -1 },
+		"gateway secret": func(c *Config) { c.Auth.GatewaySecrets = []string{"c2hvcnQ="} },
+		"ward address":   func(c *Config) { c.Ward.Address = "" },
+		"ward timeout":   func(c *Config) { c.Ward.Timeout = 0 },
+		"targets":        func(c *Config) { c.Ward.TargetsCapacity = 0 },
+		"stream":         func(c *Config) { c.Ward.Events.Stream = "a.b" },
+		"subject prefix": func(c *Config) { c.Ward.Events.SubjectPrefix = "ward.>" },
+		"group":          func(c *Config) { c.Ward.Events.Group = "" },
+		"webhook secret": func(c *Config) { c.Ward.Webhook.Secrets = []string{"nope"} },
+		"app secret":     func(c *Config) { c.Ward.Webhook.AppSecrets = map[string][]string{"app": {"nope"}} },
+		"unknown app":    func(c *Config) { c.Ward.Webhook.AppSecrets = map[string][]string{"other": nil} },
+		"webhook internal": func(c *Config) {
+			c.Ward.Webhook.Secrets = []string{hail.NewSecret().Encode()}
+			c.Internal.Disabled = true
+		},
 		"apns":             func(c *Config) { c.Apps[0].Push.APNs = &apns.Config{} },
 		"apns sandbox":     func(c *Config) { c.Apps[0].Push.APNsSandbox = &apns.Config{} },
 		"fcm":              func(c *Config) { c.Apps[0].Push.FCM = &fcm.Config{} },
@@ -126,7 +163,7 @@ func TestValidate(t *testing.T) {
 		"push without key": func(c *Config) { c.Apps[0].SecretKey = ""; c.Apps[0].Push.FCM = &fcm.Config{} },
 		"http addr":        func(c *Config) { c.HTTP.Addr = "x" },
 		"internal addr":    func(c *Config) { c.Internal.Addr = "x" },
-		"webhook path":     func(c *Config) { c.HTTP.WebhookPath = "hooks" },
+		"webhook path":     func(c *Config) { c.Ward.Webhook.Path = "hooks" },
 		"full push limit":  func(c *Config) { c.Delivery.FullPushLimit = 0 },
 		"interval":         func(c *Config) { c.Push.Interval = 0 },
 		"concurrency":      func(c *Config) { c.Delivery.Concurrency = 0 },
@@ -153,12 +190,14 @@ func TestValidate(t *testing.T) {
 	cfg.Filter = Filter{Mode: "reject", Words: []string{"w.txt"}}
 	cfg.Storage = &silo.Config{Bucket: "bucket", AccessKeyID: "k", SecretAccessKey: "s"}
 	cfg.Internal.Disabled, cfg.Internal.Addr = true, ""
+	cfg.Auth.GatewaySecrets = []string{base64.RawURLEncoding.EncodeToString(make([]byte, 32))}
+	cfg.Ward.Events = WardEvents{Disabled: true}
+	cfg.Ward.Webhook.AppSecrets = map[string][]string{"app": nil}
 	if err := cfg.Validate(); err != nil {
 		t.Errorf("filter on: %v", err)
 	}
-	cfg.Apps[0].WebhookSecrets = []string{"bad"}
-	if _, err := cfg.WebhookSecrets(); err == nil {
-		t.Error("bad webhook secret parsed")
+	if cfg.Ward.Webhook.Configured() {
+		t.Error("a webhook without secrets is on")
 	}
 }
 
@@ -191,7 +230,7 @@ func TestWordLists(t *testing.T) {
 
 func TestRunFailsWithoutNATS(t *testing.T) {
 	secret := hail.NewSecret().Encode()
-	path := writeConfig(t, strings.Replace(minimal, "%s", secret, 1)+"nats:\n  url: nats://127.0.0.1:1\ninternal:\n  disabled: true\n")
+	path := writeConfig(t, strings.Replace(minimal, "%s", secret, 1)+"nats:\n  url: nats://127.0.0.1:1\n")
 	var log bytes.Buffer
 	err := Run(context.Background(), []string{"-config", path}, Options{Log: &log, Lookup: noEnv})
 	if err == nil || !strings.Contains(err.Error(), "nats") {
@@ -225,7 +264,7 @@ func TestSenders(t *testing.T) {
 		APNs: &key, APNsSandbox: &key, FCM: &fcm.Config{Credentials: string(credentials)},
 		WNS: &wns.Config{TenantID: "t", ClientID: "c", ClientSecret: "s"},
 	}
-	senders, err := (&process{cfg: cfg}).senders()
+	senders, err := newSenders(cfg.Apps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +278,7 @@ func TestSenders(t *testing.T) {
 		"wns":          {WNS: &wns.Config{}},
 	} {
 		cfg.Apps[0].Push = broken
-		if _, err := (&process{cfg: cfg}).senders(); err == nil {
+		if _, err := newSenders(cfg.Apps); err == nil {
 			t.Errorf("%s: broken provider accepted", name)
 		}
 	}

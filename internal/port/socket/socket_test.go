@@ -1,18 +1,26 @@
 package socket
 
 import (
+	"encoding/base64"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/luminyra/dove"
 	"github.com/luminyra/errs"
+	"github.com/luminyra/seal/pass"
+	ward "github.com/luminyra/ward/sdk"
 )
 
 func TestRefusals(t *testing.T) {
 	h := &Handler{Apps: []string{"app"}}
 	headers := func(kv ...string) map[string]string {
-		m := map[string]string{HeaderApp: "app", HeaderUser: "u", HeaderMethod: "1"}
+		m := map[string]string{pass.HeaderApp: "app", pass.HeaderSubject: "u", "Pier-Command": "65537"}
 		for i := 0; i < len(kv); i += 2 {
+			if kv[i+1] == "" {
+				delete(m, kv[i])
+				continue
+			}
 			m[kv[i]] = kv[i+1]
 		}
 		return m
@@ -22,24 +30,50 @@ func TestRefusals(t *testing.T) {
 		payload []byte
 		code    string
 	}{
-		"other app":      {headers(HeaderApp, "x"), nil, "LARK_UNKNOWN_APP"},
-		"no user":        {headers(HeaderUser, ""), nil, "LARK_BAD_PAYLOAD"},
-		"no method":      {headers(HeaderMethod, ""), nil, "LARK_UNKNOWN_COMMAND"},
-		"unknown method": {headers(HeaderMethod, "99"), nil, "LARK_UNKNOWN_COMMAND"},
+		"other app":      {headers(pass.HeaderApp, "x"), nil, "LARK_UNKNOWN_APP"},
+		"no user":        {headers(pass.HeaderSubject, ""), nil, "LARK_UNAUTHENTICATED"},
+		"bad identity":   {headers(pass.HeaderSubject, " u"), nil, "LARK_UNAUTHENTICATED"},
+		"no command":     {headers("Pier-Command", ""), nil, "LARK_UNKNOWN_COMMAND"},
+		"unknown method": {headers("Pier-Command", "65635"), nil, "LARK_UNKNOWN_COMMAND"},
 		"bad payload":    {headers(), []byte{0xff, 0xff}, "LARK_BAD_PAYLOAD"},
-		"bad sync":       {headers(HeaderMethod, "4"), []byte{0xff}, "LARK_BAD_PAYLOAD"},
-		"bad pull":       {headers(HeaderMethod, "5"), []byte{0xff}, "LARK_BAD_PAYLOAD"},
-		"bad mark read":  {headers(HeaderMethod, "2"), []byte{0xff}, "LARK_BAD_PAYLOAD"},
-		"bad typing":     {headers(HeaderMethod, "3"), []byte{0xff}, "LARK_BAD_PAYLOAD"},
-		"bad recall":     {headers(HeaderMethod, "6"), []byte{0xff}, "LARK_BAD_PAYLOAD"},
-		"bad edit":       {headers(HeaderMethod, "7"), []byte{0xff}, "LARK_BAD_PAYLOAD"},
+		"bad sync":       {headers("Pier-Command", "65540"), []byte{0xff}, "LARK_BAD_PAYLOAD"},
+		"bad pull":       {headers("Pier-Command", "65541"), []byte{0xff}, "LARK_BAD_PAYLOAD"},
+		"bad mark read":  {headers("Pier-Command", "65538"), []byte{0xff}, "LARK_BAD_PAYLOAD"},
+		"bad typing":     {headers("Pier-Command", "65539"), []byte{0xff}, "LARK_BAD_PAYLOAD"},
+		"bad recall":     {headers("Pier-Command", "65542"), []byte{0xff}, "LARK_BAD_PAYLOAD"},
+		"bad edit":       {headers("Pier-Command", "65543"), []byte{0xff}, "LARK_BAD_PAYLOAD"},
 	} {
 		_, err := h.Reply(t.Context(), dove.Message{Headers: tc.headers, Payload: tc.payload})
 		if code, _ := errs.Code.Outer(err); code != tc.code {
 			t.Errorf("%s: %v, want %s", name, err, tc.code)
 		}
-		if !errors.Is(err, ErrUnknownApp) && !errors.Is(err, ErrUnknownCommand) && !errors.Is(err, ErrBadPayload) {
+		if !errors.Is(err, ErrUnknownApp) && !errors.Is(err, ErrUnknownCommand) && !errors.Is(err, ErrBadPayload) && !errors.Is(err, ErrUnauthenticated) {
 			t.Errorf("%s: %v is not a socket error", name, err)
 		}
+	}
+}
+
+func TestSignedCaller(t *testing.T) {
+	secret := []byte(strings.Repeat("k", 32))
+	verifier, err := ward.NewVerifier(ward.VerifierConfig{Issuer: "https://ward.test", Apps: []string{"app"}, GatewaySecrets: []string{base64.StdEncoding.EncodeToString(secret)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &Handler{Apps: []string{"app"}, Gateway: verifier}
+	signer, err := pass.NewSigner(pass.SignerConfig{Secret: secret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers := map[string]string{}
+	if err := signer.Write(pass.MapCarrier(headers), pass.Identity{Subject: "u", App: "app", Session: "s", Device: "d", Platform: "ios"}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := h.Caller(dove.Message{Headers: headers})
+	if err != nil || c.User != "u" || c.Session != "s" || c.Device != "d" || c.Platform != "ios" || c.App != "app" {
+		t.Fatalf("caller %+v, %v", c, err)
+	}
+	unsigned := map[string]string{pass.HeaderSubject: "u", pass.HeaderApp: "app"}
+	if _, err := h.Caller(dove.Message{Headers: unsigned}); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("unsigned identity: %v", err)
 	}
 }

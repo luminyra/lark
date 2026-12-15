@@ -1,10 +1,11 @@
 // Package socket answers the commands that clients send over their pier
 // connections, which pier forwards over NATS request and reply.
 //
-// pier authenticates each connection with ward's access token and names
-// the caller in Pier-* headers, which lark trusts as they come: only pier
-// and lark may publish on the request subjects, which the NATS accounts or
-// permissions of a deployment must ensure.
+// pier authenticates each connection with ward's access token and names the
+// caller in the Identity-* headers of seal/pass. With gateway secrets, lark
+// takes only headers that pier signed with one of them; without, it takes
+// them as they come, and the NATS accounts or permissions of a deployment
+// must ensure that only pier publishes on the request subjects.
 package socket
 
 import (
@@ -20,18 +21,10 @@ import (
 	"github.com/luminyra/lark/internal/adapter/wire"
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/port/rpc"
+	pier "github.com/luminyra/pier/api"
+	"github.com/luminyra/seal/pass"
+	ward "github.com/luminyra/ward/sdk"
 	"google.golang.org/protobuf/proto"
-)
-
-// Headers of a forwarded request, as pier sets them.
-const (
-	HeaderUser     = "Pier-User"
-	HeaderSession  = "Pier-Session"
-	HeaderDevice   = "Pier-Device"
-	HeaderPlatform = "Pier-Platform"
-	HeaderApp      = "Pier-App"
-	HeaderCommand  = "Pier-Command"
-	HeaderMethod   = "Pier-Method"
 )
 
 // ServiceID is lark's service in pier, the high 16 bits of its commands.
@@ -39,32 +32,51 @@ const ServiceID = 1
 
 // Errors of the socket alone.
 var (
-	ErrUnknownCommand = errs.Sentinel("LARK_UNKNOWN_COMMAND", errs.Code.Attr("LARK_UNKNOWN_COMMAND"), errs.Public.Attr("lark has no such command."))
-	ErrUnknownApp     = errs.Sentinel("LARK_UNKNOWN_APP", errs.Code.Attr("LARK_UNKNOWN_APP"), errs.Public.Attr("The token is for no app that lark serves."))
-	ErrBadPayload     = errs.Sentinel("LARK_BAD_PAYLOAD", errs.Code.Attr("LARK_BAD_PAYLOAD"), errs.Public.Attr("The request is not a valid protobuf message of its command."))
+	ErrUnknownCommand  = errs.Sentinel("LARK_UNKNOWN_COMMAND", errs.Code.Attr("LARK_UNKNOWN_COMMAND"), errs.Public.Attr("lark has no such command."))
+	ErrUnknownApp      = errs.Sentinel("LARK_UNKNOWN_APP", errs.Code.Attr("LARK_UNKNOWN_APP"), errs.Public.Attr("The token is for no app that lark serves."))
+	ErrBadPayload      = errs.Sentinel("LARK_BAD_PAYLOAD", errs.Code.Attr("LARK_BAD_PAYLOAD"), errs.Public.Attr("The request is not a valid protobuf message of its command."))
+	ErrUnauthenticated = errs.Sentinel("LARK_UNAUTHENTICATED", errs.Code.Attr("LARK_UNAUTHENTICATED"), errs.Public.Attr("The request does not say who sent it."))
 )
+
+// IdentityReader reads the caller that a gateway signed, as
+// *ward.Verifier does.
+type IdentityReader interface {
+	ReadIdentity(c pass.Carrier) (ward.Identity, error)
+}
 
 // Handler answers forwarded requests.
 type Handler struct {
 	Chats *chats.Service
 	// Apps are the app IDs lark serves.
-	Apps    []string
+	Apps []string
+	// Gateway, when set, checks the signature of pier's identity headers.
+	// Nil takes them unsigned.
+	Gateway IdentityReader
 	Metrics *meter.Metrics
 }
 
 // Caller returns the caller that pier named in a request's headers.
 func (h *Handler) Caller(req dove.Message) (chats.Caller, error) {
-	c := chats.Caller{
-		App: req.Headers[HeaderApp], User: req.Headers[HeaderUser], Session: req.Headers[HeaderSession],
-		Device: req.Headers[HeaderDevice], Platform: req.Headers[HeaderPlatform],
+	var id ward.Identity
+	if h.Gateway != nil {
+		var err error
+		if id, err = h.Gateway.ReadIdentity(pass.MapCarrier(req.Headers)); err != nil {
+			return chats.Caller{}, errs.Wrap(ErrUnauthenticated, err.Error())
+		}
+	} else {
+		p, err := pass.Read(pass.MapCarrier(req.Headers))
+		if err != nil {
+			return chats.Caller{}, errs.Wrap(ErrUnauthenticated, err.Error())
+		}
+		id = ward.IdentityFromPass(p)
 	}
-	if !slices.Contains(h.Apps, c.App) {
+	if id.UserID == "" {
+		return chats.Caller{}, errs.Wrap(ErrUnauthenticated, "no Identity-Subject header")
+	}
+	if !slices.Contains(h.Apps, id.AppID) {
 		return chats.Caller{}, ErrUnknownApp
 	}
-	if c.User == "" {
-		return chats.Caller{}, errs.Wrap(ErrBadPayload, "no Pier-User header")
-	}
-	return c, nil
+	return chats.Caller{App: id.AppID, User: id.UserID, Session: id.SessionID, Device: id.DeviceID, Platform: id.Platform}, nil
 }
 
 // Reply is the dove.ReplyHandler of lark's request subject.
@@ -73,12 +85,13 @@ func (h *Handler) Reply(ctx context.Context, req dove.Message) (dove.Message, er
 	if err != nil {
 		return dove.Message{}, err
 	}
-	method, err := strconv.Atoi(req.Headers[HeaderMethod])
+	r, err := pier.ReadRequest(req.Headers)
 	if err != nil {
-		return dove.Message{}, errs.Wrap(ErrUnknownCommand, "no Pier-Method header")
+		return dove.Message{}, errs.Wrap(ErrUnknownCommand, err.Error())
 	}
+	method := int(r.Method())
 	var out proto.Message
-	switch chatv1.Command(ServiceID<<16 | method) {
+	switch chatv1.Command(pier.Command(ServiceID, r.Method())) {
 	case chatv1.Command_COMMAND_SEND_MESSAGE:
 		out, err = handle(ctx, req, caller, h.send)
 	case chatv1.Command_COMMAND_MARK_READ:

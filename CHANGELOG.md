@@ -4,6 +4,30 @@ All notable changes to this project are documented in this file. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-15
+
+### Changed
+
+- **Breaking:** pier's caller arrives in seal's `Identity-*` headers, as pier v0.4.0 and later send it, in place of `Pier-User`, `Pier-Session`, `Pier-Device`, `Pier-Platform` and `Pier-App`. A request without them fails with the new `LARK_UNAUTHENTICATED`. lark reads pier's other headers with pier's `api` module.
+- **Breaking:** push tokens come from ward's gRPC API with ward's SDK. `ward.url` is replaced by `ward.address`, `ward.insecure` and `ward.timeout`, and `apps[].secret_key` must be an `sk_` key.
+- **Breaking:** ward's events come from its `WARD_EVENTS` JetStream stream (`ward.events`). Webhooks are optional and served on the internal listener only, at `ward.webhook.path`, with the secrets in `ward.webhook.secrets` or `ward.webhook.app_secrets`; `apps[].webhook_secrets` and `http.webhook_path` are removed.
+- **Breaking:** `nats.forget_subject` is removed: a session's events reach every replica through a consumer of its own.
+- **Breaking:** `auth.algorithms` is removed; ward's SDK checks access tokens. `auth.jwks_url` is optional, defaulting to `<issuer>/.well-known/jwks.json`, and `auth.leeway` is new.
+- **Breaking** (Go): `lark.Options.HTTPClient` is removed.
+- lark is wired with ioc and srv: the internal listener is srv's, and resources close in reverse order on shutdown.
+
+### Added
+
+- `auth.gateway_secrets`: lark verifies the `Identity-*` headers that pier and quay sign, over NATS, HTTP and gRPC, and takes the caller from them.
+- Configuration reload on `SIGHUP` and Consul changes. The webhook secrets apply at once; other changes are logged and wait for a restart.
+- `ward.targets_capacity`, and `ward.events.{stream, subject_prefix, group, disabled}`.
+- NATS connection errors are logged.
+
+### Dependencies
+
+- Requires ward `sdk` v0.4.1, `event` v0.1.0 and `api` v0.3.0, pier `api` v0.1.0, ioc v0.2.0, srv v0.5.0, seal v0.4.0, hail v0.5.0 and trans `rpc` v0.5.0.
+- Works with pier v0.4.0 or later, and ward v0.4.0 or later with `nats.url` set, or webhooks pointed at the internal listener.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

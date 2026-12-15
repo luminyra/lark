@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,7 +20,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,11 +34,13 @@ import (
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/lark/internal/adapter/delivery"
 	"github.com/luminyra/lark/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/lark/internal/adapter/ward/wardtest"
 	"github.com/luminyra/lark/internal/lark"
-	"github.com/luminyra/lark/internal/port/socket"
 	"github.com/luminyra/moor"
 	moornats "github.com/luminyra/moor/nats"
+	pier "github.com/luminyra/pier/api"
 	"github.com/luminyra/seal"
+	"github.com/luminyra/seal/pass"
 	"github.com/nats-io/nats-server/v2/server"
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -87,17 +89,13 @@ func startNATS(t testing.TB) string {
 	return s.ClientURL()
 }
 
-// ward signs access tokens, serves their keys and the users' push tokens,
-// and records the tokens lark unregisters.
+// ward signs access tokens and serves their keys over HTTP, and serves the
+// users' push tokens over gRPC, recording the tokens lark unregisters.
 type ward struct {
 	t      testing.TB
 	signer *seal.Signer
 	server *httptest.Server
-
-	mu           sync.Mutex
-	targets      map[string][]map[string]string
-	unregistered []string
-	reads        map[string]int
+	grpc   *wardtest.Server
 }
 
 const secretKey = "sk_test"
@@ -116,49 +114,29 @@ func startWard(t testing.TB) *ward {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &ward{t: t, signer: signer, targets: map[string][]map[string]string{}, reads: map[string]int{}}
+	w := &ward{t: t, signer: signer, grpc: wardtest.Start(t, map[string]string{secretKey: appID})}
 	mux := http.NewServeMux()
 	mux.Handle("GET /.well-known/jwks.json", ring.Handler(time.Minute))
-	mux.HandleFunc("GET /v1/users/{user}/pushTargets", func(rw http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+secretKey {
-			http.Error(rw, "no", http.StatusUnauthorized)
-			return
-		}
-		w.mu.Lock()
-		user := r.PathValue("user")
-		w.reads[user]++
-		targets := w.targets[user]
-		w.mu.Unlock()
-		_ = json.NewEncoder(rw).Encode(map[string]any{"pushTargets": targets})
-	})
-	mux.HandleFunc("POST /v1/users:unregisterPushToken", func(rw http.ResponseWriter, r *http.Request) {
-		var body struct{ Provider, Token string }
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		w.mu.Lock()
-		w.unregistered = append(w.unregistered, body.Provider+":"+body.Token)
-		w.mu.Unlock()
-		rw.WriteHeader(http.StatusOK)
-		_, _ = rw.Write([]byte("{}"))
-	})
 	w.server = httptest.NewServer(mux)
 	t.Cleanup(w.server.Close)
 	return w
 }
 
-func (w *ward) setTargets(user string, targets ...map[string]string) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.targets[user] = targets
+func (w *ward) setTargets(user string, targets ...wardtest.Target) {
+	w.grpc.Set(appID, user, targets...)
 }
 
+// unregisteredTokens returns the tokens unregistered, as "<provider>:<token>".
 func (w *ward) unregisteredTokens() []string {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return slices.Clone(w.unregistered)
+	var out []string
+	for _, u := range w.grpc.Unregistered() {
+		out = append(out, strings.TrimPrefix(u, appID+"/"))
+	}
+	return out
 }
 
-func target(session, provider, token, environment string) map[string]string {
-	return map[string]string{"sessionId": session, "provider": provider, "token": token, "environment": environment}
+func target(session, provider, token, environment string) wardtest.Target {
+	return wardtest.Target{SessionID: session, Provider: provider, Token: token, Environment: environment}
 }
 
 // token is an access token of user's session sid.
@@ -244,8 +222,12 @@ type env struct {
 	node     *moor.Server
 	addrs    map[string]net.Addr
 	secret   hail.Secret
-	log      *logBuffer
-	words    string
+	gateway  *pass.Signer
+	// viaGateway makes api calls as quay forwards them.
+	viaGateway bool
+	js         jetstream.JetStream
+	log        *logBuffer
+	words      string
 }
 
 // settings change the configuration of a test's lark.
@@ -271,7 +253,25 @@ func start(t testing.TB, s settings) *env {
 		s.sendRate = 1000
 	}
 	natsURL := startNATS(t)
-	e := &env{t: t, ward: startWard(t), push: newPusher(), secret: hail.NewSecret(), log: &logBuffer{}}
+	gatewaySecret := []byte(strings.Repeat("g", 32))
+	gateway, err := pass.NewSigner(pass.SignerConfig{Secret: gatewaySecret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{t: t, ward: startWard(t), push: newPusher(), secret: hail.NewSecret(), gateway: gateway, log: &logBuffer{}}
+	nc, err := natsgo.Connect(natsURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(nc.Close)
+	e.nc = nc
+	if e.js, err = jetstream.New(nc); err != nil {
+		t.Fatal(err)
+	}
+	// ward's stream, as ward creates it.
+	if _, err := e.js.CreateStream(t.Context(), jetstream.StreamConfig{Name: "WARD_EVENTS", Subjects: []string{"ward.events.>"}}); err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	e.words = filepath.Join(dir, "words.txt")
 	if err := os.WriteFile(e.words, []byte("darn\nheck\n"), 0o600); err != nil {
@@ -281,13 +281,17 @@ func start(t testing.TB, s settings) *env {
 apps:
   - id: %[1]s
     secret_key: %[2]s
-    webhook_secrets: [%[3]s]
+  - id: app-2
 auth:
   issuer: %[4]s
   jwks_url: %[5]s/.well-known/jwks.json
+  gateway_secrets: [%[13]s]
 ward:
-  url: %[5]s
+  address: %[14]s
+  insecure: true
   targets_ttl: 1h
+  webhook:
+    secrets: [%[3]s]
 database:
   url: %[6]s
 nats:
@@ -330,7 +334,8 @@ log:
   level: debug
 lifecycle:
   shutdown_timeout: 10s
-`, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, dbtest.URL(t), natsURL, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete)
+`, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, dbtest.URL(t), natsURL, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
+		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr)
 	path := filepath.Join(dir, "lark.yaml")
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
@@ -371,12 +376,19 @@ lifecycle:
 		}
 	})
 
-	nc, err := natsgo.Connect(natsURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(nc.Close)
-	e.nc = nc
+	// Each replica's consumer of session events starts with new events:
+	// wait for both consumers before a test publishes.
+	eventually(t, "ward's events consumed", func() bool {
+		stream, err := e.js.Stream(t.Context(), "WARD_EVENTS")
+		if err != nil {
+			return false
+		}
+		n := 0
+		for range stream.ConsumerNames(t.Context()).Name() {
+			n++
+		}
+		return n == 2
+	})
 	if e.exchange, err = dovenats.NewExchange(dovenats.ExchangeConfig{Conn: nc, Prefix: "im.rpc"}); err != nil {
 		t.Fatal(err)
 	}
@@ -567,10 +579,14 @@ func (e *env) call(user, sid string, command chatv1.Command, in, out proto.Messa
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	reply, err := e.exchange.Request(ctx, dove.Message{Topic: "chat", Payload: payload, Headers: map[string]string{
-		socket.HeaderApp: appID, socket.HeaderUser: user, socket.HeaderSession: sid, socket.HeaderDevice: "dev-" + sid,
-		socket.HeaderPlatform: "ios", socket.HeaderCommand: strconv.Itoa(int(command)), socket.HeaderMethod: strconv.Itoa(int(command) & 0xffff),
-	}})
+	headers := map[string]string{}
+	pier.Request{Command: uint32(command), ID: "r1", Node: "node-a", Transport: "tcp"}.Write(headers)
+	if err := e.gateway.Write(pass.MapCarrier(headers), pass.Identity{
+		Issuer: issuer, Subject: user, App: appID, Session: sid, Device: "dev-" + sid, Platform: "ios", AuthMethod: "jwt",
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+	reply, err := e.exchange.Request(ctx, dove.Message{Topic: "chat", Payload: payload, Headers: headers})
 	if err != nil {
 		return err
 	}
@@ -622,7 +638,15 @@ func (e *env) api(user, method, path string, in proto.Message, out proto.Message
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	if user != "" {
+	switch {
+	case user != "" && e.viaGateway:
+		// As quay sends it: the identity it verified, signed, and no token.
+		if err := e.gateway.Write(pass.HeaderCarrier(req.Header), pass.Identity{
+			Issuer: issuer, Subject: user, App: appID, Session: "web-" + user, Device: "web-" + user, AuthMethod: "jwt",
+		}); err != nil {
+			e.t.Fatal(err)
+		}
+	case user != "":
 		req.Header.Set("Authorization", "Bearer "+e.ward.token(user, "web-"+user))
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -660,7 +684,7 @@ func (e *env) webhook(kind string, data map[string]any) int {
 	e.t.Helper()
 	data["appId"] = appID
 	body, _ := json.Marshal(map[string]any{"type": kind, "timestamp": time.Now().UTC().Format(time.RFC3339), "data": data})
-	req, err := http.NewRequest(http.MethodPost, "http://"+e.addrs["http"].String()+"/hooks/ward", bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, "http://"+e.addrs["internal"].String()+"/hooks/ward", bytes.NewReader(body))
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -671,6 +695,20 @@ func (e *env) webhook(kind string, data map[string]any) int {
 	}
 	resp.Body.Close()
 	return resp.StatusCode
+}
+
+// event publishes one of ward's events to NATS, as ward does.
+func (e *env) event(kind string, data map[string]any) {
+	e.t.Helper()
+	data["appId"] = appID
+	body, _ := json.Marshal(map[string]any{"type": kind, "timestamp": time.Now().UTC().Format(time.RFC3339), "data": data})
+	id := "evt_" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	if err := dovenats.NewPublisher(e.js).Publish(e.t.Context(), dove.Message{
+		ID: id, Topic: "ward.events." + kind, Payload: body,
+		Headers: map[string]string{"Ward-Event-Type": kind, "Ward-App-Id": appID},
+	}); err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 // eventually retries check until it passes or five seconds pass.

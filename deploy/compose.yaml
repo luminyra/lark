@@ -43,7 +43,9 @@ services:
       retries: 30
 
   # The NATS that pier and lark share: requests, frames, routes and rate
-  # limits. pier connects to it too.
+  # limits. pier connects to it too, and so may ward, whose events then land
+  # in the WARD_EVENTS stream here: set ward's nats.url to
+  # nats://host.docker.internal:4222. ward creates the stream.
   nats:
     image: nats:2.12-alpine
     command: ["--jetstream", "--store_dir", "/data", "--http_port", "8222"]

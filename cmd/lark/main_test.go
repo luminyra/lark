@@ -24,8 +24,7 @@ func TestCheck(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lark.yaml")
 	config := `
 apps: [{id: app-1}]
-auth: {issuer: https://ward.test, jwks_url: https://ward.test/jwks}
-ward: {url: https://ward.test}
+auth: {issuer: https://ward.test}
 database: {url: postgres://lark@localhost/lark}
 `
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {

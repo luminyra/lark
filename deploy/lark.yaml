@@ -3,12 +3,11 @@
 # ward, then run make dev. Every setting can also be set with a LARK_
 # variable, such as LARK_DATABASE_PASSWORD; lark -h lists them all.
 
-# The ward apps lark serves, with the secret key that reads push tokens and
-# the secrets of the app's webhook endpoint, which pier forwards.
+# The ward apps lark serves, with the app's sk_ secret key, which reads push
+# tokens over ward's gRPC API.
 apps:
   - id: ""
     secret_key: ""
-    webhook_secrets: []
     push: {}
     # push:
     #   apns: {topic: com.example.chat, team_id: ..., key_id: ..., key: |
@@ -20,13 +19,35 @@ apps:
 
 auth:
   issuer: http://localhost:8081
+  # Optional: where to fetch the keys when <issuer>/.well-known/jwks.json is
+  # not reachable from lark, as here from inside Compose.
   jwks_url: http://host.docker.internal:8081/.well-known/jwks.json
   # Only for a local ward; production keys come over HTTPS.
   jwks:
     allow_http: true
+  # The secrets with which pier and quay sign the Identity-* headers, base64
+  # of at least 32 bytes, such as openssl rand -base64 32. Empty takes pier's
+  # unsigned headers as they come.
+  gateway_secrets: []
 
 ward:
-  url: http://host.docker.internal:8081
+  # ward's gRPC address, for push tokens: a local ward with its ports moved
+  # to 8081 and 9091, clear of lark's.
+  address: host.docker.internal:9091
+  # Only for a local ward; production uses TLS.
+  insecure: true
+  # ward publishes its events to the WARD_EVENTS stream of the NATS in
+  # nats.url; point ward's nats.url at the same NATS.
+  events:
+    stream: WARD_EVENTS
+    subject_prefix: ward.events
+    group: lark
+  # Optional: ward's webhooks, on the internal listener, for a ward that does
+  # not share lark's NATS. Secrets reload without a restart.
+  webhook:
+    path: /hooks/ward
+    secrets: []
+    # app_secrets: {app_id: [whsec_...]}
 
 database:
   url: postgres://lark@postgres:5432/lark?sslmode=disable

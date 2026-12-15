@@ -14,7 +14,8 @@ require (
 	github.com/luminyra/dove/nats v0.4.0
 	github.com/luminyra/dove/outbox v0.3.0
 	github.com/luminyra/errs v0.2.0
-	github.com/luminyra/hail v0.3.0
+	github.com/luminyra/hail v0.5.0
+	github.com/luminyra/ioc v0.2.0
 	github.com/luminyra/memo v0.4.0
 	github.com/luminyra/moor v0.3.0
 	github.com/luminyra/moor/nats v0.2.0
@@ -25,17 +26,21 @@ require (
 	github.com/luminyra/obs/oteltrans v0.1.1
 	github.com/luminyra/obs/telemetry v0.6.0
 	github.com/luminyra/ordo v0.1.0
+	github.com/luminyra/pier/api v0.1.0
 	github.com/luminyra/resil v0.5.0
 	github.com/luminyra/resil/nats v0.1.0
-	github.com/luminyra/seal v0.3.0
+	github.com/luminyra/seal v0.4.0
 	github.com/luminyra/silo v0.1.0
 	github.com/luminyra/sl v0.3.0
-	github.com/luminyra/srv v0.4.0
+	github.com/luminyra/srv v0.5.0
 	github.com/luminyra/trans v0.5.0
 	github.com/luminyra/trans/proto v0.3.2
 	github.com/luminyra/trans/rest v0.3.0
-	github.com/luminyra/trans/rpc v0.4.0
+	github.com/luminyra/trans/rpc v0.5.0
 	github.com/luminyra/veto v0.3.0
+	github.com/luminyra/ward/api v0.3.0
+	github.com/luminyra/ward/event v0.1.0
+	github.com/luminyra/ward/sdk v0.4.1
 	github.com/nats-io/nats-server/v2 v2.12.8
 	github.com/nats-io/nats.go v1.56.0
 	go.opentelemetry.io/otel v1.48.0
