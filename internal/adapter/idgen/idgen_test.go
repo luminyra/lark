@@ -15,7 +15,9 @@ import (
 func TestLeases(t *testing.T) {
 	db := dbtest.DB(t)
 	ctx := t.Context()
-	leases := Leases{DB: db, TTL: 300 * time.Millisecond}
+	// Each renewal gets TTL/3 for a round trip to the Docker database.
+	// Give the race build a full second even during concurrent migrations.
+	leases := Leases{DB: db, TTL: 3 * time.Second}
 	a, err := leases.Source(ctx)(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -28,7 +30,7 @@ func TestLeases(t *testing.T) {
 		t.Fatalf("a third lease of two nodes: %v", err)
 	}
 	// Leases are renewed while they last.
-	time.Sleep(500 * time.Millisecond)
+	time.Sleep(leases.TTL + leases.TTL/3)
 	select {
 	case <-a.Done:
 		t.Fatal("lease a lapsed")
@@ -47,12 +49,12 @@ func TestLeases(t *testing.T) {
 	}
 	select {
 	case <-c.Done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(leases.TTL):
 		t.Fatal("a stolen lease did not end")
 	}
 	// A lease whose context ends, ends.
 	short, cancel := context.WithCancel(ctx)
-	d, err := (Leases{DB: db, TTL: 300 * time.Millisecond}).Source(short)(ctx, 7)
+	d, err := leases.Source(short)(ctx, 7)
 	if err != nil {
 		t.Fatal(err)
 	}
