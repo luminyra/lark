@@ -223,27 +223,5 @@ func newSenders(apps []App) (senders, error) {
 // connect opens the NATS connection, which reconnects for as long as lark
 // runs.
 func connect(c NATS, logger *slog.Logger) (*natsgo.Conn, error) {
-	opts := []natsgo.Option{
-		natsgo.Name("lark"),
-		natsgo.MaxReconnects(-1),
-		natsgo.DisconnectErrHandler(func(_ *natsgo.Conn, err error) {
-			if err != nil {
-				logger.Warn("disconnected from NATS", slog.Any("error", err))
-			}
-		}),
-		natsgo.ReconnectHandler(func(nc *natsgo.Conn) {
-			logger.Info("reconnected to NATS", slog.String("server", nc.ConnectedUrlRedacted()))
-		}),
-		natsgo.ErrorHandler(func(_ *natsgo.Conn, sub *natsgo.Subscription, err error) {
-			attrs := []any{slog.Any("error", err)}
-			if sub != nil {
-				attrs = append(attrs, slog.String("subject", sub.Subject))
-			}
-			logger.Warn("NATS error", attrs...)
-		}),
-	}
-	if c.CredsFile != "" {
-		opts = append(opts, natsgo.UserCredentials(c.CredsFile))
-	}
-	return natsgo.Connect(c.URL, opts...)
+	return dovenats.Connect(dovenats.Connection{URL: c.URL, CredsFile: c.CredsFile}, dovenats.ConnectOptions{Name: "lark", Logger: logger})
 }
