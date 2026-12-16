@@ -1,0 +1,97 @@
+syntax = "proto3";
+
+package lark.chat.v1;
+
+import "google/protobuf/timestamp.proto";
+import "lark/chat/v1/chat.proto";
+import "trans/v1/access.proto";
+
+option go_package = "github.com/luminyra/lark/api/gen/go/lark/chat/v1;chatv1";
+
+// AdminService is for an app's trusted backend, never for users. Call it
+// over gRPC with Authorization: Bearer <admin key>, a key from lark
+// admin-key listed in the app's admin_keys: the key names the app, and
+// every method acts in that app alone. It has no HTTP binding and no pier
+// command; user tokens and signed identities are refused.
+service AdminService {
+  // SetDirectAccess decides whether two users may talk directly, in either
+  // direction. Decisions carry a revision that the backend raises with each
+  // one: a lower revision than the one in force changes nothing, the same
+  // revision with the same decision is a replay, and the same revision with
+  // another decision fails with LARK_ACCESS_CONFLICT. Revoking access stops
+  // new messages, edits, typing notices and uploads at once, including in
+  // the pair's existing conversation; what was sent before stays.
+  rpc SetDirectAccess(SetDirectAccessRequest) returns (SetDirectAccessResponse) {
+    option (trans.v1.access) = {scopes: "lark.admin"};
+  }
+
+  // GetDirectAccess returns whether two users may talk directly and the
+  // decision behind it, such as after a SetDirectAccess timed out.
+  rpc GetDirectAccess(GetDirectAccessRequest) returns (DirectAccess) {
+    option (trans.v1.access) = {scopes: "lark.admin"};
+  }
+
+  // AddMembers adds users to a group on the backend's authority, as the
+  // app's group_additions = "admin" requires. The group's size limit still
+  // applies; the SYSTEM message that tells the members has no actor.
+  rpc AddMembers(AdminServiceAddMembersRequest) returns (AddMembersResponse) {
+    option (trans.v1.access) = {scopes: "lark.admin"};
+  }
+}
+
+// DirectAccessDecision is a backend's decision on a pair of users.
+enum DirectAccessDecision {
+  // No decision: the app's direct_access mode applies.
+  DIRECT_ACCESS_DECISION_UNSPECIFIED = 0;
+  DIRECT_ACCESS_DECISION_ALLOW = 1;
+  DIRECT_ACCESS_DECISION_DENY = 2;
+}
+
+// DirectAccessMode is an app's policy for pairs without a decision.
+enum DirectAccessMode {
+  // Never sent.
+  DIRECT_ACCESS_MODE_UNSPECIFIED = 0;
+  // Restricted: pairs may talk only once allowed.
+  DIRECT_ACCESS_MODE_RESTRICTED = 1;
+  // Open: pairs may talk unless denied, as before decisions existed.
+  DIRECT_ACCESS_MODE_OPEN = 2;
+}
+
+message SetDirectAccessRequest {
+  string user_id = 1;
+  // The other user; the decision covers both directions.
+  string peer_id = 2;
+  // ALLOW or DENY.
+  DirectAccessDecision decision = 3;
+  // Positive, and higher than the revision of the decision it replaces.
+  int64 revision = 4;
+}
+
+message SetDirectAccessResponse {
+  // The state in force after the call.
+  DirectAccess access = 1;
+  // The decision took effect: false for a replay or a revision lower than
+  // the one in force, which access then shows.
+  bool applied = 2;
+}
+
+message GetDirectAccessRequest {
+  string user_id = 1;
+  string peer_id = 2;
+}
+
+// DirectAccess is whether a pair of users may talk directly, and why.
+message DirectAccess {
+  // The outcome of mode and decision.
+  bool allowed = 1;
+  DirectAccessMode mode = 2;
+  // The pair's decision, UNSPECIFIED when there is none.
+  DirectAccessDecision decision = 3;
+  int64 revision = 4;
+  google.protobuf.Timestamp update_time = 5;
+}
+
+message AdminServiceAddMembersRequest {
+  int64 conversation_id = 1;
+  repeated string user_ids = 2;
+}

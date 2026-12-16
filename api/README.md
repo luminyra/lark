@@ -2,7 +2,7 @@
 
 The contract of [lark](https://github.com/luminyra/lark), shared by its server and the backends that call it:
 
-- `proto`: `lark.chat.v1.ChatService`, with its HTTP bindings and access rules, and the frames lark exchanges over [pier](https://github.com/luminyra/pier).
+- `proto`: `lark.chat.v1.ChatService`, with its HTTP bindings and access rules, `lark.chat.v1.AdminService` for the apps' trusted backends, over gRPC alone, and the frames lark exchanges over [pier](https://github.com/luminyra/pier).
 - `gen/go`: the generated Go, `chatv1`.
 
 ```sh

@@ -231,6 +231,9 @@ const (
 	SystemEventType_SYSTEM_EVENT_TYPE_OWNER_CHANGED SystemEventType = 6
 	// actor_id made user_ids[0] a role.
 	SystemEventType_SYSTEM_EVENT_TYPE_ROLE_CHANGED SystemEventType = 7
+	// actor_id, the owner, silenced the group, or let everyone speak again,
+	// as silence_all says.
+	SystemEventType_SYSTEM_EVENT_TYPE_SILENCE_CHANGED SystemEventType = 8
 )
 
 // Enum value maps for SystemEventType.
@@ -244,16 +247,18 @@ var (
 		5: "SYSTEM_EVENT_TYPE_UPDATED",
 		6: "SYSTEM_EVENT_TYPE_OWNER_CHANGED",
 		7: "SYSTEM_EVENT_TYPE_ROLE_CHANGED",
+		8: "SYSTEM_EVENT_TYPE_SILENCE_CHANGED",
 	}
 	SystemEventType_value = map[string]int32{
-		"SYSTEM_EVENT_TYPE_UNSPECIFIED":   0,
-		"SYSTEM_EVENT_TYPE_CREATED":       1,
-		"SYSTEM_EVENT_TYPE_JOINED":        2,
-		"SYSTEM_EVENT_TYPE_LEFT":          3,
-		"SYSTEM_EVENT_TYPE_REMOVED":       4,
-		"SYSTEM_EVENT_TYPE_UPDATED":       5,
-		"SYSTEM_EVENT_TYPE_OWNER_CHANGED": 6,
-		"SYSTEM_EVENT_TYPE_ROLE_CHANGED":  7,
+		"SYSTEM_EVENT_TYPE_UNSPECIFIED":     0,
+		"SYSTEM_EVENT_TYPE_CREATED":         1,
+		"SYSTEM_EVENT_TYPE_JOINED":          2,
+		"SYSTEM_EVENT_TYPE_LEFT":            3,
+		"SYSTEM_EVENT_TYPE_REMOVED":         4,
+		"SYSTEM_EVENT_TYPE_UPDATED":         5,
+		"SYSTEM_EVENT_TYPE_OWNER_CHANGED":   6,
+		"SYSTEM_EVENT_TYPE_ROLE_CHANGED":    7,
+		"SYSTEM_EVENT_TYPE_SILENCE_CHANGED": 8,
 	}
 )
 
@@ -306,20 +311,32 @@ const (
 	ChangeType_CHANGE_TYPE_HIDDEN ChangeType = 7
 	// The owner disbanded the group.
 	ChangeType_CHANGE_TYPE_DISBANDED ChangeType = 8
+	// user_id was silenced until silence_until, or, with it unset, may speak
+	// again. The member and the group's owner and admins get it.
+	ChangeType_CHANGE_TYPE_SILENCED ChangeType = 9
+	// The user cleared their history of the conversation through
+	// cleared_through, which also read it up to read_seq.
+	ChangeType_CHANGE_TYPE_CLEARED ChangeType = 10
+	// The user pinned the conversation at pin_time, or unpinned it, with
+	// pinned false.
+	ChangeType_CHANGE_TYPE_PINNED ChangeType = 11
 )
 
 // Enum value maps for ChangeType.
 var (
 	ChangeType_name = map[int32]string{
-		0: "CHANGE_TYPE_UNSPECIFIED",
-		1: "CHANGE_TYPE_JOINED",
-		2: "CHANGE_TYPE_LEFT",
-		3: "CHANGE_TYPE_REMOVED",
-		4: "CHANGE_TYPE_ROLE_CHANGED",
-		5: "CHANGE_TYPE_MUTED",
-		6: "CHANGE_TYPE_READ",
-		7: "CHANGE_TYPE_HIDDEN",
-		8: "CHANGE_TYPE_DISBANDED",
+		0:  "CHANGE_TYPE_UNSPECIFIED",
+		1:  "CHANGE_TYPE_JOINED",
+		2:  "CHANGE_TYPE_LEFT",
+		3:  "CHANGE_TYPE_REMOVED",
+		4:  "CHANGE_TYPE_ROLE_CHANGED",
+		5:  "CHANGE_TYPE_MUTED",
+		6:  "CHANGE_TYPE_READ",
+		7:  "CHANGE_TYPE_HIDDEN",
+		8:  "CHANGE_TYPE_DISBANDED",
+		9:  "CHANGE_TYPE_SILENCED",
+		10: "CHANGE_TYPE_CLEARED",
+		11: "CHANGE_TYPE_PINNED",
 	}
 	ChangeType_value = map[string]int32{
 		"CHANGE_TYPE_UNSPECIFIED":  0,
@@ -331,6 +348,9 @@ var (
 		"CHANGE_TYPE_READ":         6,
 		"CHANGE_TYPE_HIDDEN":       7,
 		"CHANGE_TYPE_DISBANDED":    8,
+		"CHANGE_TYPE_SILENCED":     9,
+		"CHANGE_TYPE_CLEARED":      10,
+		"CHANGE_TYPE_PINNED":       11,
 	}
 )
 
@@ -382,7 +402,13 @@ type Conversation struct {
 	// The other user of a direct conversation.
 	PeerId string `protobuf:"bytes,10,opt,name=peer_id,json=peerId,proto3" json:"peer_id,omitempty"`
 	// The caller's membership.
-	Membership    *Membership `protobuf:"bytes,11,opt,name=membership,proto3" json:"membership,omitempty"`
+	Membership *Membership `protobuf:"bytes,11,opt,name=membership,proto3" json:"membership,omitempty"`
+	// Only the owner and admins of the group may speak, unless silenced
+	// themselves.
+	SilenceAll bool `protobuf:"varint,12,opt,name=silence_all,json=silenceAll,proto3" json:"silence_all,omitempty"`
+	// What the caller's list shows of it; set only when asked for with
+	// include_summary.
+	Summary       *ConversationSummary `protobuf:"bytes,13,opt,name=summary,proto3" json:"summary,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -494,6 +520,175 @@ func (x *Conversation) GetMembership() *Membership {
 	return nil
 }
 
+func (x *Conversation) GetSilenceAll() bool {
+	if x != nil {
+		return x.SilenceAll
+	}
+	return false
+}
+
+func (x *Conversation) GetSummary() *ConversationSummary {
+	if x != nil {
+		return x.Summary
+	}
+	return nil
+}
+
+// ConversationSummary is what a list of conversations shows of one, as
+// the caller sees it: nothing from before they joined or what they
+// cleared.
+type ConversationSummary struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The newest message of TEXT to CUSTOM kinds that nobody recalled, as
+	// edited; unset when there is none.
+	LastMessage *MessagePreview `protobuf:"bytes,1,opt,name=last_message,json=lastMessage,proto3" json:"last_message,omitempty"`
+	// Unread messages of others that mention the caller, by ID or all at
+	// once, each counted once.
+	UnreadMentionCount int64 `protobuf:"varint,2,opt,name=unread_mention_count,json=unreadMentionCount,proto3" json:"unread_mention_count,omitempty"`
+	// The seq of the first of them, to jump to; 0 when there are none.
+	FirstUnreadMentionSeq int64 `protobuf:"varint,3,opt,name=first_unread_mention_seq,json=firstUnreadMentionSeq,proto3" json:"first_unread_mention_seq,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *ConversationSummary) Reset() {
+	*x = ConversationSummary{}
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConversationSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConversationSummary) ProtoMessage() {}
+
+func (x *ConversationSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConversationSummary.ProtoReflect.Descriptor instead.
+func (*ConversationSummary) Descriptor() ([]byte, []int) {
+	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ConversationSummary) GetLastMessage() *MessagePreview {
+	if x != nil {
+		return x.LastMessage
+	}
+	return nil
+}
+
+func (x *ConversationSummary) GetUnreadMentionCount() int64 {
+	if x != nil {
+		return x.UnreadMentionCount
+	}
+	return 0
+}
+
+func (x *ConversationSummary) GetFirstUnreadMentionSeq() int64 {
+	if x != nil {
+		return x.FirstUnreadMentionSeq
+	}
+	return 0
+}
+
+// MessagePreview is a line to show of a message: its text, an
+// attachment's caption or name, or a custom message's fallback text, cut
+// to 200 characters. Attachment keys and custom data are left out.
+type MessagePreview struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Seq           int64                  `protobuf:"varint,1,opt,name=seq,proto3" json:"seq,omitempty"`
+	SenderId      string                 `protobuf:"bytes,2,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"`
+	Kind          MessageKind            `protobuf:"varint,3,opt,name=kind,proto3,enum=lark.chat.v1.MessageKind" json:"kind,omitempty"`
+	Text          string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
+	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	Edited        bool                   `protobuf:"varint,6,opt,name=edited,proto3" json:"edited,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MessagePreview) Reset() {
+	*x = MessagePreview{}
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MessagePreview) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MessagePreview) ProtoMessage() {}
+
+func (x *MessagePreview) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MessagePreview.ProtoReflect.Descriptor instead.
+func (*MessagePreview) Descriptor() ([]byte, []int) {
+	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *MessagePreview) GetSeq() int64 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+func (x *MessagePreview) GetSenderId() string {
+	if x != nil {
+		return x.SenderId
+	}
+	return ""
+}
+
+func (x *MessagePreview) GetKind() MessageKind {
+	if x != nil {
+		return x.Kind
+	}
+	return MessageKind_MESSAGE_KIND_UNSPECIFIED
+}
+
+func (x *MessagePreview) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *MessagePreview) GetCreateTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreateTime
+	}
+	return nil
+}
+
+func (x *MessagePreview) GetEdited() bool {
+	if x != nil {
+		return x.Edited
+	}
+	return false
+}
+
 // Membership is one user's own state in a conversation.
 type Membership struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -509,15 +704,23 @@ type Membership struct {
 	JoinSeq int64 `protobuf:"varint,5,opt,name=join_seq,json=joinSeq,proto3" json:"join_seq,omitempty"`
 	// The user hid the conversation from their list; the next message shows
 	// it again.
-	Hidden        bool                   `protobuf:"varint,6,opt,name=hidden,proto3" json:"hidden,omitempty"`
-	JoinTime      *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=join_time,json=joinTime,proto3" json:"join_time,omitempty"`
+	Hidden   bool                   `protobuf:"varint,6,opt,name=hidden,proto3" json:"hidden,omitempty"`
+	JoinTime *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=join_time,json=joinTime,proto3" json:"join_time,omitempty"`
+	// The user may not speak in the group until then. Unset, or past, when
+	// they may.
+	SilenceUntil *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=silence_until,json=silenceUntil,proto3" json:"silence_until,omitempty"`
+	// The last sequence number the user cleared from their own history, 0
+	// for none. The user reads from max(join_seq, cleared_through + 1).
+	ClearedThrough int64 `protobuf:"varint,9,opt,name=cleared_through,json=clearedThrough,proto3" json:"cleared_through,omitempty"`
+	// When the user pinned the conversation; unset when it is not pinned.
+	PinTime       *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=pin_time,json=pinTime,proto3" json:"pin_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Membership) Reset() {
 	*x = Membership{}
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[1]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -529,7 +732,7 @@ func (x *Membership) String() string {
 func (*Membership) ProtoMessage() {}
 
 func (x *Membership) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[1]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -542,7 +745,7 @@ func (x *Membership) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Membership.ProtoReflect.Descriptor instead.
 func (*Membership) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{1}
+	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Membership) GetRole() Role {
@@ -594,19 +797,43 @@ func (x *Membership) GetJoinTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Membership) GetSilenceUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SilenceUntil
+	}
+	return nil
+}
+
+func (x *Membership) GetClearedThrough() int64 {
+	if x != nil {
+		return x.ClearedThrough
+	}
+	return 0
+}
+
+func (x *Membership) GetPinTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PinTime
+	}
+	return nil
+}
+
 // Member is a member as the other members see them.
 type Member struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	Role          Role                   `protobuf:"varint,2,opt,name=role,proto3,enum=lark.chat.v1.Role" json:"role,omitempty"`
-	JoinTime      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=join_time,json=joinTime,proto3" json:"join_time,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	UserId   string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Role     Role                   `protobuf:"varint,2,opt,name=role,proto3,enum=lark.chat.v1.Role" json:"role,omitempty"`
+	JoinTime *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=join_time,json=joinTime,proto3" json:"join_time,omitempty"`
+	// Until when the member is silenced, shown to the owner, the admins and
+	// the member alone.
+	SilenceUntil  *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=silence_until,json=silenceUntil,proto3" json:"silence_until,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Member) Reset() {
 	*x = Member{}
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[2]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -618,7 +845,7 @@ func (x *Member) String() string {
 func (*Member) ProtoMessage() {}
 
 func (x *Member) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[2]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -631,7 +858,7 @@ func (x *Member) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Member.ProtoReflect.Descriptor instead.
 func (*Member) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{2}
+	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Member) GetUserId() string {
@@ -651,6 +878,13 @@ func (x *Member) GetRole() Role {
 func (x *Member) GetJoinTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.JoinTime
+	}
+	return nil
+}
+
+func (x *Member) GetSilenceUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SilenceUntil
 	}
 	return nil
 }
@@ -679,7 +913,7 @@ type Attachment struct {
 
 func (x *Attachment) Reset() {
 	*x = Attachment{}
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[3]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -691,7 +925,7 @@ func (x *Attachment) String() string {
 func (*Attachment) ProtoMessage() {}
 
 func (x *Attachment) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[3]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -704,7 +938,7 @@ func (x *Attachment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Attachment.ProtoReflect.Descriptor instead.
 func (*Attachment) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{3}
+	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Attachment) GetKey() string {
@@ -785,7 +1019,7 @@ type Custom struct {
 
 func (x *Custom) Reset() {
 	*x = Custom{}
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[4]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -797,7 +1031,7 @@ func (x *Custom) String() string {
 func (*Custom) ProtoMessage() {}
 
 func (x *Custom) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[4]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -810,7 +1044,7 @@ func (x *Custom) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Custom.ProtoReflect.Descriptor instead.
 func (*Custom) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{4}
+	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Custom) GetType() string {
@@ -836,20 +1070,22 @@ func (x *Custom) GetFallbackText() string {
 
 // SystemEvent is the content of a SYSTEM message.
 type SystemEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Type          SystemEventType        `protobuf:"varint,1,opt,name=type,proto3,enum=lark.chat.v1.SystemEventType" json:"type,omitempty"`
-	ActorId       string                 `protobuf:"bytes,2,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
-	UserIds       []string               `protobuf:"bytes,3,rep,name=user_ids,json=userIds,proto3" json:"user_ids,omitempty"`
-	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
-	AvatarKey     string                 `protobuf:"bytes,5,opt,name=avatar_key,json=avatarKey,proto3" json:"avatar_key,omitempty"`
-	Role          Role                   `protobuf:"varint,6,opt,name=role,proto3,enum=lark.chat.v1.Role" json:"role,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Type      SystemEventType        `protobuf:"varint,1,opt,name=type,proto3,enum=lark.chat.v1.SystemEventType" json:"type,omitempty"`
+	ActorId   string                 `protobuf:"bytes,2,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	UserIds   []string               `protobuf:"bytes,3,rep,name=user_ids,json=userIds,proto3" json:"user_ids,omitempty"`
+	Name      string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	AvatarKey string                 `protobuf:"bytes,5,opt,name=avatar_key,json=avatarKey,proto3" json:"avatar_key,omitempty"`
+	Role      Role                   `protobuf:"varint,6,opt,name=role,proto3,enum=lark.chat.v1.Role" json:"role,omitempty"`
+	// SILENCE_CHANGED: the group's setting after it.
+	SilenceAll    bool `protobuf:"varint,7,opt,name=silence_all,json=silenceAll,proto3" json:"silence_all,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SystemEvent) Reset() {
 	*x = SystemEvent{}
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[5]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -861,7 +1097,7 @@ func (x *SystemEvent) String() string {
 func (*SystemEvent) ProtoMessage() {}
 
 func (x *SystemEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[5]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -874,7 +1110,7 @@ func (x *SystemEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SystemEvent.ProtoReflect.Descriptor instead.
 func (*SystemEvent) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{5}
+	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SystemEvent) GetType() SystemEventType {
@@ -917,6 +1153,13 @@ func (x *SystemEvent) GetRole() Role {
 		return x.Role
 	}
 	return Role_ROLE_UNSPECIFIED
+}
+
+func (x *SystemEvent) GetSilenceAll() bool {
+	if x != nil {
+		return x.SilenceAll
+	}
+	return false
 }
 
 // Message is one entry of a conversation: a user's message or an event.
@@ -962,7 +1205,7 @@ type Message struct {
 
 func (x *Message) Reset() {
 	*x = Message{}
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[6]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -974,7 +1217,7 @@ func (x *Message) String() string {
 func (*Message) ProtoMessage() {}
 
 func (x *Message) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[6]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -987,7 +1230,7 @@ func (x *Message) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Message.ProtoReflect.Descriptor instead.
 func (*Message) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{6}
+	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Message) GetMessageId() int64 {
@@ -1125,14 +1368,23 @@ type Change struct {
 	// MUTED: whether it is muted now.
 	Muted bool `protobuf:"varint,8,opt,name=muted,proto3" json:"muted,omitempty"`
 	// ROLE_CHANGED: the new role.
-	Role          Role `protobuf:"varint,9,opt,name=role,proto3,enum=lark.chat.v1.Role" json:"role,omitempty"`
+	Role Role `protobuf:"varint,9,opt,name=role,proto3,enum=lark.chat.v1.Role" json:"role,omitempty"`
+	// SILENCED: the member it is about.
+	UserId string `protobuf:"bytes,10,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// SILENCED: until when; unset when they may speak.
+	SilenceUntil *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=silence_until,json=silenceUntil,proto3" json:"silence_until,omitempty"`
+	// CLEARED: the user's cleared_through.
+	ClearedThrough int64 `protobuf:"varint,12,opt,name=cleared_through,json=clearedThrough,proto3" json:"cleared_through,omitempty"`
+	// PINNED: whether it is pinned now, and since when.
+	Pinned        bool                   `protobuf:"varint,13,opt,name=pinned,proto3" json:"pinned,omitempty"`
+	PinTime       *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=pin_time,json=pinTime,proto3" json:"pin_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Change) Reset() {
 	*x = Change{}
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[7]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1144,7 +1396,7 @@ func (x *Change) String() string {
 func (*Change) ProtoMessage() {}
 
 func (x *Change) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[7]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1157,7 +1409,7 @@ func (x *Change) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Change.ProtoReflect.Descriptor instead.
 func (*Change) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{7}
+	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Change) GetSeq() int64 {
@@ -1223,6 +1475,41 @@ func (x *Change) GetRole() Role {
 	return Role_ROLE_UNSPECIFIED
 }
 
+func (x *Change) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *Change) GetSilenceUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SilenceUntil
+	}
+	return nil
+}
+
+func (x *Change) GetClearedThrough() int64 {
+	if x != nil {
+		return x.ClearedThrough
+	}
+	return 0
+}
+
+func (x *Change) GetPinned() bool {
+	if x != nil {
+		return x.Pinned
+	}
+	return false
+}
+
+func (x *Change) GetPinTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PinTime
+	}
+	return nil
+}
+
 // ConversationActivity names a conversation of the user that changed since
 // the sync cursor, and how far its messages go.
 type ConversationActivity struct {
@@ -1235,13 +1522,14 @@ type ConversationActivity struct {
 	OwnerId        string                 `protobuf:"bytes,6,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
 	MemberCount    int32                  `protobuf:"varint,7,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"`
 	UpdateTime     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	SilenceAll     bool                   `protobuf:"varint,9,opt,name=silence_all,json=silenceAll,proto3" json:"silence_all,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ConversationActivity) Reset() {
 	*x = ConversationActivity{}
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[8]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1253,7 +1541,7 @@ func (x *ConversationActivity) String() string {
 func (*ConversationActivity) ProtoMessage() {}
 
 func (x *ConversationActivity) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_resources_proto_msgTypes[8]
+	mi := &file_lark_chat_v1_resources_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1266,7 +1554,7 @@ func (x *ConversationActivity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConversationActivity.ProtoReflect.Descriptor instead.
 func (*ConversationActivity) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{8}
+	return file_lark_chat_v1_resources_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ConversationActivity) GetConversationId() int64 {
@@ -1325,11 +1613,18 @@ func (x *ConversationActivity) GetUpdateTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *ConversationActivity) GetSilenceAll() bool {
+	if x != nil {
+		return x.SilenceAll
+	}
+	return false
+}
+
 var File_lark_chat_v1_resources_proto protoreflect.FileDescriptor
 
 const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\n" +
-	"\x1clark/chat/v1/resources.proto\x12\flark.chat.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc2\x03\n" +
+	"\x1clark/chat/v1/resources.proto\x12\flark.chat.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa0\x04\n" +
 	"\fConversation\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x122\n" +
 	"\x04type\x18\x02 \x01(\x0e2\x1e.lark.chat.v1.ConversationTypeR\x04type\x12\x12\n" +
@@ -1347,7 +1642,22 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	" \x01(\tR\x06peerId\x128\n" +
 	"\n" +
 	"membership\x18\v \x01(\v2\x18.lark.chat.v1.MembershipR\n" +
-	"membership\"\xf4\x01\n" +
+	"membership\x12\x1f\n" +
+	"\vsilence_all\x18\f \x01(\bR\n" +
+	"silenceAll\x12;\n" +
+	"\asummary\x18\r \x01(\v2!.lark.chat.v1.ConversationSummaryR\asummary\"\xc1\x01\n" +
+	"\x13ConversationSummary\x12?\n" +
+	"\flast_message\x18\x01 \x01(\v2\x1c.lark.chat.v1.MessagePreviewR\vlastMessage\x120\n" +
+	"\x14unread_mention_count\x18\x02 \x01(\x03R\x12unreadMentionCount\x127\n" +
+	"\x18first_unread_mention_seq\x18\x03 \x01(\x03R\x15firstUnreadMentionSeq\"\xd7\x01\n" +
+	"\x0eMessagePreview\x12\x10\n" +
+	"\x03seq\x18\x01 \x01(\x03R\x03seq\x12\x1b\n" +
+	"\tsender_id\x18\x02 \x01(\tR\bsenderId\x12-\n" +
+	"\x04kind\x18\x03 \x01(\x0e2\x19.lark.chat.v1.MessageKindR\x04kind\x12\x12\n" +
+	"\x04text\x18\x04 \x01(\tR\x04text\x12;\n" +
+	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"createTime\x12\x16\n" +
+	"\x06edited\x18\x06 \x01(\bR\x06edited\"\x95\x03\n" +
 	"\n" +
 	"Membership\x12&\n" +
 	"\x04role\x18\x01 \x01(\x0e2\x12.lark.chat.v1.RoleR\x04role\x12\x19\n" +
@@ -1356,11 +1666,16 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\x05muted\x18\x04 \x01(\bR\x05muted\x12\x19\n" +
 	"\bjoin_seq\x18\x05 \x01(\x03R\ajoinSeq\x12\x16\n" +
 	"\x06hidden\x18\x06 \x01(\bR\x06hidden\x127\n" +
-	"\tjoin_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\bjoinTime\"\x82\x01\n" +
+	"\tjoin_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\bjoinTime\x12?\n" +
+	"\rsilence_until\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\fsilenceUntil\x12'\n" +
+	"\x0fcleared_through\x18\t \x01(\x03R\x0eclearedThrough\x125\n" +
+	"\bpin_time\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\apinTime\"\xc3\x01\n" +
 	"\x06Member\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12&\n" +
 	"\x04role\x18\x02 \x01(\x0e2\x12.lark.chat.v1.RoleR\x04role\x127\n" +
-	"\tjoin_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bjoinTime\"\xf7\x01\n" +
+	"\tjoin_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bjoinTime\x12?\n" +
+	"\rsilence_until\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\fsilenceUntil\"\xf7\x01\n" +
 	"\n" +
 	"Attachment\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12!\n" +
@@ -1376,7 +1691,7 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\x06Custom\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12#\n" +
-	"\rfallback_text\x18\x03 \x01(\tR\ffallbackText\"\xd1\x01\n" +
+	"\rfallback_text\x18\x03 \x01(\tR\ffallbackText\"\xf2\x01\n" +
 	"\vSystemEvent\x121\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1d.lark.chat.v1.SystemEventTypeR\x04type\x12\x19\n" +
 	"\bactor_id\x18\x02 \x01(\tR\aactorId\x12\x19\n" +
@@ -1384,7 +1699,9 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
 	"avatar_key\x18\x05 \x01(\tR\tavatarKey\x12&\n" +
-	"\x04role\x18\x06 \x01(\x0e2\x12.lark.chat.v1.RoleR\x04role\"\x92\x05\n" +
+	"\x04role\x18\x06 \x01(\x0e2\x12.lark.chat.v1.RoleR\x04role\x12\x1f\n" +
+	"\vsilence_all\x18\a \x01(\bR\n" +
+	"silenceAll\"\x92\x05\n" +
 	"\aMessage\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\x03R\tmessageId\x12'\n" +
@@ -1410,7 +1727,7 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\vmention_all\x18\x10 \x01(\bR\n" +
 	"mentionAll\x12 \n" +
 	"\freply_to_seq\x18\x11 \x01(\x03R\n" +
-	"replyToSeq\"\xdd\x02\n" +
+	"replyToSeq\"\xaf\x04\n" +
 	"\x06Change\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x03R\x03seq\x12,\n" +
 	"\x04type\x18\x02 \x01(\x0e2\x18.lark.chat.v1.ChangeTypeR\x04type\x12'\n" +
@@ -1420,7 +1737,13 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\bread_seq\x18\x06 \x01(\x03R\areadSeq\x12!\n" +
 	"\funread_count\x18\a \x01(\x03R\vunreadCount\x12\x14\n" +
 	"\x05muted\x18\b \x01(\bR\x05muted\x12&\n" +
-	"\x04role\x18\t \x01(\x0e2\x12.lark.chat.v1.RoleR\x04role\"\xba\x02\n" +
+	"\x04role\x18\t \x01(\x0e2\x12.lark.chat.v1.RoleR\x04role\x12\x17\n" +
+	"\auser_id\x18\n" +
+	" \x01(\tR\x06userId\x12?\n" +
+	"\rsilence_until\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\fsilenceUntil\x12'\n" +
+	"\x0fcleared_through\x18\f \x01(\x03R\x0eclearedThrough\x12\x16\n" +
+	"\x06pinned\x18\r \x01(\bR\x06pinned\x125\n" +
+	"\bpin_time\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\apinTime\"\xdb\x02\n" +
 	"\x14ConversationActivity\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x12\x17\n" +
 	"\amax_seq\x18\x02 \x01(\x03R\x06maxSeq\x122\n" +
@@ -1431,7 +1754,9 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\bowner_id\x18\x06 \x01(\tR\aownerId\x12!\n" +
 	"\fmember_count\x18\a \x01(\x05R\vmemberCount\x12;\n" +
 	"\vupdate_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime*p\n" +
+	"updateTime\x12\x1f\n" +
+	"\vsilence_all\x18\t \x01(\bR\n" +
+	"silenceAll*p\n" +
 	"\x10ConversationType\x12!\n" +
 	"\x1dCONVERSATION_TYPE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18CONVERSATION_TYPE_DIRECT\x10\x01\x12\x1b\n" +
@@ -1453,7 +1778,7 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\x13MESSAGE_KIND_CUSTOM\x10\x06\x12\x17\n" +
 	"\x13MESSAGE_KIND_SYSTEM\x10\a\x12\x17\n" +
 	"\x13MESSAGE_KIND_RECALL\x10\b\x12\x15\n" +
-	"\x11MESSAGE_KIND_EDIT\x10\t*\x94\x02\n" +
+	"\x11MESSAGE_KIND_EDIT\x10\t*\xbb\x02\n" +
 	"\x0fSystemEventType\x12!\n" +
 	"\x1dSYSTEM_EVENT_TYPE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19SYSTEM_EVENT_TYPE_CREATED\x10\x01\x12\x1c\n" +
@@ -1462,7 +1787,8 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\x19SYSTEM_EVENT_TYPE_REMOVED\x10\x04\x12\x1d\n" +
 	"\x19SYSTEM_EVENT_TYPE_UPDATED\x10\x05\x12#\n" +
 	"\x1fSYSTEM_EVENT_TYPE_OWNER_CHANGED\x10\x06\x12\"\n" +
-	"\x1eSYSTEM_EVENT_TYPE_ROLE_CHANGED\x10\a*\xee\x01\n" +
+	"\x1eSYSTEM_EVENT_TYPE_ROLE_CHANGED\x10\a\x12%\n" +
+	"!SYSTEM_EVENT_TYPE_SILENCE_CHANGED\x10\b*\xb9\x02\n" +
 	"\n" +
 	"ChangeType\x12\x1b\n" +
 	"\x17CHANGE_TYPE_UNSPECIFIED\x10\x00\x12\x16\n" +
@@ -1473,7 +1799,11 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\x11CHANGE_TYPE_MUTED\x10\x05\x12\x14\n" +
 	"\x10CHANGE_TYPE_READ\x10\x06\x12\x16\n" +
 	"\x12CHANGE_TYPE_HIDDEN\x10\a\x12\x19\n" +
-	"\x15CHANGE_TYPE_DISBANDED\x10\bB9Z7github.com/luminyra/lark/api/gen/go/lark/chat/v1;chatv1b\x06proto3"
+	"\x15CHANGE_TYPE_DISBANDED\x10\b\x12\x18\n" +
+	"\x14CHANGE_TYPE_SILENCED\x10\t\x12\x17\n" +
+	"\x13CHANGE_TYPE_CLEARED\x10\n" +
+	"\x12\x16\n" +
+	"\x12CHANGE_TYPE_PINNED\x10\vB9Z7github.com/luminyra/lark/api/gen/go/lark/chat/v1;chatv1b\x06proto3"
 
 var (
 	file_lark_chat_v1_resources_proto_rawDescOnce sync.Once
@@ -1488,7 +1818,7 @@ func file_lark_chat_v1_resources_proto_rawDescGZIP() []byte {
 }
 
 var file_lark_chat_v1_resources_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_lark_chat_v1_resources_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_lark_chat_v1_resources_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_lark_chat_v1_resources_proto_goTypes = []any{
 	(ConversationType)(0),         // 0: lark.chat.v1.ConversationType
 	(Role)(0),                     // 1: lark.chat.v1.Role
@@ -1496,44 +1826,55 @@ var file_lark_chat_v1_resources_proto_goTypes = []any{
 	(SystemEventType)(0),          // 3: lark.chat.v1.SystemEventType
 	(ChangeType)(0),               // 4: lark.chat.v1.ChangeType
 	(*Conversation)(nil),          // 5: lark.chat.v1.Conversation
-	(*Membership)(nil),            // 6: lark.chat.v1.Membership
-	(*Member)(nil),                // 7: lark.chat.v1.Member
-	(*Attachment)(nil),            // 8: lark.chat.v1.Attachment
-	(*Custom)(nil),                // 9: lark.chat.v1.Custom
-	(*SystemEvent)(nil),           // 10: lark.chat.v1.SystemEvent
-	(*Message)(nil),               // 11: lark.chat.v1.Message
-	(*Change)(nil),                // 12: lark.chat.v1.Change
-	(*ConversationActivity)(nil),  // 13: lark.chat.v1.ConversationActivity
-	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
+	(*ConversationSummary)(nil),   // 6: lark.chat.v1.ConversationSummary
+	(*MessagePreview)(nil),        // 7: lark.chat.v1.MessagePreview
+	(*Membership)(nil),            // 8: lark.chat.v1.Membership
+	(*Member)(nil),                // 9: lark.chat.v1.Member
+	(*Attachment)(nil),            // 10: lark.chat.v1.Attachment
+	(*Custom)(nil),                // 11: lark.chat.v1.Custom
+	(*SystemEvent)(nil),           // 12: lark.chat.v1.SystemEvent
+	(*Message)(nil),               // 13: lark.chat.v1.Message
+	(*Change)(nil),                // 14: lark.chat.v1.Change
+	(*ConversationActivity)(nil),  // 15: lark.chat.v1.ConversationActivity
+	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
 }
 var file_lark_chat_v1_resources_proto_depIdxs = []int32{
 	0,  // 0: lark.chat.v1.Conversation.type:type_name -> lark.chat.v1.ConversationType
-	14, // 1: lark.chat.v1.Conversation.create_time:type_name -> google.protobuf.Timestamp
-	14, // 2: lark.chat.v1.Conversation.update_time:type_name -> google.protobuf.Timestamp
-	6,  // 3: lark.chat.v1.Conversation.membership:type_name -> lark.chat.v1.Membership
-	1,  // 4: lark.chat.v1.Membership.role:type_name -> lark.chat.v1.Role
-	14, // 5: lark.chat.v1.Membership.join_time:type_name -> google.protobuf.Timestamp
-	1,  // 6: lark.chat.v1.Member.role:type_name -> lark.chat.v1.Role
-	14, // 7: lark.chat.v1.Member.join_time:type_name -> google.protobuf.Timestamp
-	3,  // 8: lark.chat.v1.SystemEvent.type:type_name -> lark.chat.v1.SystemEventType
-	1,  // 9: lark.chat.v1.SystemEvent.role:type_name -> lark.chat.v1.Role
-	2,  // 10: lark.chat.v1.Message.kind:type_name -> lark.chat.v1.MessageKind
-	8,  // 11: lark.chat.v1.Message.attachment:type_name -> lark.chat.v1.Attachment
-	9,  // 12: lark.chat.v1.Message.custom:type_name -> lark.chat.v1.Custom
-	10, // 13: lark.chat.v1.Message.system:type_name -> lark.chat.v1.SystemEvent
-	14, // 14: lark.chat.v1.Message.create_time:type_name -> google.protobuf.Timestamp
-	14, // 15: lark.chat.v1.Message.edit_time:type_name -> google.protobuf.Timestamp
-	4,  // 16: lark.chat.v1.Change.type:type_name -> lark.chat.v1.ChangeType
-	14, // 17: lark.chat.v1.Change.time:type_name -> google.protobuf.Timestamp
-	5,  // 18: lark.chat.v1.Change.conversation:type_name -> lark.chat.v1.Conversation
-	1,  // 19: lark.chat.v1.Change.role:type_name -> lark.chat.v1.Role
-	0,  // 20: lark.chat.v1.ConversationActivity.type:type_name -> lark.chat.v1.ConversationType
-	14, // 21: lark.chat.v1.ConversationActivity.update_time:type_name -> google.protobuf.Timestamp
-	22, // [22:22] is the sub-list for method output_type
-	22, // [22:22] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	16, // 1: lark.chat.v1.Conversation.create_time:type_name -> google.protobuf.Timestamp
+	16, // 2: lark.chat.v1.Conversation.update_time:type_name -> google.protobuf.Timestamp
+	8,  // 3: lark.chat.v1.Conversation.membership:type_name -> lark.chat.v1.Membership
+	6,  // 4: lark.chat.v1.Conversation.summary:type_name -> lark.chat.v1.ConversationSummary
+	7,  // 5: lark.chat.v1.ConversationSummary.last_message:type_name -> lark.chat.v1.MessagePreview
+	2,  // 6: lark.chat.v1.MessagePreview.kind:type_name -> lark.chat.v1.MessageKind
+	16, // 7: lark.chat.v1.MessagePreview.create_time:type_name -> google.protobuf.Timestamp
+	1,  // 8: lark.chat.v1.Membership.role:type_name -> lark.chat.v1.Role
+	16, // 9: lark.chat.v1.Membership.join_time:type_name -> google.protobuf.Timestamp
+	16, // 10: lark.chat.v1.Membership.silence_until:type_name -> google.protobuf.Timestamp
+	16, // 11: lark.chat.v1.Membership.pin_time:type_name -> google.protobuf.Timestamp
+	1,  // 12: lark.chat.v1.Member.role:type_name -> lark.chat.v1.Role
+	16, // 13: lark.chat.v1.Member.join_time:type_name -> google.protobuf.Timestamp
+	16, // 14: lark.chat.v1.Member.silence_until:type_name -> google.protobuf.Timestamp
+	3,  // 15: lark.chat.v1.SystemEvent.type:type_name -> lark.chat.v1.SystemEventType
+	1,  // 16: lark.chat.v1.SystemEvent.role:type_name -> lark.chat.v1.Role
+	2,  // 17: lark.chat.v1.Message.kind:type_name -> lark.chat.v1.MessageKind
+	10, // 18: lark.chat.v1.Message.attachment:type_name -> lark.chat.v1.Attachment
+	11, // 19: lark.chat.v1.Message.custom:type_name -> lark.chat.v1.Custom
+	12, // 20: lark.chat.v1.Message.system:type_name -> lark.chat.v1.SystemEvent
+	16, // 21: lark.chat.v1.Message.create_time:type_name -> google.protobuf.Timestamp
+	16, // 22: lark.chat.v1.Message.edit_time:type_name -> google.protobuf.Timestamp
+	4,  // 23: lark.chat.v1.Change.type:type_name -> lark.chat.v1.ChangeType
+	16, // 24: lark.chat.v1.Change.time:type_name -> google.protobuf.Timestamp
+	5,  // 25: lark.chat.v1.Change.conversation:type_name -> lark.chat.v1.Conversation
+	1,  // 26: lark.chat.v1.Change.role:type_name -> lark.chat.v1.Role
+	16, // 27: lark.chat.v1.Change.silence_until:type_name -> google.protobuf.Timestamp
+	16, // 28: lark.chat.v1.Change.pin_time:type_name -> google.protobuf.Timestamp
+	0,  // 29: lark.chat.v1.ConversationActivity.type:type_name -> lark.chat.v1.ConversationType
+	16, // 30: lark.chat.v1.ConversationActivity.update_time:type_name -> google.protobuf.Timestamp
+	31, // [31:31] is the sub-list for method output_type
+	31, // [31:31] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_lark_chat_v1_resources_proto_init() }
@@ -1547,7 +1888,7 @@ func file_lark_chat_v1_resources_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lark_chat_v1_resources_proto_rawDesc), len(file_lark_chat_v1_resources_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

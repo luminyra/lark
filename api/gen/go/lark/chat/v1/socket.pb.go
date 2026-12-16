@@ -76,6 +76,14 @@ const (
 	Command_COMMAND_CREATE_UPLOAD Command = 65558 // 0x00010016
 	// GetDownloadURLRequest, answered with GetDownloadURLResponse.
 	Command_COMMAND_GET_DOWNLOAD_URL Command = 65559 // 0x00010017
+	// SetMemberSilenceRequest, answered with SetMemberSilenceResponse.
+	Command_COMMAND_SET_MEMBER_SILENCE Command = 65560 // 0x00010018
+	// SetGroupSilenceRequest, answered with Conversation.
+	Command_COMMAND_SET_GROUP_SILENCE Command = 65561 // 0x00010019
+	// ClearHistoryRequest, answered with ClearHistoryResponse.
+	Command_COMMAND_CLEAR_HISTORY Command = 65562 // 0x0001001a
+	// SetPinnedRequest, answered with SetPinnedResponse.
+	Command_COMMAND_SET_PINNED Command = 65563 // 0x0001001b
 	// MessagePush: a message or event of a conversation, with its seq.
 	Command_COMMAND_MESSAGE_PUSH Command = 98305 // 0x00018001
 	// ConversationNotice: a large group has new messages up to max_seq.
@@ -115,6 +123,10 @@ var (
 		65557: "COMMAND_TRANSFER_OWNERSHIP",
 		65558: "COMMAND_CREATE_UPLOAD",
 		65559: "COMMAND_GET_DOWNLOAD_URL",
+		65560: "COMMAND_SET_MEMBER_SILENCE",
+		65561: "COMMAND_SET_GROUP_SILENCE",
+		65562: "COMMAND_CLEAR_HISTORY",
+		65563: "COMMAND_SET_PINNED",
 		98305: "COMMAND_MESSAGE_PUSH",
 		98306: "COMMAND_CONVERSATION_NOTICE",
 		98307: "COMMAND_READ_RECEIPT",
@@ -146,6 +158,10 @@ var (
 		"COMMAND_TRANSFER_OWNERSHIP":         65557,
 		"COMMAND_CREATE_UPLOAD":              65558,
 		"COMMAND_GET_DOWNLOAD_URL":           65559,
+		"COMMAND_SET_MEMBER_SILENCE":         65560,
+		"COMMAND_SET_GROUP_SILENCE":          65561,
+		"COMMAND_CLEAR_HISTORY":              65562,
+		"COMMAND_SET_PINNED":                 65563,
 		"COMMAND_MESSAGE_PUSH":               98305,
 		"COMMAND_CONVERSATION_NOTICE":        98306,
 		"COMMAND_READ_RECEIPT":               98307,
@@ -520,7 +536,7 @@ const file_lark_chat_v1_socket_proto_rawDesc = "" +
 	"expireTime\"e\n" +
 	"\fChangeNotice\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x12,\n" +
-	"\x04type\x18\x02 \x01(\x0e2\x18.lark.chat.v1.ChangeTypeR\x04type*\xdc\x06\n" +
+	"\x04type\x18\x02 \x01(\x0e2\x18.lark.chat.v1.ChangeTypeR\x04type*\xd6\a\n" +
 	"\aCommand\x12\x17\n" +
 	"\x13COMMAND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x14COMMAND_SEND_MESSAGE\x10\x81\x80\x04\x12\x17\n" +
@@ -545,7 +561,11 @@ const file_lark_chat_v1_socket_proto_rawDesc = "" +
 	"\x17COMMAND_SET_MEMBER_ROLE\x10\x94\x80\x04\x12 \n" +
 	"\x1aCOMMAND_TRANSFER_OWNERSHIP\x10\x95\x80\x04\x12\x1b\n" +
 	"\x15COMMAND_CREATE_UPLOAD\x10\x96\x80\x04\x12\x1e\n" +
-	"\x18COMMAND_GET_DOWNLOAD_URL\x10\x97\x80\x04\x12\x1a\n" +
+	"\x18COMMAND_GET_DOWNLOAD_URL\x10\x97\x80\x04\x12 \n" +
+	"\x1aCOMMAND_SET_MEMBER_SILENCE\x10\x98\x80\x04\x12\x1f\n" +
+	"\x19COMMAND_SET_GROUP_SILENCE\x10\x99\x80\x04\x12\x1b\n" +
+	"\x15COMMAND_CLEAR_HISTORY\x10\x9a\x80\x04\x12\x18\n" +
+	"\x12COMMAND_SET_PINNED\x10\x9b\x80\x04\x12\x1a\n" +
 	"\x14COMMAND_MESSAGE_PUSH\x10\x81\x80\x06\x12!\n" +
 	"\x1bCOMMAND_CONVERSATION_NOTICE\x10\x82\x80\x06\x12\x1a\n" +
 	"\x14COMMAND_READ_RECEIPT\x10\x83\x80\x06\x12\x1b\n" +

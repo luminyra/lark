@@ -62,6 +62,14 @@ enum Command {
   COMMAND_CREATE_UPLOAD = 65558; // 0x00010016
   // GetDownloadURLRequest, answered with GetDownloadURLResponse.
   COMMAND_GET_DOWNLOAD_URL = 65559; // 0x00010017
+  // SetMemberSilenceRequest, answered with SetMemberSilenceResponse.
+  COMMAND_SET_MEMBER_SILENCE = 65560; // 0x00010018
+  // SetGroupSilenceRequest, answered with Conversation.
+  COMMAND_SET_GROUP_SILENCE = 65561; // 0x00010019
+  // ClearHistoryRequest, answered with ClearHistoryResponse.
+  COMMAND_CLEAR_HISTORY = 65562; // 0x0001001a
+  // SetPinnedRequest, answered with SetPinnedResponse.
+  COMMAND_SET_PINNED = 65563; // 0x0001001b
 
   // Pushes, 0x00018xxx.
 

@@ -22,6 +22,7 @@ const (
 	ChatService_SendMessage_FullMethodName              = "/lark.chat.v1.ChatService/SendMessage"
 	ChatService_PullMessages_FullMethodName             = "/lark.chat.v1.ChatService/PullMessages"
 	ChatService_MarkRead_FullMethodName                 = "/lark.chat.v1.ChatService/MarkRead"
+	ChatService_ClearHistory_FullMethodName             = "/lark.chat.v1.ChatService/ClearHistory"
 	ChatService_Typing_FullMethodName                   = "/lark.chat.v1.ChatService/Typing"
 	ChatService_Sync_FullMethodName                     = "/lark.chat.v1.ChatService/Sync"
 	ChatService_RecallMessage_FullMethodName            = "/lark.chat.v1.ChatService/RecallMessage"
@@ -34,12 +35,15 @@ const (
 	ChatService_DisbandGroup_FullMethodName             = "/lark.chat.v1.ChatService/DisbandGroup"
 	ChatService_HideConversation_FullMethodName         = "/lark.chat.v1.ChatService/HideConversation"
 	ChatService_SetMuted_FullMethodName                 = "/lark.chat.v1.ChatService/SetMuted"
+	ChatService_SetPinned_FullMethodName                = "/lark.chat.v1.ChatService/SetPinned"
 	ChatService_ListMembers_FullMethodName              = "/lark.chat.v1.ChatService/ListMembers"
 	ChatService_AddMembers_FullMethodName               = "/lark.chat.v1.ChatService/AddMembers"
 	ChatService_RemoveMember_FullMethodName             = "/lark.chat.v1.ChatService/RemoveMember"
 	ChatService_LeaveConversation_FullMethodName        = "/lark.chat.v1.ChatService/LeaveConversation"
 	ChatService_SetMemberRole_FullMethodName            = "/lark.chat.v1.ChatService/SetMemberRole"
 	ChatService_TransferOwnership_FullMethodName        = "/lark.chat.v1.ChatService/TransferOwnership"
+	ChatService_SetMemberSilence_FullMethodName         = "/lark.chat.v1.ChatService/SetMemberSilence"
+	ChatService_SetGroupSilence_FullMethodName          = "/lark.chat.v1.ChatService/SetGroupSilence"
 	ChatService_CreateUpload_FullMethodName             = "/lark.chat.v1.ChatService/CreateUpload"
 	ChatService_GetDownloadURL_FullMethodName           = "/lark.chat.v1.ChatService/GetDownloadURL"
 )
@@ -64,6 +68,11 @@ type ChatServiceClient interface {
 	PullMessages(ctx context.Context, in *PullMessagesRequest, opts ...grpc.CallOption) (*PullMessagesResponse, error)
 	// MarkRead moves the caller's read position forward. Also over pier.
 	MarkRead(ctx context.Context, in *MarkReadRequest, opts ...grpc.CallOption) (*MarkReadResponse, error)
+	// ClearHistory clears the caller's own history of a conversation through
+	// through_seq, which must not be past its newest message. It only moves
+	// forward, reads the conversation up to through_seq without a receipt,
+	// and leaves the other members' history alone. Also over pier.
+	ClearHistory(ctx context.Context, in *ClearHistoryRequest, opts ...grpc.CallOption) (*ClearHistoryResponse, error)
 	// Typing tells the other members that the caller is typing. Nothing is
 	// stored. Also over pier.
 	Typing(ctx context.Context, in *TypingRequest, opts ...grpc.CallOption) (*TypingResponse, error)
@@ -93,6 +102,10 @@ type ChatServiceClient interface {
 	// SetMuted turns push notifications of a conversation off or on for the
 	// caller.
 	SetMuted(ctx context.Context, in *SetMutedRequest, opts ...grpc.CallOption) (*SetMutedResponse, error)
+	// SetPinned pins a conversation to the top of the caller's list, in
+	// ListConversations with order PINNED_FIRST, or unpins it. Pinning again
+	// keeps the first pin time. Also over pier.
+	SetPinned(ctx context.Context, in *SetPinnedRequest, opts ...grpc.CallOption) (*SetPinnedResponse, error)
 	ListMembers(ctx context.Context, in *ListMembersRequest, opts ...grpc.CallOption) (*ListMembersResponse, error)
 	// AddMembers adds users to a group. Owners and admins, or any member
 	// when groups.members_can_add is set.
@@ -110,6 +123,14 @@ type ChatServiceClient interface {
 	// TransferOwnership hands a group to another member, and makes the
 	// caller an admin. The owner only.
 	TransferOwnership(ctx context.Context, in *TransferOwnershipRequest, opts ...grpc.CallOption) (*TransferOwnershipResponse, error)
+	// SetMemberSilence silences a member of a group until a time, or lets
+	// them speak again with clear. The owner silences admins and members,
+	// admins silence members. A silenced member still reads, recalls their
+	// own messages, marks read and leaves. Also over pier.
+	SetMemberSilence(ctx context.Context, in *SetMemberSilenceRequest, opts ...grpc.CallOption) (*SetMemberSilenceResponse, error)
+	// SetGroupSilence leaves speaking in a group to its owner and admins, or
+	// lets every member speak again. The owner only. Also over pier.
+	SetGroupSilence(ctx context.Context, in *SetGroupSilenceRequest, opts ...grpc.CallOption) (*Conversation, error)
 	// CreateUpload presigns an upload of an attachment to object storage.
 	CreateUpload(ctx context.Context, in *CreateUploadRequest, opts ...grpc.CallOption) (*CreateUploadResponse, error)
 	// GetDownloadURL presigns a download of an attachment of a conversation
@@ -149,6 +170,16 @@ func (c *chatServiceClient) MarkRead(ctx context.Context, in *MarkReadRequest, o
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(MarkReadResponse)
 	err := c.cc.Invoke(ctx, ChatService_MarkRead_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) ClearHistory(ctx context.Context, in *ClearHistoryRequest, opts ...grpc.CallOption) (*ClearHistoryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClearHistoryResponse)
+	err := c.cc.Invoke(ctx, ChatService_ClearHistory_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -275,6 +306,16 @@ func (c *chatServiceClient) SetMuted(ctx context.Context, in *SetMutedRequest, o
 	return out, nil
 }
 
+func (c *chatServiceClient) SetPinned(ctx context.Context, in *SetPinnedRequest, opts ...grpc.CallOption) (*SetPinnedResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetPinnedResponse)
+	err := c.cc.Invoke(ctx, ChatService_SetPinned_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *chatServiceClient) ListMembers(ctx context.Context, in *ListMembersRequest, opts ...grpc.CallOption) (*ListMembersResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListMembersResponse)
@@ -335,6 +376,26 @@ func (c *chatServiceClient) TransferOwnership(ctx context.Context, in *TransferO
 	return out, nil
 }
 
+func (c *chatServiceClient) SetMemberSilence(ctx context.Context, in *SetMemberSilenceRequest, opts ...grpc.CallOption) (*SetMemberSilenceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetMemberSilenceResponse)
+	err := c.cc.Invoke(ctx, ChatService_SetMemberSilence_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) SetGroupSilence(ctx context.Context, in *SetGroupSilenceRequest, opts ...grpc.CallOption) (*Conversation, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Conversation)
+	err := c.cc.Invoke(ctx, ChatService_SetGroupSilence_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *chatServiceClient) CreateUpload(ctx context.Context, in *CreateUploadRequest, opts ...grpc.CallOption) (*CreateUploadResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CreateUploadResponse)
@@ -375,6 +436,11 @@ type ChatServiceServer interface {
 	PullMessages(context.Context, *PullMessagesRequest) (*PullMessagesResponse, error)
 	// MarkRead moves the caller's read position forward. Also over pier.
 	MarkRead(context.Context, *MarkReadRequest) (*MarkReadResponse, error)
+	// ClearHistory clears the caller's own history of a conversation through
+	// through_seq, which must not be past its newest message. It only moves
+	// forward, reads the conversation up to through_seq without a receipt,
+	// and leaves the other members' history alone. Also over pier.
+	ClearHistory(context.Context, *ClearHistoryRequest) (*ClearHistoryResponse, error)
 	// Typing tells the other members that the caller is typing. Nothing is
 	// stored. Also over pier.
 	Typing(context.Context, *TypingRequest) (*TypingResponse, error)
@@ -404,6 +470,10 @@ type ChatServiceServer interface {
 	// SetMuted turns push notifications of a conversation off or on for the
 	// caller.
 	SetMuted(context.Context, *SetMutedRequest) (*SetMutedResponse, error)
+	// SetPinned pins a conversation to the top of the caller's list, in
+	// ListConversations with order PINNED_FIRST, or unpins it. Pinning again
+	// keeps the first pin time. Also over pier.
+	SetPinned(context.Context, *SetPinnedRequest) (*SetPinnedResponse, error)
 	ListMembers(context.Context, *ListMembersRequest) (*ListMembersResponse, error)
 	// AddMembers adds users to a group. Owners and admins, or any member
 	// when groups.members_can_add is set.
@@ -421,6 +491,14 @@ type ChatServiceServer interface {
 	// TransferOwnership hands a group to another member, and makes the
 	// caller an admin. The owner only.
 	TransferOwnership(context.Context, *TransferOwnershipRequest) (*TransferOwnershipResponse, error)
+	// SetMemberSilence silences a member of a group until a time, or lets
+	// them speak again with clear. The owner silences admins and members,
+	// admins silence members. A silenced member still reads, recalls their
+	// own messages, marks read and leaves. Also over pier.
+	SetMemberSilence(context.Context, *SetMemberSilenceRequest) (*SetMemberSilenceResponse, error)
+	// SetGroupSilence leaves speaking in a group to its owner and admins, or
+	// lets every member speak again. The owner only. Also over pier.
+	SetGroupSilence(context.Context, *SetGroupSilenceRequest) (*Conversation, error)
 	// CreateUpload presigns an upload of an attachment to object storage.
 	CreateUpload(context.Context, *CreateUploadRequest) (*CreateUploadResponse, error)
 	// GetDownloadURL presigns a download of an attachment of a conversation
@@ -444,6 +522,9 @@ func (UnimplementedChatServiceServer) PullMessages(context.Context, *PullMessage
 }
 func (UnimplementedChatServiceServer) MarkRead(context.Context, *MarkReadRequest) (*MarkReadResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method MarkRead not implemented")
+}
+func (UnimplementedChatServiceServer) ClearHistory(context.Context, *ClearHistoryRequest) (*ClearHistoryResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ClearHistory not implemented")
 }
 func (UnimplementedChatServiceServer) Typing(context.Context, *TypingRequest) (*TypingResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Typing not implemented")
@@ -481,6 +562,9 @@ func (UnimplementedChatServiceServer) HideConversation(context.Context, *HideCon
 func (UnimplementedChatServiceServer) SetMuted(context.Context, *SetMutedRequest) (*SetMutedResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetMuted not implemented")
 }
+func (UnimplementedChatServiceServer) SetPinned(context.Context, *SetPinnedRequest) (*SetPinnedResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetPinned not implemented")
+}
 func (UnimplementedChatServiceServer) ListMembers(context.Context, *ListMembersRequest) (*ListMembersResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListMembers not implemented")
 }
@@ -498,6 +582,12 @@ func (UnimplementedChatServiceServer) SetMemberRole(context.Context, *SetMemberR
 }
 func (UnimplementedChatServiceServer) TransferOwnership(context.Context, *TransferOwnershipRequest) (*TransferOwnershipResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TransferOwnership not implemented")
+}
+func (UnimplementedChatServiceServer) SetMemberSilence(context.Context, *SetMemberSilenceRequest) (*SetMemberSilenceResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetMemberSilence not implemented")
+}
+func (UnimplementedChatServiceServer) SetGroupSilence(context.Context, *SetGroupSilenceRequest) (*Conversation, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetGroupSilence not implemented")
 }
 func (UnimplementedChatServiceServer) CreateUpload(context.Context, *CreateUploadRequest) (*CreateUploadResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateUpload not implemented")
@@ -576,6 +666,24 @@ func _ChatService_MarkRead_Handler(srv interface{}, ctx context.Context, dec fun
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ChatServiceServer).MarkRead(ctx, req.(*MarkReadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_ClearHistory_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClearHistoryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).ClearHistory(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_ClearHistory_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).ClearHistory(ctx, req.(*ClearHistoryRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -796,6 +904,24 @@ func _ChatService_SetMuted_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ChatService_SetPinned_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPinnedRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).SetPinned(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_SetPinned_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).SetPinned(ctx, req.(*SetPinnedRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ChatService_ListMembers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListMembersRequest)
 	if err := dec(in); err != nil {
@@ -904,6 +1030,42 @@ func _ChatService_TransferOwnership_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ChatService_SetMemberSilence_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetMemberSilenceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).SetMemberSilence(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_SetMemberSilence_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).SetMemberSilence(ctx, req.(*SetMemberSilenceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_SetGroupSilence_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetGroupSilenceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).SetGroupSilence(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_SetGroupSilence_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).SetGroupSilence(ctx, req.(*SetGroupSilenceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ChatService_CreateUpload_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateUploadRequest)
 	if err := dec(in); err != nil {
@@ -960,6 +1122,10 @@ var ChatService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _ChatService_MarkRead_Handler,
 		},
 		{
+			MethodName: "ClearHistory",
+			Handler:    _ChatService_ClearHistory_Handler,
+		},
+		{
 			MethodName: "Typing",
 			Handler:    _ChatService_Typing_Handler,
 		},
@@ -1008,6 +1174,10 @@ var ChatService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _ChatService_SetMuted_Handler,
 		},
 		{
+			MethodName: "SetPinned",
+			Handler:    _ChatService_SetPinned_Handler,
+		},
+		{
 			MethodName: "ListMembers",
 			Handler:    _ChatService_ListMembers_Handler,
 		},
@@ -1030,6 +1200,14 @@ var ChatService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "TransferOwnership",
 			Handler:    _ChatService_TransferOwnership_Handler,
+		},
+		{
+			MethodName: "SetMemberSilence",
+			Handler:    _ChatService_SetMemberSilence_Handler,
+		},
+		{
+			MethodName: "SetGroupSilence",
+			Handler:    _ChatService_SetGroupSilence_Handler,
 		},
 		{
 			MethodName: "CreateUpload",

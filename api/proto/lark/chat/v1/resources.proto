@@ -72,6 +72,38 @@ message Conversation {
   string peer_id = 10;
   // The caller's membership.
   Membership membership = 11;
+  // Only the owner and admins of the group may speak, unless silenced
+  // themselves.
+  bool silence_all = 12;
+  // What the caller's list shows of it; set only when asked for with
+  // include_summary.
+  ConversationSummary summary = 13;
+}
+
+// ConversationSummary is what a list of conversations shows of one, as
+// the caller sees it: nothing from before they joined or what they
+// cleared.
+message ConversationSummary {
+  // The newest message of TEXT to CUSTOM kinds that nobody recalled, as
+  // edited; unset when there is none.
+  MessagePreview last_message = 1;
+  // Unread messages of others that mention the caller, by ID or all at
+  // once, each counted once.
+  int64 unread_mention_count = 2;
+  // The seq of the first of them, to jump to; 0 when there are none.
+  int64 first_unread_mention_seq = 3;
+}
+
+// MessagePreview is a line to show of a message: its text, an
+// attachment's caption or name, or a custom message's fallback text, cut
+// to 200 characters. Attachment keys and custom data are left out.
+message MessagePreview {
+  int64 seq = 1;
+  string sender_id = 2;
+  MessageKind kind = 3;
+  string text = 4;
+  google.protobuf.Timestamp create_time = 5;
+  bool edited = 6;
 }
 
 // Membership is one user's own state in a conversation.
@@ -90,6 +122,14 @@ message Membership {
   // it again.
   bool hidden = 6;
   google.protobuf.Timestamp join_time = 7;
+  // The user may not speak in the group until then. Unset, or past, when
+  // they may.
+  google.protobuf.Timestamp silence_until = 8;
+  // The last sequence number the user cleared from their own history, 0
+  // for none. The user reads from max(join_seq, cleared_through + 1).
+  int64 cleared_through = 9;
+  // When the user pinned the conversation; unset when it is not pinned.
+  google.protobuf.Timestamp pin_time = 10;
 }
 
 // Member is a member as the other members see them.
@@ -97,6 +137,9 @@ message Member {
   string user_id = 1;
   Role role = 2;
   google.protobuf.Timestamp join_time = 3;
+  // Until when the member is silenced, shown to the owner, the admins and
+  // the member alone.
+  google.protobuf.Timestamp silence_until = 4;
 }
 
 // Attachment is a file uploaded with CreateUpload.
@@ -145,6 +188,9 @@ enum SystemEventType {
   SYSTEM_EVENT_TYPE_OWNER_CHANGED = 6;
   // actor_id made user_ids[0] a role.
   SYSTEM_EVENT_TYPE_ROLE_CHANGED = 7;
+  // actor_id, the owner, silenced the group, or let everyone speak again,
+  // as silence_all says.
+  SYSTEM_EVENT_TYPE_SILENCE_CHANGED = 8;
 }
 
 // SystemEvent is the content of a SYSTEM message.
@@ -155,6 +201,8 @@ message SystemEvent {
   string name = 4;
   string avatar_key = 5;
   Role role = 6;
+  // SILENCE_CHANGED: the group's setting after it.
+  bool silence_all = 7;
 }
 
 // Message is one entry of a conversation: a user's message or an event.
@@ -215,6 +263,15 @@ enum ChangeType {
   CHANGE_TYPE_HIDDEN = 7;
   // The owner disbanded the group.
   CHANGE_TYPE_DISBANDED = 8;
+  // user_id was silenced until silence_until, or, with it unset, may speak
+  // again. The member and the group's owner and admins get it.
+  CHANGE_TYPE_SILENCED = 9;
+  // The user cleared their history of the conversation through
+  // cleared_through, which also read it up to read_seq.
+  CHANGE_TYPE_CLEARED = 10;
+  // The user pinned the conversation at pin_time, or unpinned it, with
+  // pinned false.
+  CHANGE_TYPE_PINNED = 11;
 }
 
 // Change is an entry of a user's change log.
@@ -233,6 +290,15 @@ message Change {
   bool muted = 8;
   // ROLE_CHANGED: the new role.
   Role role = 9;
+  // SILENCED: the member it is about.
+  string user_id = 10;
+  // SILENCED: until when; unset when they may speak.
+  google.protobuf.Timestamp silence_until = 11;
+  // CLEARED: the user's cleared_through.
+  int64 cleared_through = 12;
+  // PINNED: whether it is pinned now, and since when.
+  bool pinned = 13;
+  google.protobuf.Timestamp pin_time = 14;
 }
 
 // ConversationActivity names a conversation of the user that changed since
@@ -246,4 +312,5 @@ message ConversationActivity {
   string owner_id = 6;
   int32 member_count = 7;
   google.protobuf.Timestamp update_time = 8;
+  bool silence_all = 9;
 }

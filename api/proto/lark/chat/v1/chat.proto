@@ -47,6 +47,18 @@ service ChatService {
     option (trans.v1.access) = {};
   }
 
+  // ClearHistory clears the caller's own history of a conversation through
+  // through_seq, which must not be past its newest message. It only moves
+  // forward, reads the conversation up to through_seq without a receipt,
+  // and leaves the other members' history alone. Also over pier.
+  rpc ClearHistory(ClearHistoryRequest) returns (ClearHistoryResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}:clearHistory"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
   // Typing tells the other members that the caller is typing. Nothing is
   // stored. Also over pier.
   rpc Typing(TypingRequest) returns (TypingResponse) {
@@ -154,6 +166,17 @@ service ChatService {
     option (trans.v1.access) = {};
   }
 
+  // SetPinned pins a conversation to the top of the caller's list, in
+  // ListConversations with order PINNED_FIRST, or unpins it. Pinning again
+  // keeps the first pin time. Also over pier.
+  rpc SetPinned(SetPinnedRequest) returns (SetPinnedResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}:setPinned"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
   rpc ListMembers(ListMembersRequest) returns (ListMembersResponse) {
     option (google.api.http) = {get: "/v1/conversations/{conversation_id}/members"};
     option (trans.v1.access) = {};
@@ -210,6 +233,28 @@ service ChatService {
     option (trans.v1.access) = {};
   }
 
+  // SetMemberSilence silences a member of a group until a time, or lets
+  // them speak again with clear. The owner silences admins and members,
+  // admins silence members. A silenced member still reads, recalls their
+  // own messages, marks read and leaves. Also over pier.
+  rpc SetMemberSilence(SetMemberSilenceRequest) returns (SetMemberSilenceResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}/members/{user_id}:silence"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // SetGroupSilence leaves speaking in a group to its owner and admins, or
+  // lets every member speak again. The owner only. Also over pier.
+  rpc SetGroupSilence(SetGroupSilenceRequest) returns (Conversation) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}:setSilence"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
   // CreateUpload presigns an upload of an attachment to object storage.
   rpc CreateUpload(CreateUploadRequest) returns (CreateUploadResponse) {
     option (google.api.http) = {
@@ -246,6 +291,7 @@ message SendMessageRequest {
   repeated string mentions = 8;
   // Address every member of a group. The owner and admins only, unless
   // groups.members_can_mention_all is set; not in direct conversations.
+  // With messages.strict_mentions, every ID must be a member's.
   bool mention_all = 9;
   // The seq of an earlier message of the conversation, of TEXT to CUSTOM
   // kind and not recalled, that this one answers.
@@ -295,6 +341,18 @@ message MarkReadRequest {
 message MarkReadResponse {
   int64 read_seq = 1;
   int64 unread_count = 2;
+}
+
+message ClearHistoryRequest {
+  int64 conversation_id = 1;
+  // The last sequence number to clear, at most the conversation's max_seq.
+  int64 through_seq = 2;
+}
+
+message ClearHistoryResponse {
+  int64 cleared_through = 1;
+  int64 read_seq = 2;
+  int64 unread_count = 3;
 }
 
 message TypingRequest {
@@ -363,12 +421,27 @@ message CreateGroupRequest {
 
 message GetConversationRequest {
   int64 conversation_id = 1;
+  // Add the conversation's summary.
+  bool include_summary = 2;
+}
+
+// ConversationOrder is the order of ListConversations.
+enum ConversationOrder {
+  // The most recently updated first.
+  CONVERSATION_ORDER_UNSPECIFIED = 0;
+  // The pinned first, the most recently pinned first, then the rest by
+  // update. Its page tokens start with "p1." and serve this order alone.
+  CONVERSATION_ORDER_PINNED_FIRST = 1;
 }
 
 message ListConversationsRequest {
   // At most 200; 0 means 50.
   int32 page_size = 1;
+  // From the previous page, of the same order.
   string page_token = 2;
+  ConversationOrder order = 3;
+  // Add each conversation's summary, read for the page at once.
+  bool include_summary = 4;
 }
 
 message ListConversationsResponse {
@@ -401,6 +474,16 @@ message SetMutedRequest {
 }
 
 message SetMutedResponse {}
+
+message SetPinnedRequest {
+  int64 conversation_id = 1;
+  bool pinned = 2;
+}
+
+message SetPinnedResponse {
+  // Unset when not pinned.
+  google.protobuf.Timestamp pin_time = 1;
+}
 
 message ListMembersRequest {
   int64 conversation_id = 1;
@@ -452,6 +535,22 @@ message TransferOwnershipRequest {
 }
 
 message TransferOwnershipResponse {}
+
+message SetMemberSilenceRequest {
+  int64 conversation_id = 1;
+  string user_id = 2;
+  // When the member may speak again, in the future. Set it or clear.
+  google.protobuf.Timestamp until = 3;
+  // Let the member speak again now.
+  bool clear = 4;
+}
+
+message SetMemberSilenceResponse {}
+
+message SetGroupSilenceRequest {
+  int64 conversation_id = 1;
+  bool silence_all = 2;
+}
 
 // UploadMethod is how the client uploads.
 enum UploadMethod {
