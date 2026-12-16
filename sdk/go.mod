@@ -3,10 +3,12 @@ module github.com/luminyra/lark/sdk
 go 1.27
 
 require (
+	github.com/luminyra/disc v0.4.0
 	github.com/luminyra/dove v0.5.0
 	github.com/luminyra/lark/api v0.2.0
 	github.com/luminyra/lark/event v0.2.0
 	github.com/luminyra/seal v0.7.0
+	github.com/luminyra/trans/rpc v0.5.1
 	google.golang.org/grpc v1.86.0
 )
 
@@ -14,7 +16,6 @@ require (
 	github.com/luminyra/codec v0.4.0 // indirect
 	github.com/luminyra/coll v0.1.2 // indirect
 	github.com/luminyra/conc v0.4.0 // indirect
-	github.com/luminyra/disc v0.3.1 // indirect
 	github.com/luminyra/errs v0.2.0 // indirect
 	github.com/luminyra/fp v0.3.0 // indirect
 	github.com/luminyra/resil v0.6.1 // indirect
@@ -22,7 +23,6 @@ require (
 	github.com/luminyra/trans v0.6.0 // indirect
 	github.com/luminyra/trans/proto v0.3.3 // indirect
 	github.com/luminyra/trans/rest v0.4.0 // indirect
-	github.com/luminyra/trans/rpc v0.5.1 // indirect
 	github.com/luminyra/veto v0.3.1 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect

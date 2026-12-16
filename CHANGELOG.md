@@ -6,6 +6,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [sdk 0.3.0] - 2026-12-16
+
+Released as `sdk/v0.3.0`.
+
+### Added
+
+- sdk: `Connect` dials lark through `github.com/luminyra/trans/rpc` with its `ClientOptions`: a `disc:///lark` address with a discoverer, balanced round robin, and the interceptors and stats handlers of `obs/oteltrans.Client` for tracing, deadlines, retries and a breaker.
+
+### Changed
+
+- sdk: `Dial` goes through `Connect`, so it balances round robin over the addresses a target resolves to instead of picking the first.
+
 ## [0.11.0] - 2026-12-16
 
 Released as `v0.11.0`, with `sdk/v0.2.0`.

@@ -12,9 +12,8 @@ import (
 
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/seal/pass"
+	"github.com/luminyra/trans/rpc"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 )
 
@@ -27,8 +26,8 @@ var ErrNoIdentitySecret = errors.New("lark: As needs ClientConfig.IdentitySecret
 
 // ClientConfig says how a backend reaches lark.
 type ClientConfig struct {
-	// Address is lark's gRPC address, its grpc.addr, host:port.
-	Address string `toml:"address" json:"address" env:"ADDRESS" required:"true" usage:"lark's gRPC address, host:port"`
+	// Address is lark's gRPC address, its grpc.addr: host:port, or disc:///lark with a discoverer.
+	Address string `toml:"address" json:"address" env:"ADDRESS" required:"true" usage:"lark's gRPC address, host:port or disc:///lark"`
 	// IdentitySecret is one of lark's auth.gateway_secrets, base64 of at
 	// least 32 bytes, with which the client signs the identity of the calls
 	// made with As. Whoever holds it can act as any user of lark's apps:
@@ -54,8 +53,19 @@ type Client struct {
 }
 
 // Dial returns a client of the lark that cfg names. It connects when first
-// used. opts add to the connection, such as interceptors.
+// used. opts add to the connection, such as interceptors. Statuses come back
+// as lark returned them.
 func Dial(cfg ClientConfig, opts ...grpc.DialOption) (*Client, error) {
+	return Connect(cfg, rpc.ClientOptions{DialOptions: opts, TrustStatus: true})
+}
+
+// Connect returns a client of the lark that cfg names over a connection that
+// github.com/luminyra/trans/rpc dials with opts. It connects when first
+// used. cfg.Address may be disc:///lark when opts.Discoverer can resolve it,
+// and opts carry the interceptors and stats handlers of the calls, such as
+// those that github.com/luminyra/obs/oteltrans.Client returns. The calls
+// use TLS, from opts.TLS when it is set, unless cfg.Insecure.
+func Connect(cfg ClientConfig, opts rpc.ClientOptions) (*Client, error) {
 	if cfg.Address == "" {
 		return nil, errors.New("lark: Address is required")
 	}
@@ -69,11 +79,12 @@ func Dial(cfg ClientConfig, opts ...grpc.DialOption) (*Client, error) {
 			return nil, fmt.Errorf("lark: IdentitySecret: %w", err)
 		}
 	}
-	transport := credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12})
 	if cfg.Insecure {
-		transport = insecure.NewCredentials()
+		opts.TLS = nil
+	} else if opts.TLS == nil {
+		opts.TLS = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
-	conn, err := grpc.NewClient(cfg.Address, append([]grpc.DialOption{grpc.WithTransportCredentials(transport)}, opts...)...)
+	conn, err := rpc.Dial(cfg.Address, opts)
 	if err != nil {
 		return nil, err
 	}

@@ -12,11 +12,13 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/luminyra/disc"
 	"github.com/luminyra/dove"
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/lark/event"
 	lark "github.com/luminyra/lark/sdk"
 	"github.com/luminyra/seal/pass"
+	"github.com/luminyra/trans/rpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 )
@@ -311,5 +313,24 @@ func TestEvents(t *testing.T) {
 	}
 	if lark.NewConsumer(src, e, dove.ConsumerConfig{}) == nil {
 		t.Error("NewConsumer returned nil")
+	}
+}
+
+// Connect reaches lark through a disc:/// target.
+func TestConnect(t *testing.T) {
+	key, encoded := secret(t)
+	fake, addr := serve(t, key)
+	c, err := lark.Connect(lark.ClientConfig{Address: "disc:///lark", Insecure: true, IdentitySecret: encoded}, rpc.ClientOptions{
+		Discoverer: disc.NewStatic(disc.Instance{Service: "lark", Addr: addr}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	if _, _, err := c.SendText(lark.AsUser(t.Context(), "tok"), lark.Text{ConversationID: 9, ClientMsgID: "m-1", Text: "hi"}); err != nil || len(fake.callers) != 1 {
+		t.Fatal(err, fake.callers)
+	}
+	if _, err := lark.Connect(lark.ClientConfig{Address: "disc:///lark"}, rpc.ClientOptions{}); err == nil {
+		t.Error("a disc:/// target without a discoverer")
 	}
 }
