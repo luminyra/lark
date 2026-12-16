@@ -98,6 +98,23 @@ func (c *Client) Members(ctx context.Context, conversationID int64, pageSize int
 	})
 }
 
+// SetDirectAccess decides, with the client's admin key, whether user and
+// peer may talk directly in the key's app, and returns the state in force
+// afterwards and whether the decision took effect: revision must be higher
+// than that of the decision in force, and a replay or a late decision
+// changes nothing.
+func (c *Client) SetDirectAccess(ctx context.Context, user, peer string, allow bool, revision int64) (*chatv1.DirectAccess, bool, error) {
+	decision := chatv1.DirectAccessDecision_DIRECT_ACCESS_DECISION_DENY
+	if allow {
+		decision = chatv1.DirectAccessDecision_DIRECT_ACCESS_DECISION_ALLOW
+	}
+	resp, err := c.Admin.SetDirectAccess(ctx, &chatv1.SetDirectAccessRequest{UserId: user, PeerId: peer, Decision: decision, Revision: revision})
+	if err != nil {
+		return nil, false, err
+	}
+	return resp.GetAccess(), resp.GetApplied(), nil
+}
+
 func pages[T any](list func(token string) ([]T, string, error)) iter.Seq2[T, error] {
 	return func(yield func(T, error) bool) {
 		token := ""

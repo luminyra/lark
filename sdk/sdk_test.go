@@ -28,6 +28,7 @@ import (
 type chat struct {
 	chatv1.UnimplementedChatServiceServer
 	verifier *pass.Verifier
+	admin    *admin
 
 	mu      sync.Mutex
 	callers []string
@@ -112,6 +113,26 @@ func (c *chat) ListMembers(_ context.Context, req *chatv1.ListMembersRequest) (*
 	return &chatv1.ListMembersResponse{Members: []*chatv1.Member{{UserId: "ada"}, {UserId: "bob"}}}, nil
 }
 
+// admin is a fake AdminService that records the authorization of each
+// call and whether it carried a signed identity.
+type admin struct {
+	chatv1.UnimplementedAdminServiceServer
+	mu    sync.Mutex
+	calls []string
+}
+
+func (a *admin) SetDirectAccess(ctx context.Context, req *chatv1.SetDirectAccessRequest) (*chatv1.SetDirectAccessResponse, error) {
+	md, _ := metadata.FromIncomingContext(ctx)
+	a.mu.Lock()
+	a.calls = append(a.calls, strings.Join(md.Get("authorization"), ",")+"|"+strings.Join(md.Get(pass.HeaderSubject), ","))
+	a.mu.Unlock()
+	allowed := req.GetDecision() == chatv1.DirectAccessDecision_DIRECT_ACCESS_DECISION_ALLOW
+	return &chatv1.SetDirectAccessResponse{
+		Access:  &chatv1.DirectAccess{Allowed: allowed, Decision: req.GetDecision(), Revision: req.GetRevision()},
+		Applied: req.GetRevision() > 1,
+	}, nil
+}
+
 func secret(t *testing.T) ([]byte, string) {
 	t.Helper()
 	b := make([]byte, 32)
@@ -127,13 +148,14 @@ func serve(t *testing.T, key []byte) (*chat, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fake := &chat{verifier: v}
+	fake := &chat{verifier: v, admin: &admin{}}
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := grpc.NewServer()
 	chatv1.RegisterChatServiceServer(s, fake)
+	chatv1.RegisterAdminServiceServer(s, fake.admin)
 	go func() { _ = s.Serve(lis) }()
 	t.Cleanup(s.Stop)
 	return fake, lis.Addr().String()
@@ -332,5 +354,32 @@ func TestConnect(t *testing.T) {
 	}
 	if _, err := lark.Connect(lark.ClientConfig{Address: "disc:///lark"}, rpc.ClientOptions{}); err == nil {
 		t.Error("a disc:/// target without a discoverer")
+	}
+}
+
+func TestAdmin(t *testing.T) {
+	key, encoded := secret(t)
+	fake, addr := serve(t, key)
+	c := dial(t, lark.ClientConfig{Address: addr, IdentitySecret: encoded, AdminKey: " lark_id_secret "})
+	// Neither a user's token nor an identity from As reaches AdminService.
+	ctx := lark.As(lark.AsUser(context.Background(), "tok"), lark.Caller{App: "a", User: "u"})
+	access, applied, err := c.SetDirectAccess(ctx, "ada", "bob", true, 2)
+	if err != nil || !applied || !access.GetAllowed() || access.GetRevision() != 2 {
+		t.Fatalf("allow: %v %v %v", access, applied, err)
+	}
+	access, applied, err = c.SetDirectAccess(context.Background(), "ada", "bob", false, 1)
+	if err != nil || applied || access.GetDecision() != chatv1.DirectAccessDecision_DIRECT_ACCESS_DECISION_DENY {
+		t.Fatalf("deny: %v %v %v", access, applied, err)
+	}
+	if want := []string{"Bearer lark_id_secret|", "Bearer lark_id_secret|"}; !slices.Equal(fake.admin.calls, want) {
+		t.Errorf("calls %q, want %q", fake.admin.calls, want)
+	}
+	if _, err := c.Admin.GetDirectAccess(context.Background(), &chatv1.GetDirectAccessRequest{}); err == nil {
+		t.Error("an unimplemented method answered")
+	}
+
+	none := dial(t, lark.ClientConfig{Address: addr})
+	if _, _, err := none.SetDirectAccess(context.Background(), "ada", "bob", true, 1); !errors.Is(err, lark.ErrNoAdminKey) {
+		t.Errorf("without a key: %v", err)
 	}
 }

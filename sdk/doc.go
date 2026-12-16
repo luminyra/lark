@@ -8,6 +8,8 @@
 //     does.
 //   - SendText sends a text message; History, Conversations and Members
 //     walk lark's paged lists.
+//   - With ClientConfig.AdminKey, Admin calls AdminService as the app's
+//     backend, and SetDirectAccess decides whether two users may talk.
 //   - Events, Dove and NewConsumer receive the events that lark publishes
 //     to NATS JetStream, with the types of github.com/luminyra/lark/event.
 //
