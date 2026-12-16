@@ -37,8 +37,8 @@ type Store interface {
 	// transaction that rolls back gives its number back.
 	NextSeq(ctx context.Context, conversation int64) (int64, error)
 	// UpdateConversation writes the name, picture, owner, sequence and
-	// message counters and member count of c, and sets UpdatedAt to the
-	// transaction's time when touch is set.
+	// message counters, member count and SilenceAll of c, and sets
+	// UpdatedAt to the transaction's time when touch is set.
 	UpdateConversation(ctx context.Context, c chat.Conversation, touch bool) error
 	// DeleteConversation deletes a conversation with its members and
 	// messages.
@@ -49,22 +49,41 @@ type Store interface {
 	// Members reads every membership of a conversation, in the order they
 	// joined.
 	Members(ctx context.Context, conversation int64) ([]chat.Membership, error)
+	// Managers reads the owner and admins of a conversation, in the order
+	// they joined.
+	Managers(ctx context.Context, conversation int64) ([]chat.Membership, error)
+	// CountMembers counts how many of users are members of a conversation.
+	CountMembers(ctx context.Context, conversation int64, users []string) (int, error)
 	// MemberPage reads up to limit memberships in the order they joined,
 	// after the supplied position, if any.
 	MemberPage(ctx context.Context, conversation int64, after MemberPosition, limit int) ([]chat.Membership, error)
 	InsertMembers(ctx context.Context, members []chat.Membership) error
 	// UpdateMember writes the role and the muted and hidden flags of m.
 	UpdateMember(ctx context.Context, m chat.Membership) error
+	// SetSilence writes a member's SilencedUntil alone, so that it neither
+	// undoes nor is undone by a member changing their own flags meanwhile;
+	// zero lets them speak.
+	SetSilence(ctx context.Context, conversation int64, user string, until time.Time) error
 	// MoveRead sets a member's read position to seq, with the conversation's
 	// message count at it, unless it is at or past seq already, and reports
 	// whether it moved.
 	MoveRead(ctx context.Context, conversation int64, user string, seq, count int64) (bool, error)
+	// MoveCleared sets the last sequence number a member cleared to through,
+	// unless it is at or past through already, and reports whether it moved.
+	MoveCleared(ctx context.Context, conversation int64, user string, through int64) (bool, error)
 	DeleteMember(ctx context.Context, conversation int64, user string) error
 	// Unhide shows a conversation again to the members who hid it.
 	Unhide(ctx context.Context, conversation int64) error
 	// Views reads up to limit of the user's conversations that they did not
 	// hide, most recently updated first, after the given position, if any.
-	Views(ctx context.Context, app, user string, after *ViewPosition, limit int) ([]chat.View, error)
+	Views(ctx context.Context, app, user string, order ListOrder, after *ViewPosition, limit int) ([]chat.View, error)
+	// Summaries reads the summary of each of views, which are one user's,
+	// in as many queries whatever their number.
+	Summaries(ctx context.Context, views []chat.View) ([]chat.Summary, error)
+	// SetPinned pins a conversation for a member at the database's time, or
+	// unpins it, unless it is so already, and reports the pin time after it
+	// and whether it changed.
+	SetPinned(ctx context.Context, conversation int64, user string, pinned bool) (time.Time, bool, error)
 	// ConversationIDs returns the IDs of every conversation the user is in.
 	ConversationIDs(ctx context.Context, app, user string) ([]int64, error)
 	// Badge sums the unread counts of the user's conversations that are not
@@ -109,6 +128,19 @@ type Store interface {
 	// DeleteChangesBefore deletes the change log entries older than t.
 	DeleteChangesBefore(ctx context.Context, t time.Time) (int64, error)
 
+	// LockPair takes the lock of a pair of users of app, by their
+	// DirectKey, until the transaction ends, and reads the pair's access
+	// decision, nil when there is none. Decisions and the writes of the
+	// pair's direct conversation take the lock first, so that each write
+	// sees the decision in force when it commits.
+	LockPair(ctx context.Context, app, key string) (*chat.DirectAccess, error)
+	// DirectAccess reads a pair's access decision without the lock, nil
+	// when there is none.
+	DirectAccess(ctx context.Context, app, key string) (*chat.DirectAccess, error)
+	// PutDirectAccess writes a pair's decision and returns it with the
+	// database's time.
+	PutDirectAccess(ctx context.Context, a chat.DirectAccess) (chat.DirectAccess, error)
+
 	// PutUser records a user's display name, from ward.
 	PutUser(ctx context.Context, app, user, name string) error
 	// UserName returns a user's display name, or "".
@@ -118,11 +150,25 @@ type Store interface {
 	DeleteUser(ctx context.Context, app, user string) error
 }
 
+// ListOrder is the order of a list of conversations.
+type ListOrder int8
+
+const (
+	// ByUpdate lists the most recently updated first.
+	ByUpdate ListOrder = 0
+	// PinnedFirst lists the pinned first, the most recently pinned first,
+	// then the rest by update.
+	PinnedFirst ListOrder = 1
+)
+
 // ViewPosition is a place in a list of conversations ordered by UpdatedAt
-// and ID.
+// and ID, after PinnedAt for PinnedFirst.
 type ViewPosition struct {
 	UpdatedAt time.Time
 	ID        int64
+	// PinnedAt is zero for a conversation that is not pinned, and in the
+	// positions of ByUpdate, whose tokens stay as they were.
+	PinnedAt time.Time `json:",omitzero"`
 }
 
 // IDs issues unique, time-ordered IDs, as ordo.Generator does.

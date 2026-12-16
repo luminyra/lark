@@ -150,32 +150,75 @@ func (f *Frames) message(ctx context.Context, payload []byte) error {
 		return err
 	}
 	users := make([]string, 0, len(members)+len(e.Also))
+	// blind are the members who cannot read the message an edit changes,
+	// having joined after it or cleared it: they get the edit without its
+	// text.
+	var blind []string
 	for _, m := range members {
 		// The members are read as the relay forwards the message: one who
-		// joined since gets nothing from before.
-		if m.JoinSeq <= e.Message.Seq {
+		// joined since, or cleared it meanwhile, gets nothing from before.
+		floor := m.Floor()
+		switch {
+		case floor > e.Message.Seq:
+		case e.Message.Kind == chat.Edit && e.Message.TargetSeq < floor:
+			blind = append(blind, m.UserID)
+		default:
 			users = append(users, m.UserID)
 		}
+	}
+	large := len(members) > cmp.Or(f.FullPushLimit, DefaultFullPushLimit)
+	if large {
+		// A notice tells nothing of the edit.
+		users, blind = append(users, blind...), nil
 	}
 	users = append(users, e.Also...)
 	slices.Sort(users)
 	users = slices.Compact(users)
-	if len(users) == 0 {
+	// One the event names besides gets one frame, the full one.
+	blind = slices.DeleteFunc(blind, func(u string) bool { _, found := slices.BinarySearch(users, u); return found })
+	if len(users) == 0 && len(blind) == 0 {
 		return nil
 	}
-	var frame moor.Frame
-	name := "message"
-	if len(members) > cmp.Or(f.FullPushLimit, DefaultFullPushLimit) {
-		name = "notice"
-		frame, err = Frame(chatv1.Command_COMMAND_CONVERSATION_NOTICE, &chatv1.ConversationNotice{
-			ConversationId: e.Message.ConversationID, MaxSeq: e.Message.Seq, SenderId: e.Message.SenderID,
-		})
-	} else {
-		frame, err = Frame(chatv1.Command_COMMAND_MESSAGE_PUSH, &chatv1.MessagePush{Message: wire.Message(e.Message), ConversationType: chatv1.ConversationType(e.Type)})
+	var foreground []Session
+	for _, group := range []struct {
+		users []string
+		seen  chat.Message
+	}{{users, e.Message}, {blind, e.Message.SeenFrom(e.Message.TargetSeq + 1)}} {
+		if len(group.users) == 0 {
+			continue
+		}
+		var frame moor.Frame
+		name := "message"
+		if large {
+			name = "notice"
+			frame, err = Frame(chatv1.Command_COMMAND_CONVERSATION_NOTICE, &chatv1.ConversationNotice{
+				ConversationId: e.Message.ConversationID, MaxSeq: e.Message.Seq, SenderId: e.Message.SenderID,
+			})
+		} else {
+			frame, err = Frame(chatv1.Command_COMMAND_MESSAGE_PUSH, &chatv1.MessagePush{Message: wire.Message(group.seen), ConversationType: chatv1.ConversationType(e.Type)})
+		}
+		if err != nil {
+			return err
+		}
+		seen, err := f.fanout(ctx, e, name, frame, group.users)
+		if err != nil {
+			return err
+		}
+		foreground = append(foreground, seen...)
 	}
+	if e.Notify == nil || f.Stage == nil {
+		return nil
+	}
+	msg, err := event(TopicNotify, e.Message.ConversationID, notice{NotifyEvent: *e.Notify, Foreground: foreground})
 	if err != nil {
 		return err
 	}
+	return f.Stage(ctx, msg)
+}
+
+// fanout delivers the frame of message e to the sessions of users, but
+// the one that sent it, and returns the sessions in the foreground.
+func (f *Frames) fanout(ctx context.Context, e chats.MessageEvent, name string, frame moor.Frame, users []string) ([]Session, error) {
 	var foreground []Session
 	prefix := RouteUser(e.App, "")
 	for chunk := range slices.Chunk(targets(e.App, users, e.Message.SenderID, e.Session), batch) {
@@ -189,7 +232,7 @@ func (f *Frames) message(ctx context.Context, payload []byte) error {
 		}
 		f.Metrics.Fanout(ctx, name, len(chunk), err)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, r := range routes {
 			if user, ok := strings.CutPrefix(r.User, prefix); ok && !r.Background {
@@ -197,14 +240,7 @@ func (f *Frames) message(ctx context.Context, payload []byte) error {
 			}
 		}
 	}
-	if e.Notify == nil || f.Stage == nil {
-		return nil
-	}
-	msg, err := event(TopicNotify, e.Message.ConversationID, notice{NotifyEvent: *e.Notify, Foreground: foreground})
-	if err != nil {
-		return err
-	}
-	return f.Stage(ctx, msg)
+	return foreground, nil
 }
 
 func (f *Frames) receipt(ctx context.Context, payload []byte) error {

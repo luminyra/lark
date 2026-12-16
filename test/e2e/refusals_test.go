@@ -48,6 +48,11 @@ func TestStrangersAreRefused(t *testing.T) {
 		{http.MethodPost, p(":leave"), &chatv1.LeaveConversationRequest{}},
 		{http.MethodPost, p("/members/bob:setRole"), &chatv1.SetMemberRoleRequest{Role: chatv1.Role_ROLE_ADMIN}},
 		{http.MethodPost, p(":transferOwnership"), &chatv1.TransferOwnershipRequest{UserId: "bob"}},
+		{http.MethodPost, p("/members/bob:silence"), &chatv1.SetMemberSilenceRequest{Clear: true}},
+		{http.MethodPost, p(":setPinned"), &chatv1.SetPinnedRequest{Pinned: true}},
+		{http.MethodGet, "/v1/conversations?order=CONVERSATION_ORDER_PINNED_FIRST&page_token=x", nil},
+		{http.MethodPost, p(":clearHistory"), &chatv1.ClearHistoryRequest{ThroughSeq: 1}},
+		{http.MethodPost, p(":setSilence"), &chatv1.SetGroupSilenceRequest{SilenceAll: true}},
 		{http.MethodPost, p("/uploads"), &chatv1.CreateUploadRequest{Kind: chatv1.MessageKind_MESSAGE_KIND_IMAGE, ContentType: "image/png", Size: 1}},
 		{http.MethodGet, p("/downloads?key=x"), nil},
 	} {
@@ -56,13 +61,17 @@ func TestStrangersAreRefused(t *testing.T) {
 		}
 	}
 	for command, in := range map[chatv1.Command]proto.Message{
-		chatv1.Command_COMMAND_SEND_MESSAGE:   &chatv1.SendMessageRequest{ConversationId: id, ClientMsgId: "1", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "x"},
-		chatv1.Command_COMMAND_MARK_READ:      &chatv1.MarkReadRequest{ConversationId: id},
-		chatv1.Command_COMMAND_TYPING:         &chatv1.TypingRequest{ConversationId: id},
-		chatv1.Command_COMMAND_SYNC:           &chatv1.SyncRequest{Cursor: "x"},
-		chatv1.Command_COMMAND_PULL_MESSAGES:  &chatv1.PullMessagesRequest{ConversationId: id},
-		chatv1.Command_COMMAND_RECALL_MESSAGE: &chatv1.RecallMessageRequest{ConversationId: id, Seq: 1},
-		chatv1.Command_COMMAND_EDIT_MESSAGE:   &chatv1.EditMessageRequest{ConversationId: id, Seq: 1, Text: "x"},
+		chatv1.Command_COMMAND_SEND_MESSAGE:       &chatv1.SendMessageRequest{ConversationId: id, ClientMsgId: "1", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "x"},
+		chatv1.Command_COMMAND_MARK_READ:          &chatv1.MarkReadRequest{ConversationId: id},
+		chatv1.Command_COMMAND_TYPING:             &chatv1.TypingRequest{ConversationId: id},
+		chatv1.Command_COMMAND_SYNC:               &chatv1.SyncRequest{Cursor: "x"},
+		chatv1.Command_COMMAND_PULL_MESSAGES:      &chatv1.PullMessagesRequest{ConversationId: id},
+		chatv1.Command_COMMAND_RECALL_MESSAGE:     &chatv1.RecallMessageRequest{ConversationId: id, Seq: 1},
+		chatv1.Command_COMMAND_EDIT_MESSAGE:       &chatv1.EditMessageRequest{ConversationId: id, Seq: 1, Text: "x"},
+		chatv1.Command_COMMAND_SET_MEMBER_SILENCE: &chatv1.SetMemberSilenceRequest{ConversationId: id, UserId: "bob", Clear: true},
+		chatv1.Command_COMMAND_SET_PINNED:         &chatv1.SetPinnedRequest{ConversationId: id, Pinned: true},
+		chatv1.Command_COMMAND_CLEAR_HISTORY:      &chatv1.ClearHistoryRequest{ConversationId: id, ThroughSeq: 1},
+		chatv1.Command_COMMAND_SET_GROUP_SILENCE:  &chatv1.SetGroupSilenceRequest{ConversationId: id, SilenceAll: true},
 	} {
 		if err := e.call("mallory", "m1", command, in, nil); code(err) == "" {
 			t.Errorf("%v: %v", command, err)

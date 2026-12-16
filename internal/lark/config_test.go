@@ -24,6 +24,7 @@ import (
 	"github.com/luminyra/beam/fcm"
 	"github.com/luminyra/beam/wns"
 	"github.com/luminyra/hail"
+	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/domain/chat"
 	pier "github.com/luminyra/pier/api"
 	"github.com/luminyra/silo"
@@ -200,6 +201,14 @@ func TestValidate(t *testing.T) {
 		"events interval":  func(c *Config) { c.Events = eventsOn(); c.Events.Interval = 0 },
 		"events app token": func(c *Config) { c.Events = eventsOn(); c.Apps[0].ID = "app.1" },
 		"events pool":      func(c *Config) { c.Events = eventsOn(); c.Events.Concurrency = 18 },
+		"direct access":    func(c *Config) { c.Apps[0].DirectAccess = "closed" },
+		"group additions":  func(c *Config) { c.Apps[0].GroupAdditions = "owner" },
+		"admin key name":   func(c *Config) { c.Apps[0].AdminKeys = []AdminKey{{ID: "k", Hash: adminHash}} },
+		"admin key id":     func(c *Config) { c.Apps[0].AdminKeys = []AdminKey{{Name: "n", Hash: adminHash}} },
+		"admin key hash":   func(c *Config) { c.Apps[0].AdminKeys = []AdminKey{{Name: "n", ID: "k", Hash: "abc"}} },
+		"admin key twice": func(c *Config) {
+			c.Apps[0].AdminKeys = []AdminKey{{Name: "n", ID: "k", Hash: adminHash}, {Name: "m", ID: "k", Hash: adminHash}}
+		},
 	}
 	for name, change := range cases {
 		cfg := valid()
@@ -221,6 +230,44 @@ func TestValidate(t *testing.T) {
 	}
 	if cfg.Ward.Webhook.Configured() {
 		t.Error("a webhook without secrets is on")
+	}
+}
+
+const adminHash = "0c5bf852553c37cdcfa82d363dba37d3403834fb850265e90f67195c56130793"
+
+func TestAppPolicies(t *testing.T) {
+	path := writeConfig(t, `
+auth = { issuer = "https://ward.test" }
+database = { url = "postgres://lark@localhost/lark" }
+
+[[apps]]
+id = "app-1"
+
+[[apps]]
+id = "app-2"
+direct_access = "restricted"
+direct_read_receipts = false
+group_additions = "admin"
+admin_keys = [{ name = "contacts", id = "mhPME5eznaNi", hash = "`+adminHash+`" }]
+`)
+	cfg, err := Load([]string{"-config", path}, noEnv, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	policies := cfg.Policies()
+	if p := policies["app-1"]; p != (chats.AppPolicy{}) {
+		t.Errorf("app-1 keeps the old rules: %+v", p)
+	}
+	if p := policies["app-2"]; p.DirectAccess != chat.AccessRestricted || !p.NoDirectReceipts || !p.AdminAdditions {
+		t.Errorf("app-2 %+v", p)
+	}
+	on := true
+	if p := (App{DirectAccess: "open", DirectReadReceipts: &on, GroupAdditions: "open"}).Policy(); p != (chats.AppPolicy{}) {
+		t.Errorf("explicit defaults %+v", p)
+	}
+	keys := cfg.AdminKeys()
+	if len(keys) != 1 || keys[0].Tenant != "app-2" || keys[0].Subject != "contacts" || keys[0].ID != "mhPME5eznaNi" || keys[0].Hash[0] != 0x0c {
+		t.Errorf("admin keys %+v", keys)
 	}
 }
 

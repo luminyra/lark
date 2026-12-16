@@ -44,6 +44,9 @@ import (
 	"github.com/nats-io/nats-server/v2/server"
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -228,6 +231,8 @@ type env struct {
 	js         jetstream.JetStream
 	log        *logBuffer
 	words      string
+	// adminKeys are the admin keys of app-1 and app-2, by app.
+	adminKeys map[string]string
 }
 
 // settings change the configuration of a test's lark.
@@ -239,6 +244,10 @@ type settings struct {
 	// extra is TOML tables appended to the configuration, such as an events
 	// section.
 	extra string
+	// app is TOML keys added to app-1's table, such as its policies.
+	app string
+	// maxMembers is groups.max_members, 6 when 0.
+	maxMembers int
 }
 
 func start(t testing.TB, s settings) *env {
@@ -254,6 +263,9 @@ func start(t testing.TB, s settings) *env {
 	}
 	if s.sendRate == 0 {
 		s.sendRate = 1000
+	}
+	if s.maxMembers == 0 {
+		s.maxMembers = 6
 	}
 	natsURL := startNATS(t)
 	gatewaySecret := []byte(strings.Repeat("g", 32))
@@ -280,13 +292,26 @@ func start(t testing.TB, s settings) *env {
 	if err := os.WriteFile(e.words, []byte("darn\nheck\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	e.adminKeys = map[string]string{}
+	records := map[string]string{}
+	for _, app := range []string{appID, "app-2"} {
+		key, record, err := seal.GenerateAPIKey("lark")
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.adminKeys[app] = key
+		records[app] = fmt.Sprintf(`admin_keys = [{ name = "backend", id = %q, hash = "%x" }]`, record.ID, record.Hash)
+	}
 	config := fmt.Sprintf(`
 [[apps]]
 id = "%[1]s"
 secret_key = "%[2]s"
+%[15]s
+%[16]s
 
 [[apps]]
 id = "app-2"
+%[17]s
 
 [auth]
 issuer = "%[4]s"
@@ -327,7 +352,7 @@ interval = "1m"
 interval = "500ms"
 
 [groups]
-max_members = 6
+max_members = %[18]d
 read_receipts = true
 
 [messages]
@@ -358,7 +383,7 @@ level = "debug"
 [lifecycle]
 shutdown_timeout = "10s"
 `, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, dbtest.URL(t), natsURL, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
-		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr) + s.extra
+		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers) + s.extra
 	path := filepath.Join(dir, "lark.toml")
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
@@ -619,6 +644,25 @@ func (e *env) call(user, sid string, command chatv1.Command, in, out proto.Messa
 		}
 	}
 	return nil
+}
+
+// admin returns AdminService over gRPC, called with the admin key of app,
+// or with authorization as it is when app is "".
+func (e *env) admin(app, authorization string) (chatv1.AdminServiceClient, context.Context) {
+	e.t.Helper()
+	conn, err := grpc.NewClient(e.addrs["grpc"].String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.t.Cleanup(func() { _ = conn.Close() })
+	if app != "" {
+		authorization = "Bearer " + e.adminKeys[app]
+	}
+	ctx := e.t.Context()
+	if authorization != "" {
+		ctx = metadata.AppendToOutgoingContext(ctx, "authorization", authorization)
+	}
+	return chatv1.NewAdminServiceClient(conn), ctx
 }
 
 // must is call that fails the test on an error.

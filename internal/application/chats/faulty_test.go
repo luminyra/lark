@@ -128,11 +128,11 @@ func (s faultyStore) Unhide(ctx context.Context, conversation int64) error {
 	return s.next.Unhide(ctx, conversation)
 }
 
-func (s faultyStore) Views(ctx context.Context, app, user string, after *chats.ViewPosition, limit int) ([]chat.View, error) {
+func (s faultyStore) Views(ctx context.Context, app, user string, order chats.ListOrder, after *chats.ViewPosition, limit int) ([]chat.View, error) {
 	if err := s.f.fail(); err != nil {
 		return nil, err
 	}
-	return s.next.Views(ctx, app, user, after, limit)
+	return s.next.Views(ctx, app, user, order, after, limit)
 }
 
 func (s faultyStore) ConversationIDs(ctx context.Context, app, user string) ([]int64, error) {
@@ -273,4 +273,67 @@ func (s faultyStore) DeleteUser(ctx context.Context, app, user string) error {
 		return err
 	}
 	return s.next.DeleteUser(ctx, app, user)
+}
+
+func (s faultyStore) LockPair(ctx context.Context, app, key string) (*chat.DirectAccess, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.LockPair(ctx, app, key)
+}
+
+func (s faultyStore) DirectAccess(ctx context.Context, app, key string) (*chat.DirectAccess, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.DirectAccess(ctx, app, key)
+}
+
+func (s faultyStore) PutDirectAccess(ctx context.Context, a chat.DirectAccess) (chat.DirectAccess, error) {
+	if err := s.f.fail(); err != nil {
+		return chat.DirectAccess{}, err
+	}
+	return s.next.PutDirectAccess(ctx, a)
+}
+
+func (s faultyStore) Managers(ctx context.Context, conversation int64) ([]chat.Membership, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.Managers(ctx, conversation)
+}
+
+func (s faultyStore) CountMembers(ctx context.Context, conversation int64, users []string) (int, error) {
+	if err := s.f.fail(); err != nil {
+		return 0, err
+	}
+	return s.next.CountMembers(ctx, conversation, users)
+}
+
+func (s faultyStore) MoveCleared(ctx context.Context, conversation int64, user string, through int64) (bool, error) {
+	if err := s.f.fail(); err != nil {
+		return false, err
+	}
+	return s.next.MoveCleared(ctx, conversation, user, through)
+}
+
+func (s faultyStore) Summaries(ctx context.Context, views []chat.View) ([]chat.Summary, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.Summaries(ctx, views)
+}
+
+func (s faultyStore) SetPinned(ctx context.Context, conversation int64, user string, pinned bool) (time.Time, bool, error) {
+	if err := s.f.fail(); err != nil {
+		return time.Time{}, false, err
+	}
+	return s.next.SetPinned(ctx, conversation, user, pinned)
+}
+
+func (s faultyStore) SetSilence(ctx context.Context, conversation int64, user string, until time.Time) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.SetSilence(ctx, conversation, user, until)
 }

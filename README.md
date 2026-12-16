@@ -99,6 +99,32 @@ The same message over pier is command `0x00010001` with a `SendMessageRequest` p
 
 Every change to a group, such as a join, a removal, a rename or a new owner, is posted to it as a numbered system message, so the members' devices see it in order with the messages. A member reads nothing from before they joined. Each member mutes, hides or leaves a conversation for themselves, and an owner who leaves hands the group to the longest-standing admin, or else the longest-standing member.
 
+### Who may talk
+
+Each app in `apps` chooses its policies; their defaults are lark's behaviour before them, so an existing configuration changes nothing.
+
+| Setting | Values | Effect |
+| --- | --- | --- |
+| `direct_access` | `open` (default), `restricted` | Whether two users may message each other directly. Open lets every pair talk unless the app's backend denies it; restricted lets a pair talk only once the backend allows it. Decisions are per app and per pair, whichever user is named first |
+| `direct_read_receipts` | on (default), off | Off keeps the reader's read position and their devices in step, but sends the other user no `ReadReceipt` |
+| `group_additions` | `open` (default), `admin` | Admin leaves adding members to the app's backend: `CreateGroup` takes no members but the owner, and `AddMembers` answers `LARK_FORBIDDEN` |
+
+The backend decides with [AdminService](#adminservice). `SetDirectAccess` stores a pair's decision with a revision that the backend counts up: a lower revision changes nothing and answers the decision in force with `applied` false, the same revision and decision is a replay, and the same revision with the other decision fails with `LARK_ACCESS_CONFLICT`. A denied pair keeps its conversation and its history, but sending, editing, typing, uploading and creating the conversation fail with `LARK_CONTACT_DENIED`, and their reads send no receipt. A send and a decision on the same pair take turns on a lock of the pair, so whichever commits first decides. A retry of a message sent before the denial, by its `client_msg_id`, still answers the message.
+
+### Silence
+
+The owner and admins of a group silence a member until a time with `SetMemberSilence`, or let them speak again with `clear`; the owner silences admins as well, and nobody silences the owner or themselves. Until then the member cannot send, edit, type or upload, and gets `LARK_MEMBER_SILENCED`; they still read, mark read, recall their own messages and leave. The time is the server's, so a silence ends by itself. The member, the owner and the admins hear of it as a `SILENCED` change; other members see no `silence_until` in `ListMembers`. Leaving ends a silence, and so does becoming the owner.
+
+`SetGroupSilence`, by the owner, leaves speaking to the owner and admins, unless silenced themselves, and posts a `SILENCE_CHANGED` system message; members get `LARK_GROUP_SILENCED`. The group's `silence_all` tells clients.
+
+### Clearing, pinning and summaries
+
+These are each member's own view of a conversation; the others see no difference.
+
+- `ClearHistory` hides the messages up to `through_seq`, which may not pass `max_seq`, so a retry never clears what arrived meanwhile. What a member cleared only grows, and clearing reads the conversation up to it without a receipt. A member reads from `max(join_seq, cleared_through + 1)`: `PullMessages`, replies, downloads, summaries, mention counts and the frames and push notifications sent after it all stop there, and an `EDIT` event of a message before it comes without its text. The owner and admins still recall what they cleared. Downloaded files and presigned URLs not yet expired are not taken back. Leaving starts over at the next join.
+- `SetPinned` pins a conversation to the top of the member's list at the database's time, or unpins it; pinning again keeps the first time. `ListConversations` with `order` `PINNED_FIRST` lists the pinned first, the most recently pinned first, then the rest by update. Its page tokens start with `p1.`, and neither order takes the other's tokens. A hidden conversation stays out of the list, pinned or not, until a new message shows it again.
+- `include_summary`, on `ListConversations` or `GetConversation`, adds each conversation's `summary`: a preview of the newest message the member may read that nobody recalled, as edited, with a caption, file name or custom fallback text in place of attachments and custom data; and the number of unread messages of others that mention the member, by ID or all at once, each counted once, with the first one's `seq`. A page's summaries take two queries, however long the page.
+
 ## Messages
 
 `SendMessage` takes a `client_msg_id`, which is unique per sender and conversation, a kind and its content:
@@ -117,7 +143,7 @@ Any message that a member sends, text, attachment or custom, may carry:
 
 | Field | Meaning |
 | --- | --- |
-| `mentions` | The IDs of the users, or agents, that it addresses. They have the form of user IDs, up to 128 bytes without spaces, and lark keeps the first of repeated IDs, in order, up to `messages.max_mentions`. lark does not check that they are members or ward users, so a client can mention an agent that is not in the conversation |
+| `mentions` | The IDs of the users, or agents, that it addresses. They have the form of user IDs, up to 128 bytes without spaces, and lark keeps the first of repeated IDs, in order, up to `messages.max_mentions`. lark does not check that they are members or ward users, so a client can mention an agent that is not in the conversation, unless `messages.strict_mentions` is set: then every ID must be a member's, or the send or edit fails with `LARK_INVALID_ARGUMENT` |
 | `mention_all` | Everyone in a group. Only the owner and admins may set it, or every member with `groups.members_can_mention_all`. A direct conversation refuses it with `LARK_NOT_A_GROUP` |
 | `reply_to_seq` | The number of an earlier message of the conversation that this one answers. It must be a text, attachment or custom message that the sender can read, from after they joined, and that is not recalled. lark refuses anything else with `LARK_INVALID_ARGUMENT`, or `LARK_MESSAGE_NOT_FOUND` for a number the sender cannot see |
 
@@ -145,7 +171,7 @@ A device syncs when it connects, when it gets a `ChangeNotice` or `ConversationN
 
 1. A new device calls `Sync` with an empty cursor, which returns a cursor of the present, then lists its conversations with `ListConversations`.
 2. From then on, `Sync(cursor)` returns:
-   - The changes to its user since the cursor, from the user's change log: joined, left, removed, role changed, muted, read and hidden, each with the conversation.
+   - The changes to its user since the cursor, from the user's change log: joined, left, removed, role changed, muted, read, hidden, silenced, cleared and pinned, each with the conversation.
    - The conversations with activity since the cursor, each with its newest number, `max_seq`, and the user's read position.
    - A new cursor, and `has_more` when it should call again.
 3. For each conversation whose `max_seq` passes what the device has, it pulls the missing range with `PullMessages`.
@@ -308,6 +334,12 @@ The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1)
 | `0x00010015` | TransferOwnership | `TransferOwnershipRequest` → `TransferOwnershipResponse` |
 | `0x00010016` | CreateUpload | `CreateUploadRequest` → `CreateUploadResponse` |
 | `0x00010017` | GetDownloadURL | `GetDownloadURLRequest` → `GetDownloadURLResponse` |
+| `0x00010018` | SetMemberSilence | `SetMemberSilenceRequest` → `SetMemberSilenceResponse` |
+| `0x00010019` | SetGroupSilence | `SetGroupSilenceRequest` → `Conversation` |
+| `0x0001001a` | ClearHistory | `ClearHistoryRequest` → `ClearHistoryResponse` |
+| `0x0001001b` | SetPinned | `SetPinnedRequest` → `SetPinnedResponse` |
+
+`AdminService` is not among them: see [AdminService](#adminservice).
 
 ### From a Go backend
 
@@ -334,6 +366,7 @@ for m, err := range client.History(lark.AsUser(ctx, token), 7340, 0, true, 50) {
 
 - `Dial` connects over TLS unless `Insecure` is set. `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead: with a discoverer, `Address` may be `disc:///lark`, and [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds tracing, a default deadline, retries of idempotent methods and a breaker. `client.Chat` is the whole `ChatService`; `SendText` sends a text, and `History`, `Conversations` and `Members` walk the paged lists as iterators.
 - `AsUser` sends a ward access token. `As` names an app and a user or agent, and the client signs the identity with `IdentitySecret`, the way pier and quay do, so lark must list that secret in `auth.gateway_secrets`. Whoever holds it can act as any user of lark's apps: keep it to trusted backends.
+- `ClientConfig.AdminKey` sets the app's admin key, and `client.Admin` is `AdminService` called with it; `SetDirectAccess` is its shortcut. Without a key, `Admin` fails with `ErrNoAdminKey`.
 - `Events`, `Dove`, `NewConsumer` and `Subjects` receive lark's [events](#telling-other-backends) from NATS with the types of `lark/event`: subscribe with dove/nats to `lark.Subjects("", app)` and run `lark.NewConsumer`.
 
 ### Callers
@@ -358,6 +391,21 @@ The whole service, `lark.chat.v1.ChatService`, is also served over gRPC on `grpc
 | `GET`, `POST /v1/conversations/{id}/members` | ListMembers, AddMembers |
 | `POST /v1/conversations/{id}/members/{user}:remove`, `:setRole` | RemoveMember, SetMemberRole |
 | `POST /v1/conversations/{id}/uploads`, `GET /v1/conversations/{id}/downloads?key=` | CreateUpload, GetDownloadURL |
+| `POST /v1/conversations/{id}/members/{user}:silence`, `POST /v1/conversations/{id}:setSilence` | SetMemberSilence, SetGroupSilence |
+| `POST /v1/conversations/{id}:clearHistory`, `:setPinned` | ClearHistory, SetPinned |
+
+`GET /v1/conversations` takes `order=CONVERSATION_ORDER_PINNED_FIRST` and `include_summary=true`, and `GET /v1/conversations/{id}` takes `include_summary=true`.
+
+### AdminService
+
+`lark.chat.v1.AdminService` is for the apps' trusted backends, over gRPC alone: neither HTTP nor pier serve it.
+
+| Method | What it does |
+| --- | --- |
+| `SetDirectAccess`, `GetDirectAccess` | Store and read a pair's decision; see [Who may talk](#who-may-talk) |
+| `AddMembers` | Add members to a group, as `AddMembers` does but without a user, within `groups.max_members`; the system message has no actor |
+
+A backend calls it with an admin key in `Authorization: Bearer`. `lark admin-key -name backend` prints a new key, `lark_…`, once, and the line to put in the app's `admin_keys`, which keeps only the key's ID and SHA-256 hash. A key acts for its app alone. User tokens and gateway identities get `LARK_NOT_ADMIN` from `AdminService`, and admin keys get `LARK_NOT_A_USER` from `ChatService`.
 
 Regenerate the Go code with `make generate`, which runs [buf](https://buf.build).
 
@@ -386,6 +434,11 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 | `LARK_CURSOR_EXPIRED` | 400 | The cursor is older than `sync.retention`: list conversations again |
 | `LARK_UPLOADS_UNAVAILABLE` | 400 | No `storage` is configured |
 | `LARK_RATE_LIMITED` | 429 | Over `limits.send_rate` |
+| `LARK_CONTACT_DENIED` | 403 | The app's backend has not allowed, or has denied, the pair to talk |
+| `LARK_MEMBER_SILENCED`, `LARK_GROUP_SILENCED` | 403 | The caller, or everyone but the owner and admins, is silenced |
+| `LARK_NOT_A_USER` | 403 | An admin key called a user's method |
+| `LARK_NOT_ADMIN` | (gRPC `PERMISSION_DENIED`) | `AdminService` needs an admin key of the app |
+| `LARK_ACCESS_CONFLICT` | (gRPC `ABORTED`) | Another decision of the pair has this revision |
 
 ## Configuration
 
@@ -396,6 +449,8 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `apps[]` | | `id`, `secret_key` (ward's `sk_` key, which reads push tokens), and `push.{apns, apns_sandbox, fcm, wns}` |
+| `apps[].direct_access`, `.direct_read_receipts`, `.group_additions` | `open`, on, `open` | See [Who may talk](#who-may-talk) |
+| `apps[].admin_keys` | none | `{ name, id, hash }` of each key of the app's backends, from `lark admin-key`. Without one, the app has no [AdminService](#adminservice). Read at start |
 | `auth.issuer` | required | ward's issuer |
 | `auth.jwks_url`, `auth.jwks`, `auth.leeway` | `<issuer>/.well-known/jwks.json`, [seal](https://github.com/luminyra/seal)'s, `30s` | Where ward's keys are fetched, how, and the clock skew allowed. A plain `http` `jwks_url` outside loopback needs `auth.jwks.allow_http` |
 | `auth.gateway_secrets` | none | Secrets that pier and quay sign `Identity-*` headers with: base64 (standard or URL-safe, padded or not) of at least 32 bytes, the same string as their `auth.identity.secret` (quay v0.4.0 and later). See [Callers](#callers) |
@@ -422,6 +477,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `groups.members_can_add`, `groups.read_receipts`, `groups.members_can_mention_all` | on, off, off | The last lets every member mention everyone, not just the owner and admins |
 | `messages.max_text_bytes`, `messages.max_custom_bytes` | `16384`, `32768` | Message size |
 | `messages.max_mentions` | `50` | Different IDs one message mentions |
+| `messages.strict_mentions` | off | Mention members only |
 | `messages.recall_window`, `messages.edit_window` | `2m`, `24h` | Zero is forever |
 | `filter.mode`, `filter.words`, `filter.reload` | `off`, none, `1m` | `mask` or `reject`, and globs of [comb](https://github.com/luminyra/comb) word list files |
 | `limits.send_rate`, `limits.send_window` | `20`, `10s` | Sends, edits and recalls per user, across replicas |
@@ -448,7 +504,8 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | Table | Holds |
 | --- | --- |
 | `conversations` | Each conversation with `max_seq`, `msg_count`, `member_count` and its last activity |
-| `members` | Role, read position (`read_seq`, `read_count`), `join_seq`, muted and hidden |
+| `members` | Role, read position (`read_seq`, `read_count`), `join_seq`, muted, hidden, `silenced_until`, `cleared_through` and `pinned_at` |
+| `direct_access` | Each app's decisions on pairs of users, by the pair's key, with the revision |
 | `messages` | Keyed by conversation and `seq`, with the snowflake `id`, `client_msg_id` (unique per sender), `reply_to_seq` and the content, mentions included, as JSON |
 | `user_changes` | Each user's numbered change log, kept for `sync.retention` |
 | `user_logs` | The newest number of each user's change log |
@@ -480,6 +537,8 @@ Push delivery fetches unread counts in batches of up to 1,000 users and runs up 
 
 **Logs.** JSON on standard output; with `telemetry.otlp_logs` and an endpoint, each record also goes to the collector, linked to its trace.
 
+**Turning the policies on.** Deploy the version that knows them to every replica before setting a policy, since a replica that does not know `direct_access` lets every pair talk. For a `restricted` app, store the allowed pairs first and check their revisions: an existing conversation says nothing of whether a pair may talk. Then set the policy on every replica together. To roll back, keep the policies and the decisions: go back only to a version that applies them, and if that is not possible, keep the affected methods closed at the gateway and fix forward. Setting an app back to `open` lifts every denial at once.
+
 **Shutdown.** On `SIGTERM` lark stops taking requests, answers those it has, lets the relays finish their batch and gives back its snowflake node lease.
 
 ## Limitations
@@ -490,6 +549,9 @@ Push delivery fetches unread counts in batches of up to 1,000 users and runs up 
 - Events tell nothing of a direct conversation whose other user ward deleted: hear ward's `user.deleted` for that.
 - Mentions are IDs without positions in the text. lark checks only their form, so it does not know whether a mentioned ID is a ward user, and `users.on_delete: anonymize` clears a deleted user from the messages they sent, not from other messages that mention them. lark cannot list the messages that mention a user.
 - There is no message search, no history beyond PostgreSQL, and no end-to-end encryption.
+- Clearing history hides it from the member's own reads; it does not delete messages, take back downloaded files or revoke presigned URLs before they expire.
+- Mention counts in summaries scan the unread range of each conversation of the page through the primary key. A member who leaves tens of thousands of messages unread in many conversations makes the page slower; there is no mention index.
+- `TestCapacityAroundFullPushLimit` measures groups of 199 to 500 members on one machine with an embedded NATS; it is a baseline, not a capacity promise.
 
 ## Development
 

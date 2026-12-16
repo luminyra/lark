@@ -38,6 +38,9 @@ type Options struct {
 
 	Limits chat.Limits
 	Groups chat.GroupRules
+	// Apps are the rules of each app; an app without an entry has the
+	// zero AppPolicy, lark's behaviour before apps had rules.
+	Apps map[string]AppPolicy
 	// RecallWindow is how long after sending a sender may recall; zero
 	// means always.
 	RecallWindow time.Duration
@@ -47,6 +50,9 @@ type Options struct {
 	// ModeratorsRecall lets the owner and admins of a group recall anyone's
 	// message at any time.
 	ModeratorsRecall bool
+	// StrictMentions refuses messages and edits that mention anyone who is
+	// not a member of the conversation, such as an agent's ID.
+	StrictMentions bool
 	// GroupReceipts sends read receipts in groups of at most LargeGroup
 	// members, as in direct conversations.
 	GroupReceipts bool
@@ -74,6 +80,20 @@ type Options struct {
 	Logger *slog.Logger
 }
 
+// AppPolicy is what an app's operator decides for it alone. Its zero value
+// keeps lark's behaviour from before these rules.
+type AppPolicy struct {
+	// DirectAccess is whether pairs without an access decision may talk
+	// directly.
+	DirectAccess chat.AccessMode
+	// NoDirectReceipts stops read receipts in direct conversations; read
+	// positions still move and reach the reader's other devices.
+	NoDirectReceipts bool
+	// AdminAdditions leaves adding members to groups to the app's trusted
+	// backend: users create groups alone and add no one.
+	AdminAdditions bool
+}
+
 // Service runs lark's use cases.
 type Service struct {
 	o Options
@@ -99,6 +119,9 @@ func New(o Options) (*Service, error) {
 	}
 	return &Service{o: o}, nil
 }
+
+// policy returns the rules of app.
+func (s *Service) policy(app string) AppPolicy { return s.o.Apps[app] }
 
 func (s *Service) now() time.Time { return s.o.Now().UTC().Round(time.Microsecond) }
 

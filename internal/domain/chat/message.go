@@ -65,6 +65,9 @@ const (
 	Updated      SystemType = 5
 	OwnerChanged SystemType = 6
 	RoleChanged  SystemType = 7
+	// SilenceChanged tells that the owner silenced the group, or let it
+	// speak again.
+	SilenceChanged SystemType = 8
 )
 
 // SystemEvent is the content of a System message.
@@ -75,6 +78,8 @@ type SystemEvent struct {
 	Name      string     `json:"name,omitempty"`
 	AvatarKey string     `json:"avatar_key,omitempty"`
 	Role      Role       `json:"role,omitempty"`
+	// SilenceAll is the group's setting after a SilenceChanged.
+	SilenceAll bool `json:"silence_all,omitempty"`
 }
 
 // Content is what a message says. Which fields are set depends on its kind.
@@ -312,4 +317,14 @@ func (m Message) CanEdit(user string, window time.Duration, now time.Time) error
 		return ErrEditExpired
 	}
 	return nil
+}
+
+// SeenFrom returns m as a member who reads from floor sees it: an Edit of a
+// message before floor keeps its number and target but not the new text,
+// which would tell what the member may not read.
+func (m Message) SeenFrom(floor int64) Message {
+	if m.Kind == Edit && m.TargetSeq < floor {
+		m.Content = Content{}
+	}
+	return m
 }

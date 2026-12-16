@@ -32,6 +32,7 @@ import (
 	"github.com/luminyra/obs/oteltrans"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/resil"
+	"github.com/luminyra/seal"
 	"github.com/luminyra/srv"
 	"github.com/luminyra/trans/rest"
 	wardsdk "github.com/luminyra/ward/sdk"
@@ -183,6 +184,13 @@ func registerService(c *ioc.Container) {
 func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
 	auth := rpc.Auth{Apps: cfg.AppIDs(), Verifier: c.Need[*wardsdk.Verifier](), Gateway: len(cfg.Auth.GatewaySecrets) > 0}
+	if keys := cfg.AdminKeys(); len(keys) > 0 {
+		admins, err := seal.NewAPIKeyVerifier(seal.APIKeyConfig{Prefix: rpc.AdminKeyPrefix, Bearer: true, CacheTTL: -1, Store: seal.StaticAPIKeys(keys...)})
+		if err != nil {
+			return nil, err
+		}
+		auth.Admins = admins
+	}
 	server := rest.NewServer(rest.ServerOptions{
 		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
 		Middleware:      rpc.Middleware(auth, logger),
@@ -191,7 +199,12 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),
 		TrustedProxies:  cfg.HTTP.TrustedProxies,
 	})
-	err := chatv1.RegisterChatServiceTrans(server.Gateway(), &rpc.Server{Chats: c.Need[*chats.Service](), Auth: auth, Metrics: c.Need[*meter.Metrics]()})
+	service := c.Need[*chats.Service]()
+	if err := chatv1.RegisterChatServiceTrans(server.Gateway(), &rpc.Server{Chats: service, Auth: auth, Metrics: c.Need[*meter.Metrics]()}); err != nil {
+		return nil, err
+	}
+	// gRPC alone: the service declares no HTTP binding.
+	err := chatv1.RegisterAdminServiceTrans(server.Gateway(), &rpc.AdminServer{Chats: service, Auth: auth})
 	return server, err
 }
 

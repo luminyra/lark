@@ -66,6 +66,8 @@ type Conversation struct {
 	// UpdatedAt is when a message, or a change to the name, picture or
 	// members, last happened, in the database's clock.
 	UpdatedAt time.Time
+	// SilenceAll leaves speaking in a group to its owner and admins.
+	SilenceAll bool
 }
 
 // IsGroup reports whether c is a group.
@@ -109,11 +111,24 @@ type Membership struct {
 	// ReadCount is the conversation's MsgCount as of ReadSeq.
 	ReadCount int64
 	// JoinSeq is the first sequence number the user may read.
-	JoinSeq  int64
+	JoinSeq int64
+	// ClearedThrough is the last sequence number the user cleared from
+	// their own history, 0 for none. It only moves up.
+	ClearedThrough int64
+	// PinnedAt is when the user pinned the conversation, zero when they did
+	// not. Pinning again keeps the first time.
+	PinnedAt time.Time
 	Muted    bool
 	Hidden   bool
 	JoinedAt time.Time
+	// SilencedUntil is when a member of a group whom its owner or an admin
+	// silenced may speak again; zero, or a time past, when they may.
+	SilencedUntil time.Time
 }
+
+// Floor returns the first sequence number the user may read: neither
+// before they joined nor what they cleared.
+func (m Membership) Floor() int64 { return max(1, m.JoinSeq, m.ClearedThrough+1) }
 
 // Unread returns how many messages of others the member has not read in c:
 // the messages that count, after ReadSeq. Sending a message reads the
@@ -125,6 +140,22 @@ func (m Membership) Unread(c Conversation) int64 { return max(0, c.MsgCount-m.Re
 type View struct {
 	Conversation Conversation
 	Member       Membership
+	// Summary, when asked for, is what the member's list shows of it.
+	Summary *Summary
+}
+
+// Summary is what a member's list of conversations shows of one: the last
+// message they may read, and the messages after their read position that
+// mention them.
+type Summary struct {
+	// Last is the newest message from the member's floor on that members
+	// sent and nobody recalled, as edited; nil when there is none.
+	Last *Message
+	// Mentions counts the unread messages of others that mention the
+	// member, by ID or all at once, once each.
+	Mentions int64
+	// FirstMention is the seq of the first of them, 0 when there are none.
+	FirstMention int64
 }
 
 // canManage reports whether a member with the role actor may remove, or

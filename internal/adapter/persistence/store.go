@@ -44,9 +44,10 @@ type conversationPO struct {
 	MemberCount int            `db:"member_count"`
 	CreatedAt   time.Time      `db:"created_at"`
 	UpdatedAt   time.Time      `db:"updated_at"`
+	SilenceAll  bool           `db:"silence_all"`
 }
 
-var conversationNames = []string{"id", "app_id", "type", "direct_key", "name", "avatar_key", "owner_id", "max_seq", "msg_count", "member_count", "created_at", "updated_at"}
+var conversationNames = []string{"id", "app_id", "type", "direct_key", "name", "avatar_key", "owner_id", "max_seq", "msg_count", "member_count", "created_at", "updated_at", "silence_all"}
 
 var conversationColumns = columns("c", "", conversationNames)
 
@@ -71,7 +72,7 @@ func (po conversationPO) domain() chat.Conversation {
 		ID: po.ID, App: po.App, Type: chat.Enum[chat.ConversationType](po.Type), DirectKey: po.DirectKey.String,
 		Name: po.Name, AvatarKey: po.AvatarKey, OwnerID: po.OwnerID,
 		MaxSeq: po.MaxSeq, MsgCount: po.MsgCount, MemberCount: po.MemberCount,
-		CreatedAt: po.CreatedAt.UTC(), UpdatedAt: po.UpdatedAt.UTC(),
+		CreatedAt: po.CreatedAt.UTC(), UpdatedAt: po.UpdatedAt.UTC(), SilenceAll: po.SilenceAll,
 	}
 }
 
@@ -135,11 +136,11 @@ func (s *Store) NextSeq(ctx context.Context, conversation int64) (int64, error) 
 func (s *Store) UpdateConversation(ctx context.Context, c chat.Conversation, touch bool) error {
 	_, err := s.db.Exec(ctx, `
 		UPDATE conversations SET name = @name, avatar_key = @avatar_key, owner_id = @owner_id, max_seq = @max_seq,
-			msg_count = @msg_count, member_count = @member_count,
+			msg_count = @msg_count, member_count = @member_count, silence_all = @silence_all,
 			updated_at = CASE WHEN @touch THEN greatest(now(), updated_at) ELSE updated_at END
 		WHERE id = @id`, cask.Args{
 		"id": c.ID, "name": c.Name, "avatar_key": c.AvatarKey, "owner_id": c.OwnerID, "max_seq": c.MaxSeq,
-		"msg_count": c.MsgCount, "member_count": c.MemberCount, "touch": touch,
+		"msg_count": c.MsgCount, "member_count": c.MemberCount, "silence_all": c.SilenceAll, "touch": touch,
 	})
 	return err
 }
@@ -150,28 +151,38 @@ func (s *Store) DeleteConversation(ctx context.Context, id int64) error {
 }
 
 type memberPO struct {
-	ConversationID int64     `db:"conversation_id"`
-	UserID         string    `db:"user_id"`
-	App            string    `db:"app_id"`
-	Role           int16     `db:"role"`
-	ReadSeq        int64     `db:"read_seq"`
-	ReadCount      int64     `db:"read_count"`
-	JoinSeq        int64     `db:"join_seq"`
-	Muted          bool      `db:"muted"`
-	Hidden         bool      `db:"hidden"`
-	JoinedAt       time.Time `db:"joined_at"`
+	ConversationID int64        `db:"conversation_id"`
+	UserID         string       `db:"user_id"`
+	App            string       `db:"app_id"`
+	Role           int16        `db:"role"`
+	ReadSeq        int64        `db:"read_seq"`
+	ReadCount      int64        `db:"read_count"`
+	JoinSeq        int64        `db:"join_seq"`
+	Muted          bool         `db:"muted"`
+	Hidden         bool         `db:"hidden"`
+	JoinedAt       time.Time    `db:"joined_at"`
+	SilencedUntil  sql.NullTime `db:"silenced_until"`
+	ClearedThrough int64        `db:"cleared_through"`
+	PinnedAt       sql.NullTime `db:"pinned_at"`
 }
 
-var memberNames = []string{"conversation_id", "user_id", "app_id", "role", "read_seq", "read_count", "join_seq", "muted", "hidden", "joined_at"}
+var memberNames = []string{"conversation_id", "user_id", "app_id", "role", "read_seq", "read_count", "join_seq", "muted", "hidden", "joined_at", "silenced_until", "cleared_through", "pinned_at"}
 
 var memberColumns = columns("m", "", memberNames)
 
 func (po memberPO) domain() chat.Membership {
-	return chat.Membership{
+	m := chat.Membership{
 		ConversationID: po.ConversationID, App: po.App, UserID: po.UserID, Role: chat.Enum[chat.Role](po.Role),
 		ReadSeq: po.ReadSeq, ReadCount: po.ReadCount, JoinSeq: po.JoinSeq, Muted: po.Muted, Hidden: po.Hidden,
-		JoinedAt: po.JoinedAt.UTC(),
+		JoinedAt: po.JoinedAt.UTC(), SilencedUntil: po.SilencedUntil.Time.UTC(), ClearedThrough: po.ClearedThrough,
 	}
+	if !po.SilencedUntil.Valid {
+		m.SilencedUntil = time.Time{}
+	}
+	if po.PinnedAt.Valid {
+		m.PinnedAt = po.PinnedAt.Time.UTC()
+	}
+	return m
 }
 
 func members(pos []memberPO) []chat.Membership {
@@ -197,6 +208,17 @@ func (s *Store) Members(ctx context.Context, conversation int64) ([]chat.Members
 	return members(pos), err
 }
 
+func (s *Store) Managers(ctx context.Context, conversation int64) ([]chat.Membership, error) {
+	pos, err := s.db.List[memberPO](ctx, "SELECT "+memberColumns+" FROM members m WHERE m.conversation_id = @c AND m.role IN (@roles) ORDER BY m.joined_at, m.user_id",
+		cask.Args{"c": conversation, "roles": []int16{int16(chat.Owner), int16(chat.Admin)}})
+	return members(pos), err
+}
+
+func (s *Store) CountMembers(ctx context.Context, conversation int64, users []string) (int, error) {
+	return s.db.Get[int](ctx, "SELECT count(*) FROM members WHERE conversation_id = @c AND user_id IN (@users)",
+		cask.Args{"c": conversation, "users": users})
+}
+
 func (s *Store) MemberPage(ctx context.Context, conversation int64, after chats.MemberPosition, limit int) ([]chat.Membership, error) {
 	pos, err := s.db.List[memberPO](ctx, `
 		SELECT `+memberColumns+` FROM members m
@@ -220,8 +242,16 @@ func (s *Store) InsertMembers(ctx context.Context, list []chat.Membership) error
 }
 
 func (s *Store) UpdateMember(ctx context.Context, m chat.Membership) error {
-	_, err := s.db.Exec(ctx, "UPDATE members SET role = @role, muted = @muted, hidden = @hidden WHERE conversation_id = @c AND user_id = @u",
-		cask.Args{"c": m.ConversationID, "u": m.UserID, "role": int16(m.Role), "muted": m.Muted, "hidden": m.Hidden})
+	_, err := s.db.Exec(ctx, `UPDATE members SET role = @role, muted = @muted, hidden = @hidden
+		WHERE conversation_id = @c AND user_id = @u`, cask.Args{
+		"c": m.ConversationID, "u": m.UserID, "role": int16(m.Role), "muted": m.Muted, "hidden": m.Hidden,
+	})
+	return err
+}
+
+func (s *Store) SetSilence(ctx context.Context, conversation int64, user string, until time.Time) error {
+	_, err := s.db.Exec(ctx, "UPDATE members SET silenced_until = @until WHERE conversation_id = @c AND user_id = @u",
+		cask.Args{"c": conversation, "u": user, "until": sql.NullTime{Time: until, Valid: !until.IsZero()}})
 	return err
 }
 
@@ -237,6 +267,35 @@ func (s *Store) MoveRead(ctx context.Context, conversation int64, user string, s
 	return n == 1, err
 }
 
+func (s *Store) MoveCleared(ctx context.Context, conversation int64, user string, through int64) (bool, error) {
+	result, err := s.db.Exec(ctx, `
+		UPDATE members SET cleared_through = @through
+		WHERE conversation_id = @c AND user_id = @u AND cleared_through < @through`,
+		cask.Args{"c": conversation, "u": user, "through": through})
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
+func (s *Store) SetPinned(ctx context.Context, conversation int64, user string, pinned bool) (time.Time, bool, error) {
+	set, cond := "now()", "pinned_at IS NULL"
+	if !pinned {
+		set, cond = "NULL", "pinned_at IS NOT NULL"
+	}
+	at, err := s.db.Get[sql.NullTime](ctx, `UPDATE members SET pinned_at = `+set+`
+		WHERE conversation_id = @c AND user_id = @u AND `+cond+` RETURNING pinned_at`,
+		cask.Args{"c": conversation, "u": user})
+	if errors.Is(err, cask.ErrNotFound) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return at.Time.UTC(), true, nil
+}
+
 func (s *Store) DeleteMember(ctx context.Context, conversation int64, user string) error {
 	_, err := s.db.Exec(ctx, "DELETE FROM members WHERE conversation_id = @c AND user_id = @u", cask.Args{"c": conversation, "u": user})
 	return err
@@ -247,10 +306,18 @@ func (s *Store) Unhide(ctx context.Context, conversation int64) error {
 	return err
 }
 
-func (s *Store) Views(ctx context.Context, app, user string, after *chats.ViewPosition, limit int) ([]chat.View, error) {
-	args := cask.Args{"app": app, "u": user, "limit": limit, "after": after != nil, "at": time.Time{}, "id": int64(0)}
+func (s *Store) Views(ctx context.Context, app, user string, order chats.ListOrder, after *chats.ViewPosition, limit int) ([]chat.View, error) {
+	args := cask.Args{"app": app, "u": user, "limit": limit, "after": after != nil, "at": time.Time{}, "id": int64(0), "pinned": false, "pin": time.Time{}}
 	if after != nil {
 		args["at"], args["id"] = after.UpdatedAt, after.ID
+		args["pinned"], args["pin"] = !after.PinnedAt.IsZero(), after.PinnedAt
+	}
+	// Unpinned conversations sort as pinned at -infinity, after every pin.
+	where, by := "(c.updated_at, c.id) < (@at, @id)", "c.updated_at DESC, c.id DESC"
+	if order == chats.PinnedFirst {
+		where = `(coalesce(m.pinned_at, '-infinity'), c.updated_at, c.id) <
+			(CASE WHEN @pinned THEN @pin::timestamptz ELSE '-infinity'::timestamptz END, @at, @id)`
+		by = "coalesce(m.pinned_at, '-infinity') DESC, " + by
 	}
 	type row struct {
 		C conversationPO `db:"c"`
@@ -259,8 +326,8 @@ func (s *Store) Views(ctx context.Context, app, user string, after *chats.ViewPo
 	rows, err := s.db.List[row](ctx, `
 		SELECT `+columns("c", "c__", conversationNames)+`, `+columns("m", "m__", memberNames)+`
 		FROM members m JOIN conversations c ON c.id = m.conversation_id
-		WHERE m.app_id = @app AND m.user_id = @u AND NOT m.hidden AND (NOT @after OR (c.updated_at, c.id) < (@at, @id))
-		ORDER BY c.updated_at DESC, c.id DESC LIMIT @limit`, args)
+		WHERE m.app_id = @app AND m.user_id = @u AND NOT m.hidden AND (NOT @after OR `+where+`)
+		ORDER BY `+by+` LIMIT @limit`, args)
 	views := make([]chat.View, len(rows))
 	for i, r := range rows {
 		views[i] = chat.View{Conversation: r.C.domain(), Member: r.M.domain()}

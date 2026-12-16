@@ -4,6 +4,7 @@
 package wire
 
 import (
+	"cmp"
 	"math"
 	"time"
 
@@ -40,17 +41,48 @@ func Conversation(v chat.View) *chatv1.Conversation {
 		pb.PeerId = v.Conversation.Peer(m.UserID)
 		pb.Membership = &chatv1.Membership{
 			Role: chatv1.Role(m.Role), ReadSeq: m.ReadSeq, UnreadCount: m.Unread(v.Conversation), Muted: m.Muted,
-			JoinSeq: m.JoinSeq, Hidden: m.Hidden, JoinTime: Timestamp(m.JoinedAt),
+			JoinSeq: m.JoinSeq, Hidden: m.Hidden, JoinTime: Timestamp(m.JoinedAt), SilenceUntil: Timestamp(m.SilencedUntil),
+			ClearedThrough: m.ClearedThrough, PinTime: Timestamp(m.PinnedAt),
+		}
+	}
+	if v.Summary != nil {
+		pb.Summary = &chatv1.ConversationSummary{
+			UnreadMentionCount: v.Summary.Mentions, FirstUnreadMentionSeq: v.Summary.FirstMention,
+		}
+		if v.Summary.Last != nil {
+			pb.Summary.LastMessage = Preview(*v.Summary.Last)
 		}
 	}
 	return pb
+}
+
+// previewRunes bounds the text of a MessagePreview.
+const previewRunes = 200
+
+// Preview converts a message to the line a list shows of it, without its
+// attachment's key or custom data.
+func Preview(m chat.Message) *chatv1.MessagePreview {
+	text := m.Content.Text
+	switch {
+	case m.Content.Attachment != nil:
+		text = cmp.Or(m.Content.Attachment.Caption, m.Content.Attachment.Name)
+	case m.Content.Custom != nil:
+		text = m.Content.Custom.FallbackText
+	}
+	if r := []rune(text); len(r) > previewRunes {
+		text = string(r[:previewRunes])
+	}
+	return &chatv1.MessagePreview{
+		Seq: m.Seq, SenderId: m.SenderID, Kind: chatv1.MessageKind(m.Kind), Text: text,
+		CreateTime: Timestamp(m.CreatedAt), Edited: !m.EditedAt.IsZero(),
+	}
 }
 
 func conversation(c chat.Conversation) *chatv1.Conversation {
 	return &chatv1.Conversation{
 		ConversationId: c.ID, Type: chatv1.ConversationType(c.Type), Name: c.Name, AvatarKey: c.AvatarKey,
 		OwnerId: c.OwnerID, MaxSeq: c.MaxSeq, MemberCount: count32(c.MemberCount),
-		CreateTime: Timestamp(c.CreatedAt), UpdateTime: Timestamp(c.UpdatedAt),
+		CreateTime: Timestamp(c.CreatedAt), UpdateTime: Timestamp(c.UpdatedAt), SilenceAll: c.SilenceAll,
 	}
 }
 
@@ -68,12 +100,13 @@ func Activity(c chat.Conversation) *chatv1.ConversationActivity {
 	return &chatv1.ConversationActivity{
 		ConversationId: c.ID, MaxSeq: c.MaxSeq, Type: chatv1.ConversationType(c.Type), Name: c.Name,
 		AvatarKey: c.AvatarKey, OwnerId: c.OwnerID, MemberCount: count32(c.MemberCount), UpdateTime: Timestamp(c.UpdatedAt),
+		SilenceAll: c.SilenceAll,
 	}
 }
 
 // Member returns a member as a member list shows them.
 func Member(m chat.Membership) *chatv1.Member {
-	return &chatv1.Member{UserId: m.UserID, Role: chatv1.Role(m.Role), JoinTime: Timestamp(m.JoinedAt)}
+	return &chatv1.Member{UserId: m.UserID, Role: chatv1.Role(m.Role), JoinTime: Timestamp(m.JoinedAt), SilenceUntil: Timestamp(m.SilencedUntil)}
 }
 
 // Members converts memberships.
@@ -105,7 +138,7 @@ func Message(m chat.Message) *chatv1.Message {
 	if e := m.Content.System; e != nil {
 		pb.System = &chatv1.SystemEvent{
 			Type: chatv1.SystemEventType(e.Type), ActorId: e.ActorID, UserIds: e.UserIDs, Name: e.Name,
-			AvatarKey: e.AvatarKey, Role: chatv1.Role(e.Role),
+			AvatarKey: e.AvatarKey, Role: chatv1.Role(e.Role), SilenceAll: e.SilenceAll,
 		}
 	}
 	return pb
@@ -125,11 +158,32 @@ func Change(c chat.Change) *chatv1.Change {
 	pb := &chatv1.Change{
 		Seq: c.Seq, Type: chatv1.ChangeType(c.Type), ConversationId: c.ConversationID, Time: Timestamp(c.At),
 		ReadSeq: c.Data.ReadSeq, UnreadCount: c.Data.Unread, Muted: c.Data.Muted, Role: chatv1.Role(c.Data.Role),
+		UserId: c.Data.UserID, SilenceUntil: Timestamp(c.Data.SilencedUntil), ClearedThrough: c.Data.ClearedThrough,
+	}
+	if c.Type == chat.ChangePinned {
+		pb.Pinned, pb.PinTime = !c.Data.PinnedAt.IsZero(), Timestamp(c.Data.PinnedAt)
 	}
 	if c.Data.View != nil {
 		pb.Conversation = Conversation(*c.Data.View)
 	}
 	return pb
+}
+
+// Order converts the order of ListConversations; an order lark does not
+// know becomes one that ListViews refuses.
+func Order(o chatv1.ConversationOrder) chats.ListOrder {
+	switch o {
+	case chatv1.ConversationOrder_CONVERSATION_ORDER_UNSPECIFIED:
+		return chats.ByUpdate
+	case chatv1.ConversationOrder_CONVERSATION_ORDER_PINNED_FIRST:
+		return chats.PinnedFirst
+	}
+	return -1
+}
+
+// Cleared converts the state after ClearHistory.
+func Cleared(c chats.Cleared) *chatv1.ClearHistoryResponse {
+	return &chatv1.ClearHistoryResponse{ClearedThrough: c.ClearedThrough, ReadSeq: c.ReadSeq, UnreadCount: c.Unread}
 }
 
 // Sync converts the result of a sync.
@@ -187,4 +241,32 @@ func UploadInput(r *chatv1.CreateUploadRequest) chats.UploadInput {
 		ConversationID: r.GetConversationId(), Kind: chat.Enum[chat.Kind](r.GetKind()), ContentType: r.GetContentType(),
 		Size: r.GetSize(), Post: r.GetMethod() == chatv1.UploadMethod_UPLOAD_METHOD_POST,
 	}
+}
+
+// DirectAccess converts whether a pair may talk directly.
+func DirectAccess(s chats.DirectAccessState) *chatv1.DirectAccess {
+	pb := &chatv1.DirectAccess{Allowed: s.Allowed, Mode: chatv1.DirectAccessMode_DIRECT_ACCESS_MODE_OPEN}
+	if s.Mode == chat.AccessRestricted {
+		pb.Mode = chatv1.DirectAccessMode_DIRECT_ACCESS_MODE_RESTRICTED
+	}
+	if d := s.Decision; d != nil {
+		pb.Decision = chatv1.DirectAccessDecision_DIRECT_ACCESS_DECISION_DENY
+		if d.Allowed {
+			pb.Decision = chatv1.DirectAccessDecision_DIRECT_ACCESS_DECISION_ALLOW
+		}
+		pb.Revision, pb.UpdateTime = d.Revision, Timestamp(d.UpdatedAt)
+	}
+	return pb
+}
+
+// SilenceUntil returns the time that a request silences a member until,
+// the zero time when it clears their silence.
+func SilenceUntil(r *chatv1.SetMemberSilenceRequest) (time.Time, error) {
+	switch {
+	case r.GetClear() && r.GetUntil() == nil:
+		return time.Time{}, nil
+	case !r.GetClear() && r.GetUntil() != nil && r.GetUntil().IsValid():
+		return r.GetUntil().AsTime(), nil
+	}
+	return time.Time{}, chat.Invalid("until", "set until, or clear, but not both")
 }

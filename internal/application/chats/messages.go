@@ -21,27 +21,33 @@ type SendInput struct {
 // the conversation before is not sent again: Send returns the first one,
 // and true. Sending reads the conversation up to the new message for the
 // sender.
+//
+// Sent to PeerID, the first message creates the direct conversation in the
+// same transaction: a message that turns out invalid leaves no conversation
+// behind. With ConversationID set, PeerID is ignored.
 func (s *Service) Send(ctx context.Context, caller Caller, in SendInput) (chat.Message, bool, error) {
 	if s.o.SendLimit != nil && !s.o.SendLimit.Allow(ctx, caller.App+":"+caller.User) {
 		return chat.Message{}, false, chat.ErrRateLimited
 	}
 	id := in.ConversationID
-	if id == 0 && in.PeerID != "" {
-		view, err := s.CreateDirect(ctx, caller, in.PeerID)
-		if err != nil {
+	byPeer := id == 0 && in.PeerID != ""
+	if byPeer {
+		if err := checkPeer(caller, in.PeerID); err != nil {
 			return chat.Message{}, false, err
 		}
-		id = view.Conversation.ID
-	}
-	if err := checkID(id); err != nil {
+	} else if err := checkID(id); err != nil {
 		return chat.Message{}, false, err
 	}
 	var err error
 	if in.Content.Mentions, err = chat.Mentions(in.Content.Mentions, s.o.Limits.MaxMentions); err != nil {
 		return chat.Message{}, false, err
 	}
-	if err := in.Validate(s.o.Limits, attachmentPrefix(caller.App, id)); err != nil {
-		return chat.Message{}, false, err
+	if !byPeer {
+		// A conversation to be created has no uploads yet: its draft is
+		// validated once its ID is known, in the transaction.
+		if err := in.Validate(s.o.Limits, attachmentPrefix(caller.App, id)); err != nil {
+			return chat.Message{}, false, err
+		}
 	}
 	if err := s.filter(&in.Content); err != nil {
 		return chat.Message{}, false, err
@@ -49,16 +55,39 @@ func (s *Service) Send(ctx context.Context, caller Caller, in SendInput) (chat.M
 	var sent chat.Message
 	duplicate := false
 	err = s.o.Store.Tx(ctx, func(ctx context.Context) error {
+		if byPeer {
+			view, err := s.openDirect(ctx, caller, in.PeerID)
+			if err != nil {
+				return err
+			}
+			id = view.Conversation.ID
+			if err := in.Validate(s.o.Limits, attachmentPrefix(caller.App, id)); err != nil {
+				return err
+			}
+		}
 		c, m, err := s.member(ctx, caller, id, true)
 		if err != nil {
 			return err
 		}
 		earlier, err := s.o.Store.MessageByClientID(ctx, c.ID, caller.User, in.ClientMsgID)
 		if err == nil {
+			// A retry gets the message it sent, even if it may not send
+			// any more: it is delivered once.
 			sent, duplicate = earlier, true
 			return nil
 		}
 		if !errors.Is(err, chat.ErrMessageNotFound) {
+			return err
+		}
+		if err := s.writable(ctx, c); err != nil {
+			return err
+		}
+		if c.IsGroup() {
+			if err := c.CanSpeak(m, s.now()); err != nil {
+				return err
+			}
+		}
+		if err := s.checkMentions(ctx, c, in.Content.Mentions); err != nil {
 			return err
 		}
 		if in.Content.MentionAll {
@@ -86,7 +115,7 @@ func (s *Service) Send(ctx context.Context, caller Caller, in SendInput) (chat.M
 // replyable checks that m, a member of c, may answer the message at seq:
 // one that a member sent, that m can read and that is not recalled.
 func (s *Service) replyable(ctx context.Context, c chat.Conversation, m chat.Membership, seq int64) error {
-	if seq < m.JoinSeq || seq > c.MaxSeq {
+	if seq < m.Floor() || seq > c.MaxSeq {
 		return chat.ErrMessageNotFound
 	}
 	target, err := s.o.Store.Message(ctx, c.ID, seq)
@@ -138,7 +167,8 @@ type PullResult struct {
 
 // Pull reads up to limit messages from seq from, inclusive, up, or down
 // when backward, where from 0 starts at the newest. A member reads nothing
-// from before they joined.
+// before their floor, from before they joined or what they cleared, and
+// an edit of such a message comes without its text.
 func (s *Service) Pull(ctx context.Context, caller Caller, id, from int64, limit int, backward bool) (PullResult, error) {
 	if err := checkID(id); err != nil {
 		return PullResult{}, err
@@ -154,7 +184,7 @@ func (s *Service) Pull(ctx context.Context, caller Caller, id, from int64, limit
 	if err != nil {
 		return PullResult{}, err
 	}
-	floor := max(m.JoinSeq, 1)
+	floor := m.Floor()
 	switch {
 	case backward && (from == 0 || from > c.MaxSeq):
 		from = c.MaxSeq
@@ -171,6 +201,9 @@ func (s *Service) Pull(ctx context.Context, caller Caller, id, from int64, limit
 	}
 	if len(messages) > limit {
 		messages, result.HasMore = messages[:limit], true
+	}
+	for i := range messages {
+		messages[i] = messages[i].SeenFrom(floor)
 	}
 	result.Messages = messages
 	return result, nil
@@ -218,6 +251,18 @@ func (s *Service) MarkRead(ctx context.Context, caller Caller, id, seq int64) (i
 		if c.IsGroup() && (!s.o.GroupReceipts || c.MemberCount > s.o.LargeGroup) {
 			return nil
 		}
+		if !c.IsGroup() {
+			if s.policy(c.App).NoDirectReceipts {
+				return nil
+			}
+			// The pair may no longer talk: the reader's own devices hear
+			// of the new position, the other user does not.
+			if err := s.directAllowed(ctx, c); errors.Is(err, chat.ErrContactDenied) {
+				return nil
+			} else if err != nil {
+				return err
+			}
+		}
 		return s.o.Events.Receipt(ctx, ReceiptEvent{App: c.App, ConversationID: c.ID, UserID: caller.User, ReadSeq: readSeq, At: s.now()})
 	})
 	return readSeq, unread, err
@@ -229,9 +274,15 @@ func (s *Service) Typing(ctx context.Context, caller Caller, id int64, typing bo
 	if err := checkID(id); err != nil {
 		return err
 	}
-	c, _, err := s.member(ctx, caller, id, false)
-	if err != nil || s.o.Typing == nil || c.MemberCount > s.o.LargeGroup {
+	c, m, err := s.member(ctx, caller, id, false)
+	if err != nil {
 		return err
+	}
+	if err := s.speakable(ctx, c, m); err != nil {
+		return err
+	}
+	if s.o.Typing == nil || c.MemberCount > s.o.LargeGroup {
+		return nil
 	}
 	members, err := s.o.Store.Members(ctx, c.ID)
 	if err != nil {
@@ -313,6 +364,17 @@ func (s *Service) Edit(ctx context.Context, caller Caller, id, seq int64, in Edi
 		if err := target.CanEdit(caller.User, s.o.EditWindow, now); err != nil {
 			return err
 		}
+		if err := s.writable(ctx, c); err != nil {
+			return err
+		}
+		if c.IsGroup() {
+			if err := c.CanSpeak(m, now); err != nil {
+				return err
+			}
+		}
+		if err := s.checkMentions(ctx, c, content.Mentions); err != nil {
+			return err
+		}
 		if content.MentionAll {
 			if err := s.o.Groups.CanMentionAll(c, m.Role); err != nil {
 				return err
@@ -351,6 +413,8 @@ func (s *Service) target(ctx context.Context, caller Caller, id, seq int64) (cha
 	if err != nil {
 		return c, m, chat.Message{}, err
 	}
+	// Clearing hides history from the member's own view only: an admin who
+	// cleared it may still recall a message, and a sender edit their own.
 	if seq < m.JoinSeq {
 		return c, m, chat.Message{}, chat.ErrMessageNotFound
 	}

@@ -4,7 +4,9 @@ package lark
 
 import (
 	"cmp"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -29,6 +31,9 @@ import (
 	"github.com/luminyra/hail"
 	"github.com/luminyra/lark/internal/adapter/delivery"
 	"github.com/luminyra/lark/internal/adapter/filter"
+	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/lark/internal/domain/chat"
+	"github.com/luminyra/lark/internal/port/rpc"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/seal/pass"
@@ -84,6 +89,45 @@ type App struct {
 	// Push sends the app's push notifications. Each provider is optional;
 	// tokens of a provider that is not set get none.
 	Push AppPush `toml:"push"`
+	// DirectAccess is open, where pairs of users talk directly unless the
+	// app's backend denies them, or restricted, where they talk only once
+	// it allows them, with AdminService.SetDirectAccess. Empty is open.
+	DirectAccess string `toml:"direct_access"`
+	// DirectReadReceipts tells the other user of a direct conversation how
+	// far one read. Unset is on.
+	DirectReadReceipts *bool `toml:"direct_read_receipts"`
+	// GroupAdditions is open, where owners, admins and, with
+	// groups.members_can_add, members add members, or admin, where only
+	// the app's backend adds them, with AdminService.AddMembers, and users
+	// create groups without members. Empty is open.
+	GroupAdditions string `toml:"group_additions"`
+	// AdminKeys are the keys of the app's trusted backends, which call
+	// AdminService. lark admin-key makes one. None leaves the app without
+	// an admin.
+	AdminKeys []AdminKey `toml:"admin_keys"`
+}
+
+// AdminKey is the record of an admin key: its ID and the SHA-256 hash of
+// the whole key, as lark admin-key prints them. The key itself is not
+// kept.
+type AdminKey struct {
+	// Name says whose key it is, for logs.
+	Name string `toml:"name"`
+	ID   string `toml:"id"`
+	// Hash is the hex SHA-256 of the key.
+	Hash string `toml:"hash"`
+}
+
+// Policy returns the rules of the app for the use cases.
+func (a App) Policy() chats.AppPolicy {
+	p := chats.AppPolicy{AdminAdditions: a.GroupAdditions == "admin"}
+	if a.DirectAccess == "restricted" {
+		p.DirectAccess = chat.AccessRestricted
+	}
+	if a.DirectReadReceipts != nil && !*a.DirectReadReceipts {
+		p.NoDirectReceipts = true
+	}
+	return p
 }
 
 // AppPush configures the push services of an app.
@@ -326,6 +370,9 @@ type Messages struct {
 	ModeratorsRecall bool `toml:"moderators_recall" env:"MODERATORS_RECALL" default:"true"`
 	// TypingTTL is how long a typing notice lasts.
 	TypingTTL time.Duration `toml:"typing_ttl" env:"TYPING_TTL" default:"6s"`
+	// StrictMentions refuses messages and edits that mention anyone who is
+	// not a member of the conversation, agents included.
+	StrictMentions bool `toml:"strict_mentions" env:"STRICT_MENTIONS"`
 }
 
 // Filter checks texts against word lists.
@@ -451,6 +498,39 @@ func (c *Config) AppIDs() []string {
 	return ids
 }
 
+// AdminKeys returns the records of every app's admin keys, each with the
+// app as its tenant and the admin scope.
+func (c *Config) AdminKeys() []seal.APIKey {
+	var keys []seal.APIKey
+	for _, a := range c.Apps {
+		for _, k := range a.AdminKeys {
+			hash, _ := adminKeyHash(k.Hash)
+			keys = append(keys, seal.APIKey{ID: k.ID, Hash: hash, Subject: k.Name, Tenant: a.ID, Scopes: []string{rpc.AdminScope}})
+		}
+	}
+	return keys
+}
+
+// adminKeyHash decodes the hex SHA-256 of an admin key.
+func adminKeyHash(s string) ([sha256.Size]byte, error) {
+	var hash [sha256.Size]byte
+	b, err := hex.DecodeString(s)
+	if err != nil || len(b) != sha256.Size {
+		return hash, errors.New("not a hex SHA-256")
+	}
+	copy(hash[:], b)
+	return hash, nil
+}
+
+// Policies returns the rules of every app.
+func (c *Config) Policies() map[string]chats.AppPolicy {
+	out := make(map[string]chats.AppPolicy, len(c.Apps))
+	for _, a := range c.Apps {
+		out[a.ID] = a.Policy()
+	}
+	return out
+}
+
 // SecretKeys returns the ward secret key of each app that has one.
 func (c *Config) SecretKeys() map[string]string {
 	out := map[string]string{}
@@ -502,7 +582,7 @@ func (c *Config) Validate() error {
 	if len(c.Apps) == 0 {
 		p.add("apps", "must list at least one app")
 	}
-	seen := map[string]bool{}
+	seen, keyIDs := map[string]bool{}, map[string]bool{}
 	for i, a := range c.Apps {
 		field := at("apps", i)
 		switch {
@@ -530,6 +610,26 @@ func (c *Config) Validate() error {
 		}
 		if (push.APNs != nil || push.APNsSandbox != nil || push.FCM != nil || push.WNS != nil) && a.SecretKey == "" {
 			p.add(field+".secret_key", "is required to read push tokens from ward")
+		}
+		if a.DirectAccess != "" && a.DirectAccess != "open" && a.DirectAccess != "restricted" {
+			p.add(field+".direct_access", "must be open or restricted")
+		}
+		if a.GroupAdditions != "" && a.GroupAdditions != "open" && a.GroupAdditions != "admin" {
+			p.add(field+".group_additions", "must be open or admin")
+		}
+		for j, k := range a.AdminKeys {
+			key := at(field+".admin_keys", j)
+			if k.Name == "" {
+				p.add(key+".name", "must say whose key it is")
+			}
+			if !keyIDs[k.ID] && k.ID != "" {
+				keyIDs[k.ID] = true
+			} else {
+				p.add(key+".id", "must be the ID that lark admin-key printed, once across every app")
+			}
+			if _, err := adminKeyHash(k.Hash); err != nil {
+				p.add(key+".hash", "must be the hex SHA-256 that lark admin-key printed")
+			}
 		}
 	}
 	p.check("database", c.Database.Validate())

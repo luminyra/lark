@@ -57,9 +57,28 @@ func TestEveryMethodNeedsACaller(t *testing.T) {
 		"TransferOwnership":        func() error { _, err := s.TransferOwnership(ctx, nil); return err },
 		"CreateUpload":             func() error { _, err := s.CreateUpload(ctx, nil); return err },
 		"GetDownloadURL":           func() error { _, err := s.GetDownloadURL(ctx, nil); return err },
+		"SetMemberSilence":         func() error { _, err := s.SetMemberSilence(ctx, nil); return err },
+		"SetGroupSilence":          func() error { _, err := s.SetGroupSilence(ctx, nil); return err },
+		"ClearHistory":             func() error { _, err := s.ClearHistory(ctx, nil); return err },
+		"SetPinned":                func() error { _, err := s.SetPinned(ctx, nil); return err },
 	}
 	for name, call := range calls {
 		if err := call(); !errors.Is(err, errNoApp) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestEveryAdminMethodNeedsAnAdmin(t *testing.T) {
+	s := &AdminServer{Auth: Auth{Apps: []string{"app"}}}
+	ctx := context.Background()
+	calls := map[string]func() error{
+		"SetDirectAccess": func() error { _, err := s.SetDirectAccess(ctx, nil); return err },
+		"GetDirectAccess": func() error { _, err := s.GetDirectAccess(ctx, nil); return err },
+		"AddMembers":      func() error { _, err := s.AddMembers(ctx, nil); return err },
+	}
+	for name, call := range calls {
+		if err := call(); !errors.Is(err, errNotAdmin) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

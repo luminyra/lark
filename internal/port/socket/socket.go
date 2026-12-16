@@ -125,6 +125,8 @@ func (h *Handler) Reply(ctx context.Context, req dove.Message) (dove.Message, er
 		out, err = handle(ctx, req, caller, h.hide)
 	case chatv1.Command_COMMAND_SET_MUTED:
 		out, err = handle(ctx, req, caller, h.setMuted)
+	case chatv1.Command_COMMAND_SET_PINNED:
+		out, err = handle(ctx, req, caller, h.setPinned)
 	case chatv1.Command_COMMAND_LIST_MEMBERS:
 		out, err = handle(ctx, req, caller, h.listMembers)
 	case chatv1.Command_COMMAND_ADD_MEMBERS:
@@ -141,6 +143,12 @@ func (h *Handler) Reply(ctx context.Context, req dove.Message) (dove.Message, er
 		out, err = handle(ctx, req, caller, h.createUpload)
 	case chatv1.Command_COMMAND_GET_DOWNLOAD_URL:
 		out, err = handle(ctx, req, caller, h.downloadURL)
+	case chatv1.Command_COMMAND_SET_MEMBER_SILENCE:
+		out, err = handle(ctx, req, caller, h.setMemberSilence)
+	case chatv1.Command_COMMAND_SET_GROUP_SILENCE:
+		out, err = handle(ctx, req, caller, h.setGroupSilence)
+	case chatv1.Command_COMMAND_CLEAR_HISTORY:
+		out, err = handle(ctx, req, caller, h.clearHistory)
 	default:
 		return dove.Message{}, errs.Wrap(ErrUnknownCommand, "method "+strconv.Itoa(method))
 	}
@@ -183,6 +191,14 @@ func (h *Handler) markRead(ctx context.Context, caller chats.Caller, r *chatv1.M
 		return nil, err
 	}
 	return &chatv1.MarkReadResponse{ReadSeq: seq, UnreadCount: unread}, nil
+}
+
+func (h *Handler) clearHistory(ctx context.Context, caller chats.Caller, r *chatv1.ClearHistoryRequest) (*chatv1.ClearHistoryResponse, error) {
+	cleared, err := h.Chats.ClearHistory(ctx, caller, r.GetConversationId(), r.GetThroughSeq())
+	if err != nil {
+		return nil, err
+	}
+	return wire.Cleared(cleared), nil
 }
 
 func (h *Handler) typing(ctx context.Context, caller chats.Caller, r *chatv1.TypingRequest) (*chatv1.TypingResponse, error) {
@@ -240,7 +256,7 @@ func (h *Handler) createGroup(ctx context.Context, caller chats.Caller, r *chatv
 }
 
 func (h *Handler) getConversation(ctx context.Context, caller chats.Caller, r *chatv1.GetConversationRequest) (*chatv1.Conversation, error) {
-	v, err := h.Chats.Get(ctx, caller, r.GetConversationId())
+	v, err := h.Chats.GetView(ctx, caller, r.GetConversationId(), r.GetIncludeSummary())
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +264,9 @@ func (h *Handler) getConversation(ctx context.Context, caller chats.Caller, r *c
 }
 
 func (h *Handler) listConversations(ctx context.Context, caller chats.Caller, r *chatv1.ListConversationsRequest) (*chatv1.ListConversationsResponse, error) {
-	views, next, err := h.Chats.List(ctx, caller, int(r.GetPageSize()), r.GetPageToken())
+	views, next, err := h.Chats.ListViews(ctx, caller, chats.ListQuery{
+		Size: int(r.GetPageSize()), Token: r.GetPageToken(), Order: wire.Order(r.GetOrder()), Summary: r.GetIncludeSummary(),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -273,6 +291,14 @@ func (h *Handler) hide(ctx context.Context, caller chats.Caller, r *chatv1.HideC
 
 func (h *Handler) setMuted(ctx context.Context, caller chats.Caller, r *chatv1.SetMutedRequest) (*chatv1.SetMutedResponse, error) {
 	return &chatv1.SetMutedResponse{}, h.Chats.SetMuted(ctx, caller, r.GetConversationId(), r.GetMuted())
+}
+
+func (h *Handler) setPinned(ctx context.Context, caller chats.Caller, r *chatv1.SetPinnedRequest) (*chatv1.SetPinnedResponse, error) {
+	at, err := h.Chats.SetPinned(ctx, caller, r.GetConversationId(), r.GetPinned())
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.SetPinnedResponse{PinTime: wire.Timestamp(at)}, nil
 }
 
 func (h *Handler) listMembers(ctx context.Context, caller chats.Caller, r *chatv1.ListMembersRequest) (*chatv1.ListMembersResponse, error) {
@@ -321,4 +347,20 @@ func (h *Handler) downloadURL(ctx context.Context, caller chats.Caller, r *chatv
 		return nil, err
 	}
 	return &chatv1.GetDownloadURLResponse{Url: url, ExpireTime: wire.Timestamp(expires)}, nil
+}
+
+func (h *Handler) setMemberSilence(ctx context.Context, caller chats.Caller, r *chatv1.SetMemberSilenceRequest) (*chatv1.SetMemberSilenceResponse, error) {
+	until, err := wire.SilenceUntil(r)
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.SetMemberSilenceResponse{}, h.Chats.SetMemberSilence(ctx, caller, r.GetConversationId(), r.GetUserId(), until)
+}
+
+func (h *Handler) setGroupSilence(ctx context.Context, caller chats.Caller, r *chatv1.SetGroupSilenceRequest) (*chatv1.Conversation, error) {
+	v, err := h.Chats.SetGroupSilence(ctx, caller, r.GetConversationId(), r.GetSilenceAll())
+	if err != nil {
+		return nil, err
+	}
+	return wire.Conversation(v), nil
 }

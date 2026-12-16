@@ -18,7 +18,7 @@ require (
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.7.0
 	github.com/luminyra/ioc v0.2.0
-	github.com/luminyra/lark/api v0.2.0
+	github.com/luminyra/lark/api v0.3.0
 	github.com/luminyra/lark/event v0.2.0
 	github.com/luminyra/memo v0.7.0
 	github.com/luminyra/memo/nats v0.2.1
@@ -49,6 +49,7 @@ require (
 	github.com/nats-io/nats.go v1.56.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/metric v1.48.0
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 )
@@ -102,7 +103,6 @@ require (
 	golang.org/x/time v0.15.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261214173527-5f09e1c32006 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
 )
 
 tool github.com/luminyra/cask/caskvet/cmd/caskvet

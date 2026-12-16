@@ -570,3 +570,70 @@ func TestBoundedFanout(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestFramesKeepToFloors delivers an edit to members with different
+// floors: one who reads the edited message gets its text, one who cleared
+// it gets the edit without text, one who cleared the edit itself nothing.
+func TestFramesKeepToFloors(t *testing.T) {
+	r := &router{}
+	s := &store{members: []chat.Membership{
+		{UserID: "a", JoinSeq: 1},
+		{UserID: "b", JoinSeq: 1},
+		{UserID: "c", JoinSeq: 1, ClearedThrough: 4},
+		{UserID: "d", JoinSeq: 1, ClearedThrough: 9},
+	}}
+	f := &Frames{Router: r, Locator: &locator{}, Members: s, Metrics: meter.New(nil)}
+	ctx := t.Context()
+	edit := chats.MessageEvent{App: "app", Type: chat.Group, Message: chat.Message{
+		ConversationID: 1, Seq: 9, SenderID: "a", Kind: chat.Edit, TargetSeq: 3, Content: chat.Content{Text: "secret"},
+	}}
+	if err := f.Publish(ctx, msg(t, TopicMessage, edit)); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.got) != 2 {
+		t.Fatalf("%d deliveries", len(r.got))
+	}
+	for i, want := range []struct {
+		users []string
+		text  string
+	}{{[]string{"app:a", "app:b"}, "secret"}, {[]string{"app:c"}, ""}} {
+		var push chatv1.MessagePush
+		if err := proto.Unmarshal(r.got[i].frame.Payload, &push); err != nil {
+			t.Fatal(err)
+		}
+		var users []string
+		for _, t := range r.got[i].targets {
+			users = append(users, t.User)
+		}
+		if !slices.Equal(users, want.users) || push.GetMessage().GetText() != want.text || push.GetMessage().GetTargetSeq() != 3 {
+			t.Errorf("delivery %d: %v %v", i, users, &push)
+		}
+	}
+
+	// One the event also names gets the full frame alone.
+	r.got = nil
+	also := edit
+	also.Also = []string{"c"}
+	if err := f.Publish(ctx, msg(t, TopicMessage, also)); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.got) != 1 || len(r.got[0].targets) != 3 {
+		t.Fatalf("with also %+v", r.got)
+	}
+
+	// Over the full push limit, everyone below the floor gets the notice.
+	r.got = nil
+	f.FullPushLimit = 2
+	if err := f.Publish(ctx, msg(t, TopicMessage, edit)); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.got) != 1 || len(r.got[0].targets) != 3 {
+		t.Fatalf("notices %+v", r.got)
+	}
+	// Nobody who may read it: nothing is delivered.
+	r.got = nil
+	s.members = []chat.Membership{{UserID: "d", JoinSeq: 1, ClearedThrough: 9}}
+	if err := f.Publish(ctx, msg(t, TopicMessage, edit)); err != nil || len(r.got) != 0 {
+		t.Fatalf("%+v, %v", r.got, err)
+	}
+}

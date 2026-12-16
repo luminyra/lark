@@ -12,6 +12,8 @@ CREATE TABLE conversations (
     max_seq      BIGINT NOT NULL DEFAULT 0,
     msg_count    BIGINT NOT NULL DEFAULT 0,
     member_count INTEGER NOT NULL DEFAULT 0,
+    -- The owner silenced the whole group, leaving it to the owner and admins.
+    silence_all  BOOLEAN NOT NULL DEFAULT false,
     created_at   TIMESTAMPTZ NOT NULL,
     -- The database's time of the last message or change, which sync
     -- watermarks compare with.
@@ -31,11 +33,30 @@ CREATE TABLE members (
     join_seq        BIGINT NOT NULL DEFAULT 1,
     muted           BOOLEAN NOT NULL DEFAULT false,
     hidden          BOOLEAN NOT NULL DEFAULT false,
+    -- The owner or an admin silenced the member until then. A member who
+    -- leaves and comes back starts unsilenced.
+    silenced_until  TIMESTAMPTZ NULL,
+    -- The member's own floor of what they read, which only moves up.
+    cleared_through BIGINT NOT NULL DEFAULT 0,
+    -- Pinned to the top of the member's list, most recently pinned first.
+    pinned_at       TIMESTAMPTZ NULL,
     joined_at       TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (conversation_id, user_id)
 );
 CREATE INDEX members_user ON members (app_id, user_id);
 CREATE INDEX members_hidden ON members (conversation_id) WHERE hidden;
+
+-- The decisions of an app's trusted backend on whether a pair of users,
+-- named by their direct_key, may talk directly. A denial is kept, with its
+-- revision, so that an allowance that arrives late cannot undo it.
+CREATE TABLE direct_access (
+    app_id     TEXT NOT NULL,
+    direct_key TEXT NOT NULL,
+    allowed    BOOLEAN NOT NULL,
+    revision   BIGINT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (app_id, direct_key)
+);
 
 -- Messages and events, numbered per conversation. content is the domain's
 -- chat.Content as JSON.

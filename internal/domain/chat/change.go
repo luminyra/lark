@@ -15,6 +15,15 @@ const (
 	ChangeRead        ChangeType = 6
 	ChangeHidden      ChangeType = 7
 	ChangeDisbanded   ChangeType = 8
+	// ChangeSilenced tells the member silenced, or let speak again, and the
+	// owner and admins of the group, of the member's new SilencedUntil.
+	ChangeSilenced ChangeType = 9
+	// ChangeCleared tells the user's devices that they cleared their
+	// history of a conversation through ClearedThrough.
+	ChangeCleared ChangeType = 10
+	// ChangePinned tells the user's devices that they pinned the
+	// conversation at PinnedAt, or, with it zero, unpinned it.
+	ChangePinned ChangeType = 11
 )
 
 // Change is an entry of a user's change log, numbered per user by Seq.
@@ -37,4 +46,14 @@ type ChangeData struct {
 	Unread  int64 `json:"unread,omitempty"`
 	Muted   bool  `json:"muted,omitempty"`
 	Role    Role  `json:"role,omitempty"`
+	// UserID is the member a ChangeSilenced is about, who may be another
+	// than the user of the log.
+	UserID string `json:"user_id,omitempty"`
+	// SilencedUntil is the member's after a ChangeSilenced; zero when they
+	// may speak.
+	SilencedUntil time.Time `json:"silenced_until,omitzero"`
+	// ClearedThrough is the user's after a ChangeCleared.
+	ClearedThrough int64 `json:"cleared_through,omitempty"`
+	// PinnedAt is the user's after a ChangePinned; zero when unpinned.
+	PinnedAt time.Time `json:"pinned_at,omitzero"`
 }

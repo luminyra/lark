@@ -200,7 +200,7 @@ func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) 
 	muted := 0
 	for _, m := range members {
 		switch {
-		case only != "" && m.UserID != only, m.UserID == e.SenderID, m.JoinSeq > e.Seq:
+		case only != "" && m.UserID != only, m.UserID == e.SenderID, m.Floor() > e.Seq:
 		case m.Muted && !e.Mentioned(m.UserID):
 			muted++
 		default:

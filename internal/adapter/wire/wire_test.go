@@ -3,9 +3,12 @@ package wire
 import (
 	"math"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
+	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/domain/chat"
 )
 
@@ -32,5 +35,58 @@ func TestMentionsAndReplies(t *testing.T) {
 	edit := Edit(&chatv1.EditMessageRequest{Text: "x", Mentions: []string{"bob"}})
 	if edit.Text != "x" || !slices.Equal(edit.Mentions, []string{"bob"}) || edit.MentionAll {
 		t.Fatalf("edit %+v", edit)
+	}
+}
+
+func TestSummaryAndPins(t *testing.T) {
+	now := time.Now()
+	long := strings.Repeat("字", 250)
+	for _, c := range []struct {
+		m    chat.Message
+		text string
+	}{
+		{chat.Message{Kind: chat.Text, Content: chat.Content{Text: long}}, strings.Repeat("字", 200)},
+		{chat.Message{Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: "app/1/k", Name: "cat.png", Caption: "my cat"}}}, "my cat"},
+		{chat.Message{Kind: chat.File, Content: chat.Content{Attachment: &chat.Attachment{Key: "app/1/k", Name: "a.pdf"}}}, "a.pdf"},
+		{chat.Message{Kind: chat.Custom, Content: chat.Content{Custom: &chat.CustomContent{Type: "card", Data: []byte(`{"secret":1}`), FallbackText: "[card]"}}}, "[card]"},
+	} {
+		if got := Preview(c.m).GetText(); got != c.text {
+			t.Errorf("preview of %v: %q", c.m.Kind, got)
+		}
+	}
+	v := chat.View{
+		Conversation: chat.Conversation{ID: 1},
+		Member:       chat.Membership{UserID: "u", PinnedAt: now, ClearedThrough: 3},
+		Summary:      &chat.Summary{Last: &chat.Message{Seq: 5, Kind: chat.Text, EditedAt: now}, Mentions: 2, FirstMention: 4},
+	}
+	pb := Conversation(v)
+	if pb.GetMembership().GetPinTime() == nil || pb.GetMembership().GetClearedThrough() != 3 ||
+		pb.GetSummary().GetUnreadMentionCount() != 2 || pb.GetSummary().GetFirstUnreadMentionSeq() != 4 ||
+		pb.GetSummary().GetLastMessage().GetSeq() != 5 || !pb.GetSummary().GetLastMessage().GetEdited() {
+		t.Fatalf("conversation %v", pb)
+	}
+	v.Summary = &chat.Summary{}
+	if pb := Conversation(v); pb.GetSummary() == nil || pb.GetSummary().GetLastMessage() != nil {
+		t.Fatalf("empty summary %v", pb.GetSummary())
+	}
+	on := Change(chat.Change{Type: chat.ChangePinned, Data: chat.ChangeData{PinnedAt: now}})
+	off := Change(chat.Change{Type: chat.ChangePinned})
+	other := Change(chat.Change{Type: chat.ChangeMuted})
+	if !on.GetPinned() || on.GetPinTime() == nil || off.GetPinned() || off.GetPinTime() != nil || other.GetPinned() {
+		t.Fatalf("changes %v %v %v", on, off, other)
+	}
+	if c := Change(chat.Change{Type: chat.ChangeCleared, Data: chat.ChangeData{ClearedThrough: 7}}); c.GetClearedThrough() != 7 {
+		t.Fatalf("cleared %v", c)
+	}
+	if r := Cleared(chats.Cleared{ClearedThrough: 1, ReadSeq: 2, Unread: 3}); r.GetClearedThrough() != 1 || r.GetReadSeq() != 2 || r.GetUnreadCount() != 3 {
+		t.Fatalf("cleared response %v", r)
+	}
+}
+
+func TestOrder(t *testing.T) {
+	if Order(chatv1.ConversationOrder_CONVERSATION_ORDER_UNSPECIFIED) != chats.ByUpdate ||
+		Order(chatv1.ConversationOrder_CONVERSATION_ORDER_PINNED_FIRST) != chats.PinnedFirst ||
+		Order(chatv1.ConversationOrder(300)) == chats.ByUpdate {
+		t.Fatal("orders")
 	}
 }

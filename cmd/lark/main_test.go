@@ -44,3 +44,20 @@ database = { url = "postgres://lark@localhost/lark" }
 		t.Fatal("serve without a configuration")
 	}
 }
+
+func TestAdminKey(t *testing.T) {
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"admin-key", "-name", "contacts"}, &out, lookup); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(out.String(), "\n")
+	if len(lines) < 5 || !strings.HasPrefix(lines[1], "lark_") || !strings.Contains(lines[4], `name = "contacts"`) {
+		t.Fatalf("admin-key printed %q", out.String())
+	}
+	if err := run(context.Background(), []string{"admin-key"}, &out, lookup); err == nil {
+		t.Fatal("a key without a name")
+	}
+	if err := run(context.Background(), []string{"admin-key", "-bogus"}, &out, lookup); err == nil {
+		t.Fatal("an unknown flag")
+	}
+}

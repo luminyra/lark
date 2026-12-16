@@ -3,6 +3,7 @@ package chat
 import (
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -136,4 +137,29 @@ func Successor(members []Membership, leaving string) (Membership, bool) {
 		return Membership{}, false
 	}
 	return *first, true
+}
+
+// CanSpeak reports whether m, a member of c, may write to c at now: send,
+// edit, type and upload. A member silenced until after now may not; when
+// the whole group is silenced, only its owner and admins may, unless
+// silenced themselves. Reading, recalling one's own messages, marking read
+// and leaving stay open.
+func (c Conversation) CanSpeak(m Membership, now time.Time) error {
+	if m.SilencedUntil.After(now) {
+		return ErrMemberSilenced
+	}
+	if c.SilenceAll && m.Role != Owner && m.Role != Admin {
+		return ErrGroupSilenced
+	}
+	return nil
+}
+
+// CanSilence reports whether a member with role actor may silence, or
+// let speak again, one with role target: the owner silences admins and
+// members, admins silence members, and nobody the owner.
+func CanSilence(actor, target Role) error {
+	if !canManage(actor, target) {
+		return ErrForbidden
+	}
+	return nil
 }

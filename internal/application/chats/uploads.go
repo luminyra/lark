@@ -71,7 +71,11 @@ func (s *Service) CreateUpload(ctx context.Context, caller Caller, in UploadInpu
 	case in.ConversationID == 0 && in.Kind != chat.Image:
 		return Upload{}, chat.Invalid("conversation_id", "only a group picture is uploaded without a conversation")
 	case in.ConversationID != 0:
-		if _, _, err := s.member(ctx, caller, in.ConversationID, false); err != nil {
+		c, m, err := s.member(ctx, caller, in.ConversationID, false)
+		if err != nil {
+			return Upload{}, err
+		}
+		if err := s.speakable(ctx, c, m); err != nil {
 			return Upload{}, err
 		}
 		prefix = attachmentPrefix(caller.App, in.ConversationID)
@@ -100,7 +104,7 @@ func (s *Service) DownloadURL(ctx context.Context, caller Caller, id int64, key 
 		return "", time.Time{}, chat.Invalid("key", "key must be an attachment of this conversation")
 	}
 	if key != c.AvatarKey {
-		ok, err := s.o.Store.HasAttachment(ctx, id, member.JoinSeq, key)
+		ok, err := s.o.Store.HasAttachment(ctx, id, member.Floor(), key)
 		if err != nil {
 			return "", time.Time{}, err
 		}

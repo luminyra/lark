@@ -27,7 +27,19 @@ import (
 // ErrorDomain qualifies lark's error reasons.
 const ErrorDomain trans.Domain = "lark.luminyra.dev"
 
-var errNoApp = ErrorDomain.Error(trans.PermissionDenied, "LARK_UNKNOWN_APP", "The token is for no app that lark serves.")
+var (
+	errNoApp    = ErrorDomain.Error(trans.PermissionDenied, "LARK_UNKNOWN_APP", "The token is for no app that lark serves.")
+	errNotUser  = ErrorDomain.Error(trans.PermissionDenied, "LARK_NOT_A_USER", "An admin key acts for an app, not for a user.")
+	errNotAdmin = ErrorDomain.Error(trans.PermissionDenied, "LARK_NOT_ADMIN", "Only an app's admin key may do that.")
+)
+
+// Admin keys are seal API keys: AdminKeyPrefix, an ID and a secret, such as
+// lark_3fQ9xKp2LmZa_... Each key's record names the app it acts in as its
+// tenant and grants AdminScope, which every AdminService method requires.
+const (
+	AdminKeyPrefix = "lark"
+	AdminScope     = "lark.admin"
+)
 
 // statuses are the trans codes of lark's error codes.
 var statuses = map[string]trans.Code{
@@ -49,6 +61,10 @@ var statuses = map[string]trans.Code{
 	"LARK_CURSOR_EXPIRED":         trans.FailedPrecondition,
 	"LARK_UPLOADS_UNAVAILABLE":    trans.FailedPrecondition,
 	"LARK_UPLOAD_REFUSED":         trans.InvalidArgument,
+	"LARK_CONTACT_DENIED":         trans.PermissionDenied,
+	"LARK_ACCESS_CONFLICT":        trans.Aborted,
+	"LARK_MEMBER_SILENCED":        trans.PermissionDenied,
+	"LARK_GROUP_SILENCED":         trans.PermissionDenied,
 }
 
 // ToPublic turns lark's domain errors into trans errors, whose reason is
@@ -75,6 +91,18 @@ type Auth struct {
 	Verifier *ward.Verifier
 	// Gateway says that Verifier has gateway secrets.
 	Gateway bool
+	// Admins verifies admin keys; nil accepts none, and AdminService
+	// refuses every call.
+	Admins *seal.APIKeyVerifier
+}
+
+type adminKey struct{}
+
+// isAdminKey reports whether an Authorization value carries an admin key
+// rather than an access token.
+func isAdminKey(authorization string) bool {
+	scheme, token, ok := strings.Cut(authorization, " ")
+	return ok && strings.EqualFold(scheme, "Bearer") && strings.HasPrefix(token, AdminKeyPrefix+"_")
 }
 
 // IdentityHeaders are the headers that carry a gateway's signed identity,
@@ -89,6 +117,16 @@ var IdentityHeaders = []string{
 // call's metadata or its Bearer authorization, and returns a context that
 // ward.FromContext reads the caller from.
 func (a Auth) Authenticate(ctx context.Context, authorization string) (context.Context, error) {
+	if a.Admins != nil && isAdminKey(authorization) {
+		_, key, _ := strings.Cut(authorization, " ")
+		claims, err := a.Admins.Verify(ctx, key)
+		if err != nil {
+			return ctx, err
+		}
+		// No user identity: the ChatService methods refuse the call.
+		admin := chats.Admin{App: claims.Tenant, Name: claims.Subject}
+		return context.WithValue(seal.WithClaims(ctx, claims), adminKey{}, admin), nil
+	}
 	md, _ := metadata.FromIncomingContext(ctx)
 	if !a.Gateway || len(md.Get(pass.HeaderSignature)) == 0 {
 		return a.Verifier.Authenticate(ctx, authorization)
@@ -116,13 +154,26 @@ func (m metadataCarrier) Del(name string) { metadata.MD(m).Delete(name) }
 
 func (m metadataCarrier) Keys() []string { return slices.Collect(maps.Keys(m)) }
 
-// Caller returns the caller of an authenticated call.
+// Caller returns the user who made an authenticated call. A call made
+// with an admin key has none.
 func (a Auth) Caller(ctx context.Context) (chats.Caller, error) {
+	if _, ok := ctx.Value(adminKey{}).(chats.Admin); ok {
+		return chats.Caller{}, errNotUser
+	}
 	id, ok := ward.FromContext(ctx)
 	if !ok || !slices.Contains(a.Apps, id.AppID) {
 		return chats.Caller{}, errNoApp
 	}
 	return chats.Caller{App: id.AppID, User: id.UserID, Session: id.SessionID, Device: id.DeviceID, Platform: id.Platform}, nil
+}
+
+// Admin returns the app backend that made a call with an admin key.
+func (a Auth) Admin(ctx context.Context) (chats.Admin, error) {
+	admin, ok := ctx.Value(adminKey{}).(chats.Admin)
+	if !ok || !slices.Contains(a.Apps, admin.App) {
+		return chats.Admin{}, errNotAdmin
+	}
+	return admin, nil
 }
 
 // Middleware returns the server's middleware: authentication, the request
@@ -204,6 +255,18 @@ func (s *Server) MarkRead(ctx context.Context, r *chatv1.MarkReadRequest) (*chat
 	return &chatv1.MarkReadResponse{ReadSeq: seq, UnreadCount: unread}, nil
 }
 
+func (s *Server) ClearHistory(ctx context.Context, r *chatv1.ClearHistoryRequest) (*chatv1.ClearHistoryResponse, error) {
+	caller, err := s.Auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cleared, err := s.Chats.ClearHistory(ctx, caller, r.GetConversationId(), r.GetThroughSeq())
+	if err != nil {
+		return nil, err
+	}
+	return wire.Cleared(cleared), nil
+}
+
 func (s *Server) Typing(ctx context.Context, r *chatv1.TypingRequest) (*chatv1.TypingResponse, error) {
 	caller, err := s.Auth.Caller(ctx)
 	if err != nil {
@@ -279,7 +342,7 @@ func (s *Server) GetConversation(ctx context.Context, r *chatv1.GetConversationR
 	if err != nil {
 		return nil, err
 	}
-	v, err := s.Chats.Get(ctx, caller, r.GetConversationId())
+	v, err := s.Chats.GetView(ctx, caller, r.GetConversationId(), r.GetIncludeSummary())
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +354,9 @@ func (s *Server) ListConversations(ctx context.Context, r *chatv1.ListConversati
 	if err != nil {
 		return nil, err
 	}
-	views, next, err := s.Chats.List(ctx, caller, int(r.GetPageSize()), r.GetPageToken())
+	views, next, err := s.Chats.ListViews(ctx, caller, chats.ListQuery{
+		Size: int(r.GetPageSize()), Token: r.GetPageToken(), Order: wire.Order(r.GetOrder()), Summary: r.GetIncludeSummary(),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -332,6 +397,18 @@ func (s *Server) SetMuted(ctx context.Context, r *chatv1.SetMutedRequest) (*chat
 		return nil, err
 	}
 	return &chatv1.SetMutedResponse{}, s.Chats.SetMuted(ctx, caller, r.GetConversationId(), r.GetMuted())
+}
+
+func (s *Server) SetPinned(ctx context.Context, r *chatv1.SetPinnedRequest) (*chatv1.SetPinnedResponse, error) {
+	caller, err := s.Auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	at, err := s.Chats.SetPinned(ctx, caller, r.GetConversationId(), r.GetPinned())
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.SetPinnedResponse{PinTime: wire.Timestamp(at)}, nil
 }
 
 func (s *Server) ListMembers(ctx context.Context, r *chatv1.ListMembersRequest) (*chatv1.ListMembersResponse, error) {
@@ -388,6 +465,30 @@ func (s *Server) TransferOwnership(ctx context.Context, r *chatv1.TransferOwners
 		return nil, err
 	}
 	return &chatv1.TransferOwnershipResponse{}, s.Chats.Transfer(ctx, caller, r.GetConversationId(), r.GetUserId())
+}
+
+func (s *Server) SetMemberSilence(ctx context.Context, r *chatv1.SetMemberSilenceRequest) (*chatv1.SetMemberSilenceResponse, error) {
+	caller, err := s.Auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	until, err := wire.SilenceUntil(r)
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.SetMemberSilenceResponse{}, s.Chats.SetMemberSilence(ctx, caller, r.GetConversationId(), r.GetUserId(), until)
+}
+
+func (s *Server) SetGroupSilence(ctx context.Context, r *chatv1.SetGroupSilenceRequest) (*chatv1.Conversation, error) {
+	caller, err := s.Auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := s.Chats.SetGroupSilence(ctx, caller, r.GetConversationId(), r.GetSilenceAll())
+	if err != nil {
+		return nil, err
+	}
+	return wire.Conversation(v), nil
 }
 
 func (s *Server) CreateUpload(ctx context.Context, r *chatv1.CreateUploadRequest) (*chatv1.CreateUploadResponse, error) {

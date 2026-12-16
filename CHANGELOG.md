@@ -6,6 +6,25 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `AdminService`, over gRPC alone, for the apps' trusted backends, called with admin keys that `lark admin-key` makes and `apps[].admin_keys` lists by hash: `SetDirectAccess` and `GetDirectAccess` decide, with a revision, whether two users may talk directly, and `AddMembers` adds members without a user.
+- `apps[].direct_access = "restricted"` lets pairs talk only once allowed; denied pairs fail to send, edit, type, upload or open a conversation with `LARK_CONTACT_DENIED`, and keep their history. `apps[].direct_read_receipts = false` stops receipts in direct conversations. `apps[].group_additions = "admin"` leaves adding members to `AdminService.AddMembers`.
+- `SetMemberSilence` and `SetGroupSilence`, over HTTP, gRPC and pier (`0x00010018`, `0x00010019`), with `LARK_MEMBER_SILENCED` and `LARK_GROUP_SILENCED`, the `SILENCED` change, the `SILENCE_CHANGED` system message, `Conversation.silence_all` and `silence_until` on memberships and members.
+- `ClearHistory` (`0x0001001a`) clears a member's own history through a seq, with the `CLEARED` change and `Membership.cleared_through`.
+- `SetPinned` (`0x0001001b`), with the `PINNED` change and `Membership.pin_time`; `ListConversations` takes `order = PINNED_FIRST`, whose page tokens start with `p1.`, and `include_summary`, as `GetConversation` does, for the newest readable message's preview and the unread mentions.
+- `messages.strict_mentions` refuses mentions of anyone who is not a member.
+- sdk: `ClientConfig.AdminKey`, `Client.Admin` and `Client.SetDirectAccess`.
+
+### Changed
+
+- **Breaking:** `0001_init` gains the `direct_access` table, `conversations.silence_all` and the members' `silenced_until`, `cleared_through` and `pinned_at`: drop and recreate the database.
+
+### Fixed
+
+- A first message to a peer that failed, such as one the word filter rejected, left an empty direct conversation behind; the conversation is now made in the send's transaction.
+- `PullMessages` and deliveries sent an `EDIT` event's new text to members who joined after the edited message; they get the event without its text.
+
 ## [0.12.0] - 2026-12-16
 
 Released as `v0.12.0`.
