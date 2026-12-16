@@ -25,6 +25,7 @@ import (
 	"github.com/luminyra/codec/toml"
 	"github.com/luminyra/conf"
 	"github.com/luminyra/conf/consul"
+	discovery "github.com/luminyra/disc/consul"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/lark/internal/adapter/delivery"
 	"github.com/luminyra/lark/internal/adapter/filter"
@@ -68,6 +69,9 @@ type Config struct {
 	Log       sl.Config        `toml:"log" env:"LOG" reload:"restart"`
 	Telemetry telemetry.Config `toml:"telemetry" env:"TELEMETRY" reload:"restart"`
 	Lifecycle srv.Config       `toml:"lifecycle" env:"LIFECYCLE" reload:"restart"`
+	// Discovery registers lark's gRPC address in Consul while it is ready,
+	// and resolves a disc:///ward address.
+	Discovery discovery.ServiceConfig `toml:"discovery" env:"DISCOVERY" reload:"restart"`
 }
 
 // App is a ward app that lark serves.
@@ -115,8 +119,8 @@ type Auth struct {
 
 // Ward is where lark reads push tokens and hears of users and sessions.
 type Ward struct {
-	// Address is ward's gRPC address, host:port. Required when an app has a
-	// secret key.
+	// Address is ward's gRPC address, host:port, or disc:///ward with
+	// discovery.enabled. Required when an app has a secret key.
 	Address string `toml:"address" env:"ADDRESS" reload:"restart"`
 	// Insecure calls ward without TLS, inside a private network only.
 	Insecure bool          `toml:"insecure" env:"INSECURE" reload:"restart"`
@@ -470,6 +474,20 @@ func (p *problems) check(field string, err error) {
 	}
 }
 
+// target checks the address of a service that lark calls: host:port, or a
+// disc:/// name when discovery resolves it.
+func (p *problems) target(field, addr string, discovered bool) {
+	name, ok := strings.CutPrefix(addr, "disc:///")
+	switch {
+	case !ok:
+		p.address(field, addr)
+	case !discovered:
+		p.add(field, "disc:/// needs discovery.enabled")
+	case name == "" || strings.ContainsAny(name, "/?#"):
+		p.add(field, "must be disc:/// and a service name")
+	}
+}
+
 func (p *problems) address(field, addr string) {
 	if _, _, err := net.SplitHostPort(addr); err != nil {
 		p.add(field, "must be host:port")
@@ -602,7 +620,7 @@ func (c *Config) validateAuth(p *problems) {
 func (c *Config) validateWard(p *problems, apps map[string]bool) {
 	w := c.Ward
 	if len(c.SecretKeys()) > 0 {
-		p.address("ward.address", w.Address)
+		p.target("ward.address", w.Address, c.Discovery.Enabled)
 	}
 	if w.Timeout <= 0 {
 		p.add("ward.timeout", "must be positive")

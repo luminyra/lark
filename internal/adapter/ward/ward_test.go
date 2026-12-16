@@ -9,6 +9,7 @@ import (
 
 	"github.com/luminyra/lark/internal/adapter/ward"
 	"github.com/luminyra/lark/internal/adapter/ward/wardtest"
+	"github.com/luminyra/trans/rpc"
 	wardsdk "github.com/luminyra/ward/sdk"
 )
 
@@ -16,7 +17,7 @@ func TestClient(t *testing.T) {
 	fake := wardtest.Start(t, map[string]string{"sk_app": "app"})
 	fake.Set("app", "u1", wardtest.Target{SessionID: "s", Provider: "apns", Token: "t", Environment: "sandbox"})
 	fake.Missing("app", "gone")
-	c, err := ward.Dial(wardsdk.ClientConfig{Address: fake.Addr, SecretKeys: map[string]string{"app": "sk_app", "wrong": "sk_wrong"}, Insecure: true}, 5*time.Second)
+	c, err := ward.Dial(wardsdk.ClientConfig{Address: fake.Addr, SecretKeys: map[string]string{"app": "sk_app", "wrong": "sk_wrong"}, Insecure: true}, rpc.ClientOptions{}, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,13 +49,13 @@ func TestClient(t *testing.T) {
 	if fake.Reads("app", "u1") != 1 {
 		t.Error("reads not counted")
 	}
-	if _, err := ward.Dial(wardsdk.ClientConfig{Address: "x", SecretKeys: map[string]string{"app": "bad"}}, 0); err == nil {
+	if _, err := ward.Dial(wardsdk.ClientConfig{Address: "x", SecretKeys: map[string]string{"app": "bad"}}, rpc.ClientOptions{}, 0); err == nil {
 		t.Error("a key that is not sk_ accepted")
 	}
 }
 
 func TestClientWithoutKeys(t *testing.T) {
-	c, err := ward.Dial(wardsdk.ClientConfig{}, 0)
+	c, err := ward.Dial(wardsdk.ClientConfig{}, rpc.ClientOptions{}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

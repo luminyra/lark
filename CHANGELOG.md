@@ -6,6 +6,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-16
+
+Released as `v0.12.0`.
+
+### Added
+
+- `[discovery]` registers lark's gRPC address in Consul while it is ready and withdraws it before draining, and lets `ward.address` be `disc:///ward`.
+
+### Changed
+
+- Calls to ward go through `obs/oteltrans.Client`: they carry the trace, take `ward.timeout` as their deadline, retry idempotent methods and open a breaker while ward keeps failing.
+- Requires ward sdk v0.7.0, disc consul/v0.5.0 and obs oteltrans/v0.2.0.
+
 ## [sdk 0.3.0] - 2026-12-16
 
 Released as `sdk/v0.3.0`.

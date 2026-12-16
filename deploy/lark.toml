@@ -114,3 +114,10 @@ on_delete = "remove"
 
 [log]
 level = "info"
+
+# Registers lark's gRPC address in Consul while it is ready, and resolves a
+# ward address of "disc:///ward" there:
+#   [discovery]
+#   enabled = true
+#   address = "lark:9090"
+#   consul = { addr = "http://consul:8500" }

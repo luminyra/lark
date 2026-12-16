@@ -143,26 +143,31 @@ func TestValidate(t *testing.T) {
 	if cfg := valid(); func() error { cfg.Events.Concurrency = 18; cfg.Apps[0].ID = "app.1"; return cfg.Validate() }() != nil {
 		t.Fatalf("events off: %v", cfg.Validate())
 	}
+	if cfg := valid(); func() error { cfg.Ward.Address = "disc:///ward"; cfg.Discovery.Enabled = true; return cfg.Validate() }() != nil {
+		t.Fatalf("discovered ward: %v", cfg.Validate())
+	}
 	cases := map[string]func(*Config){
-		"no apps":        func(c *Config) { c.Apps = nil },
-		"bad app id":     func(c *Config) { c.Apps[0].ID = "a/b" },
-		"twice":          func(c *Config) { c.Apps = append(c.Apps, c.Apps[0]) },
-		"bad secret key": func(c *Config) { c.Apps[0].SecretKey = "key" },
-		"issuer":         func(c *Config) { c.Auth.Issuer = "ward" },
-		"jwks url":       func(c *Config) { c.Auth.JWKSURL = "ftp://x" },
-		"jwks over http": func(c *Config) { c.Auth.JWKSURL = "http://ward.internal/.well-known/jwks.json" },
-		"jwks":           func(c *Config) { c.Auth.JWKS.TTL = -1 },
-		"leeway":         func(c *Config) { c.Auth.Leeway = -1 },
-		"gateway secret": func(c *Config) { c.Auth.GatewaySecrets = []string{"c2hvcnQ="} },
-		"ward address":   func(c *Config) { c.Ward.Address = "" },
-		"ward timeout":   func(c *Config) { c.Ward.Timeout = 0 },
-		"targets":        func(c *Config) { c.Ward.TargetsCapacity = 0 },
-		"stream":         func(c *Config) { c.Ward.Events.Stream = "a.b" },
-		"subject prefix": func(c *Config) { c.Ward.Events.SubjectPrefix = "ward.>" },
-		"group":          func(c *Config) { c.Ward.Events.Group = "" },
-		"webhook secret": func(c *Config) { c.Ward.Webhook.Secrets = []string{"nope"} },
-		"app secret":     func(c *Config) { c.Ward.Webhook.AppSecrets = map[string][]string{"app": {"nope"}} },
-		"unknown app":    func(c *Config) { c.Ward.Webhook.AppSecrets = map[string][]string{"other": nil} },
+		"no apps":           func(c *Config) { c.Apps = nil },
+		"bad app id":        func(c *Config) { c.Apps[0].ID = "a/b" },
+		"twice":             func(c *Config) { c.Apps = append(c.Apps, c.Apps[0]) },
+		"bad secret key":    func(c *Config) { c.Apps[0].SecretKey = "key" },
+		"issuer":            func(c *Config) { c.Auth.Issuer = "ward" },
+		"jwks url":          func(c *Config) { c.Auth.JWKSURL = "ftp://x" },
+		"jwks over http":    func(c *Config) { c.Auth.JWKSURL = "http://ward.internal/.well-known/jwks.json" },
+		"jwks":              func(c *Config) { c.Auth.JWKS.TTL = -1 },
+		"leeway":            func(c *Config) { c.Auth.Leeway = -1 },
+		"gateway secret":    func(c *Config) { c.Auth.GatewaySecrets = []string{"c2hvcnQ="} },
+		"ward address":      func(c *Config) { c.Ward.Address = "" },
+		"ward undiscovered": func(c *Config) { c.Ward.Address = "disc:///ward" },
+		"ward service":      func(c *Config) { c.Ward.Address = "disc:///"; c.Discovery.Enabled = true },
+		"ward timeout":      func(c *Config) { c.Ward.Timeout = 0 },
+		"targets":           func(c *Config) { c.Ward.TargetsCapacity = 0 },
+		"stream":            func(c *Config) { c.Ward.Events.Stream = "a.b" },
+		"subject prefix":    func(c *Config) { c.Ward.Events.SubjectPrefix = "ward.>" },
+		"group":             func(c *Config) { c.Ward.Events.Group = "" },
+		"webhook secret":    func(c *Config) { c.Ward.Webhook.Secrets = []string{"nope"} },
+		"app secret":        func(c *Config) { c.Ward.Webhook.AppSecrets = map[string][]string{"app": {"nope"}} },
+		"unknown app":       func(c *Config) { c.Ward.Webhook.AppSecrets = map[string][]string{"other": nil} },
 		"webhook internal": func(c *Config) {
 			c.Ward.Webhook.Secrets = []string{hail.NewSecret().Encode()}
 			c.Internal.Disabled = true

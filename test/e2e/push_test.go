@@ -15,6 +15,7 @@ import (
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	targets "github.com/luminyra/lark/internal/adapter/ward"
 	memonats "github.com/luminyra/memo/nats"
+	"github.com/luminyra/trans/rpc"
 	wardsdk "github.com/luminyra/ward/sdk"
 )
 
@@ -212,7 +213,7 @@ func TestWardEvents(t *testing.T) {
 	}
 
 	// Another replica has a warm cache but no JetStream consumer.
-	client, err := targets.Dial(wardsdk.ClientConfig{Address: e.ward.grpc.Addr, Insecure: true, SecretKeys: map[string]string{appID: secretKey}}, time.Second)
+	client, err := targets.Dial(wardsdk.ClientConfig{Address: e.ward.grpc.Addr, Insecure: true, SecretKeys: map[string]string{appID: secretKey}}, rpc.ClientOptions{}, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,7 @@
 package lark
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -92,6 +93,12 @@ func registerService(c *ioc.Container) {
 		service, nc := c.Need[*chats.Service](), c.Need[natsConn]()
 		life := cfg.Lifecycle
 		life.Logger = logger
+		announcer := c.Need[membership]().announcer
+		if announcer != nil && life.WithdrawTimeout == 0 {
+			// The announcer withdraws the registration before the service
+			// drains, within its own timeout.
+			life.WithdrawTimeout = cmp.Or(cfg.Discovery.Announce.Timeout, 5*time.Second)
+		}
 		lifecycle := srv.New(life)
 		lifecycle.Check("postgres", db.Ping)
 		lifecycle.Check("nats", func(context.Context) error {
@@ -144,6 +151,11 @@ func registerService(c *ioc.Container) {
 			srv.Serve("socket", responder),
 			srv.Serve("server", server),
 		)
+		if announcer != nil {
+			// After the listeners, so that the registration is withdrawn
+			// first.
+			lifecycle.Add(srv.Serve("announce", announcer))
+		}
 		if words := c.Need[wordList](); words.Live != nil {
 			lifecycle.Add(srv.Worker("filter", words.Run))
 		}

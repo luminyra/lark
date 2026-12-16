@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/luminyra/memo"
+	"github.com/luminyra/trans/rpc"
 	wardsdk "github.com/luminyra/ward/sdk"
 )
 
@@ -22,14 +23,15 @@ type Client struct {
 	timeout time.Duration
 }
 
-// Dial returns a client of the ward that cfg names, or one without ward when
-// cfg has no secret key. It connects when first used.
-func Dial(cfg wardsdk.ClientConfig, timeout time.Duration) (*Client, error) {
+// Dial returns a client of the ward that cfg names over a connection with
+// opts, or one without ward when cfg has no secret key. It connects when
+// first used.
+func Dial(cfg wardsdk.ClientConfig, opts rpc.ClientOptions, timeout time.Duration) (*Client, error) {
 	c := &Client{timeout: timeout}
 	if len(cfg.SecretKeys) == 0 {
 		return c, nil
 	}
-	w, err := wardsdk.Dial(cfg)
+	w, err := wardsdk.Connect(cfg, opts)
 	if err != nil {
 		return nil, err
 	}
