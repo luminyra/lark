@@ -35,7 +35,7 @@ func TestMatches(t *testing.T) {
 	if !event.MessageEdited.MatchesAny([]string{"members.*", "message.edited"}) || event.MessageEdited.MatchesAny([]string{"members.*"}) {
 		t.Error("MatchesAny")
 	}
-	if len(event.Types) != 9 {
+	if len(event.Types) != 10 {
 		t.Errorf("Types lists %d types", len(event.Types))
 	}
 }
@@ -111,6 +111,18 @@ func TestWire(t *testing.T) {
 	if string(body) != want {
 		t.Fatalf("conversation data\n got %s\nwant %s", body, want)
 	}
+	body, err = json.Marshal(event.ConversationData{AppID: "app", ConversationID: 1, ConversationType: event.Group, Seq: 4, MessageID: 5, Attributes: map[string]string{"agent": "helper"}, At: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = `{"appId":"app","conversationId":"1","conversationType":"group","seq":"4","messageId":"5","actorId":"","attributes":{"agent":"helper"},"at":"2026-12-15T09:30:00Z"}`
+	if string(body) != want {
+		t.Fatalf("attributes data\n got %s\nwant %s", body, want)
+	}
+	m.Data.StreamID = 77
+	if body, err = json.Marshal(m.Data); err != nil || !strings.HasSuffix(string(body), `"replyToSeq":"2","streamId":"77"}`) {
+		t.Fatalf("stream ID\n got %s, %v", body, err)
+	}
 }
 
 func TestHandlers(t *testing.T) {
@@ -141,7 +153,7 @@ func TestHandlers(t *testing.T) {
 			t.Fatalf("%s: %v", typ, err)
 		}
 	}
-	if len(seen) != len(event.Types) || seen[0] != "a message.created" || seen[8] != "i conversation.disbanded" {
+	if len(seen) != len(event.Types) || seen[0] != "a message.created" || seen[8] != "i conversation.disbanded" || seen[9] != "j conversation.attributes_changed" {
 		t.Fatalf("handled %v", seen)
 	}
 

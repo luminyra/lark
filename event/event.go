@@ -64,13 +64,17 @@ const (
 	// ConversationDisbanded tells of a group deleted with its messages, by
 	// its owner or when its last member left. Its data is ConversationData.
 	ConversationDisbanded Type = "conversation.disbanded"
+	// ConversationAttributesChanged tells of the attributes of a direct
+	// conversation or group changed by the app's backend. Its data is
+	// ConversationData, with every attribute after the change.
+	ConversationAttributesChanged Type = "conversation.attributes_changed"
 )
 
 // Types lists every type lark sends.
 var Types = []Type{
 	MessageCreated, MessageEdited, MessageRecalled,
 	MembersAdded, MembersRemoved, MembersRoleChanged,
-	ConversationCreated, ConversationUpdated, ConversationDisbanded,
+	ConversationCreated, ConversationUpdated, ConversationDisbanded, ConversationAttributesChanged,
 }
 
 // DefaultSubjectPrefix comes before the app and the type in the NATS
@@ -189,6 +193,9 @@ type MessageData struct {
 	// ReplyToSeq is the seq of the earlier message of the conversation that
 	// this one answers, 0 for none.
 	ReplyToSeq int64 `json:"replyToSeq,string,omitempty"`
+	// StreamID is the stream that the sender wrote the message in, piece by
+	// piece, before finishing it; 0 for a message sent at once.
+	StreamID int64 `json:"streamId,string,omitempty"`
 }
 
 // Mentioned reports whether the message addresses id: by its ID, or with
@@ -264,7 +271,8 @@ type MembersData struct {
 }
 
 // ConversationData is the data of conversation.created,
-// conversation.updated and conversation.disbanded.
+// conversation.updated, conversation.disbanded and
+// conversation.attributes_changed.
 type ConversationData struct {
 	Conversation
 	// Seq and MessageID are those of the system message that tells the
@@ -280,8 +288,12 @@ type ConversationData struct {
 	AvatarKey string `json:"avatarKey,omitempty"`
 	// MemberIDs are the members of a conversation created, its creator
 	// first.
-	MemberIDs []string  `json:"memberIds,omitempty"`
-	At        time.Time `json:"at"`
+	MemberIDs []string `json:"memberIds,omitempty"`
+	// Attributes are every attribute of the conversation after
+	// conversation.attributes_changed, which replace those it had: none
+	// when empty.
+	Attributes map[string]string `json:"attributes,omitempty"`
+	At         time.Time         `json:"at"`
 }
 
 // Content is what a message says. Which field is set depends on its Kind.

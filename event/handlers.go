@@ -47,8 +47,8 @@ type Handlers struct {
 	// Members is told of members.added, members.removed and
 	// members.role_changed.
 	Members func(ctx context.Context, m Message[MembersData]) error
-	// Conversation is told of conversation.created, conversation.updated
-	// and conversation.disbanded.
+	// Conversation is told of conversation.created, conversation.updated,
+	// conversation.disbanded and conversation.attributes_changed.
 	Conversation func(ctx context.Context, m Message[ConversationData]) error
 }
 
@@ -67,7 +67,7 @@ func (h Handlers) Handle(ctx context.Context, id string, body []byte) error {
 		return deliver(ctx, id, body, h.MessageChanged)
 	case MembersAdded, MembersRemoved, MembersRoleChanged:
 		return deliver(ctx, id, body, h.Members)
-	case ConversationCreated, ConversationUpdated, ConversationDisbanded:
+	case ConversationCreated, ConversationUpdated, ConversationDisbanded, ConversationAttributesChanged:
 		return deliver(ctx, id, body, h.Conversation)
 	}
 	return nil
