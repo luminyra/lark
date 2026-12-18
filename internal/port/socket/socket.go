@@ -149,6 +149,18 @@ func (h *Handler) Reply(ctx context.Context, req dove.Message) (dove.Message, er
 		out, err = handle(ctx, req, caller, h.setGroupSilence)
 	case chatv1.Command_COMMAND_CLEAR_HISTORY:
 		out, err = handle(ctx, req, caller, h.clearHistory)
+	case chatv1.Command_COMMAND_START_STREAM:
+		out, err = handle(ctx, req, caller, h.startStream)
+	case chatv1.Command_COMMAND_APPEND_STREAM:
+		out, err = handle(ctx, req, caller, h.appendStream)
+	case chatv1.Command_COMMAND_FINISH_STREAM:
+		out, err = handle(ctx, req, caller, h.finishStream)
+	case chatv1.Command_COMMAND_ABORT_STREAM:
+		out, err = handle(ctx, req, caller, h.abortStream)
+	case chatv1.Command_COMMAND_LIST_STREAMS:
+		out, err = handle(ctx, req, caller, h.listStreams)
+	case chatv1.Command_COMMAND_GET_STREAM:
+		out, err = handle(ctx, req, caller, h.getStream)
 	default:
 		return dove.Message{}, errs.Wrap(ErrUnknownCommand, "method "+strconv.Itoa(method))
 	}
@@ -266,6 +278,7 @@ func (h *Handler) getConversation(ctx context.Context, caller chats.Caller, r *c
 func (h *Handler) listConversations(ctx context.Context, caller chats.Caller, r *chatv1.ListConversationsRequest) (*chatv1.ListConversationsResponse, error) {
 	views, next, err := h.Chats.ListViews(ctx, caller, chats.ListQuery{
 		Size: int(r.GetPageSize()), Token: r.GetPageToken(), Order: wire.Order(r.GetOrder()), Summary: r.GetIncludeSummary(),
+		Filter: wire.Filter(r),
 	})
 	if err != nil {
 		return nil, err
@@ -363,4 +376,55 @@ func (h *Handler) setGroupSilence(ctx context.Context, caller chats.Caller, r *c
 		return nil, err
 	}
 	return wire.Conversation(v), nil
+}
+
+func (h *Handler) startStream(ctx context.Context, caller chats.Caller, r *chatv1.StartStreamRequest) (*chatv1.StartStreamResponse, error) {
+	st, duplicate, err := h.Chats.StartStream(ctx, caller, wire.StreamInput(r))
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.StartStreamResponse{Stream: wire.Stream(st), Duplicate: duplicate}, nil
+}
+
+func (h *Handler) appendStream(ctx context.Context, caller chats.Caller, r *chatv1.AppendStreamRequest) (*chatv1.AppendStreamResponse, error) {
+	a, err := h.Chats.AppendStream(ctx, caller, r.GetConversationId(), r.GetStreamId(), int(r.GetIndex()), r.GetText())
+	if err != nil {
+		return nil, err
+	}
+	return wire.Appended(a), nil
+}
+
+func (h *Handler) finishStream(ctx context.Context, caller chats.Caller, r *chatv1.FinishStreamRequest) (*chatv1.FinishStreamResponse, error) {
+	m, duplicate, err := h.Chats.FinishStream(ctx, caller, r.GetConversationId(), r.GetStreamId(), int(r.GetNextIndex()))
+	if err != nil {
+		return nil, err
+	}
+	if !duplicate {
+		h.Metrics.Sent(ctx, rpc.KindName(m.Kind), "socket")
+	}
+	return &chatv1.FinishStreamResponse{Message: wire.Message(m), Duplicate: duplicate}, nil
+}
+
+func (h *Handler) abortStream(ctx context.Context, caller chats.Caller, r *chatv1.AbortStreamRequest) (*chatv1.Stream, error) {
+	st, err := h.Chats.AbortStream(ctx, caller, r.GetConversationId(), r.GetStreamId())
+	if err != nil {
+		return nil, err
+	}
+	return wire.Stream(st), nil
+}
+
+func (h *Handler) listStreams(ctx context.Context, caller chats.Caller, r *chatv1.ListStreamsRequest) (*chatv1.ListStreamsResponse, error) {
+	list, err := h.Chats.Streams(ctx, caller, r.GetConversationId())
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.ListStreamsResponse{Streams: wire.Streams(list)}, nil
+}
+
+func (h *Handler) getStream(ctx context.Context, caller chats.Caller, r *chatv1.GetStreamRequest) (*chatv1.Stream, error) {
+	st, err := h.Chats.GetStream(ctx, caller, r.GetConversationId(), r.GetStreamId())
+	if err != nil {
+		return nil, err
+	}
+	return wire.Stream(st), nil
 }

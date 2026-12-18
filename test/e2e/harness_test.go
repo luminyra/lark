@@ -248,6 +248,8 @@ type settings struct {
 	app string
 	// maxMembers is groups.max_members, 6 when 0.
 	maxMembers int
+	// messages and users are TOML keys added to those tables.
+	messages, users string
 }
 
 func start(t testing.TB, s settings) *env {
@@ -358,6 +360,7 @@ read_receipts = true
 [messages]
 recall_window = "1h"
 edit_window = "1h"
+%[19]s
 
 [filter]
 mode = "%[9]s"
@@ -376,6 +379,7 @@ secret_access_key = "test-secret"
 
 [users]
 on_delete = "%[12]s"
+%[20]s
 
 [log]
 level = "debug"
@@ -383,7 +387,7 @@ level = "debug"
 [lifecycle]
 shutdown_timeout = "10s"
 `, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, dbtest.URL(t), natsURL, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
-		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers) + s.extra
+		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers, s.messages, s.users) + s.extra
 	path := filepath.Join(dir, "lark.toml")
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)

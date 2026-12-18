@@ -19,6 +19,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/luminyra/beam/apns"
 	"github.com/luminyra/beam/fcm"
@@ -63,9 +64,13 @@ type Config struct {
 	Events   Events          `toml:"events" env:"EVENTS" reload:"restart"`
 	Groups   Groups          `toml:"groups" env:"GROUPS" reload:"restart"`
 	Messages Messages        `toml:"messages" env:"MESSAGES" reload:"restart"`
-	Filter   Filter          `toml:"filter" env:"FILTER" reload:"restart"`
-	Limits   Limits          `toml:"limits" env:"LIMITS" reload:"restart"`
-	Uploads  Uploads         `toml:"uploads" env:"UPLOADS" reload:"restart"`
+	// Attributes limit the attributes of conversations.
+	Attributes Attributes `toml:"attributes" env:"ATTRIBUTES" reload:"restart"`
+	// Streams are messages that their senders write a piece at a time.
+	Streams Streams `toml:"streams" env:"STREAMS" reload:"restart"`
+	Filter  Filter  `toml:"filter" env:"FILTER" reload:"restart"`
+	Limits  Limits  `toml:"limits" env:"LIMITS" reload:"restart"`
+	Uploads Uploads `toml:"uploads" env:"UPLOADS" reload:"restart"`
 	// Storage is the bucket of attachments. Without it, uploads are off.
 	Storage   *silo.Config     `toml:"storage" reload:"restart"`
 	Sync      Sync             `toml:"sync" env:"SYNC" reload:"restart"`
@@ -375,6 +380,37 @@ type Messages struct {
 	StrictMentions bool `toml:"strict_mentions" env:"STRICT_MENTIONS"`
 }
 
+// Attributes limit the key/value metadata that apps' backends keep on
+// conversations.
+type Attributes struct {
+	// MaxCount bounds the attributes of a conversation.
+	MaxCount int `toml:"max_count" env:"MAX_COUNT" default:"16"`
+	// MaxKeyBytes and MaxValueBytes bound each key and value.
+	MaxKeyBytes   int `toml:"max_key_bytes" env:"MAX_KEY_BYTES" default:"64"`
+	MaxValueBytes int `toml:"max_value_bytes" env:"MAX_VALUE_BYTES" default:"512"`
+}
+
+// Streams tune messages that their senders write a piece at a time.
+type Streams struct {
+	// IdleTimeout is how long a stream stays active after its last start
+	// or append; then lark ends it as expired and tells the members.
+	IdleTimeout time.Duration `toml:"idle_timeout" env:"IDLE_TIMEOUT" default:"1m"`
+	// Sweep is how often each replica looks for streams past their
+	// expiry.
+	Sweep time.Duration `toml:"sweep" env:"SWEEP" default:"5s"`
+	// Retention is how long an ended stream stays readable with GetStream,
+	// and retries of its operations answer as before.
+	Retention time.Duration `toml:"retention" env:"RETENTION" default:"1h"`
+	// MaxActive bounds the active streams of one sender in one
+	// conversation.
+	MaxActive int `toml:"max_active" env:"MAX_ACTIVE" default:"4"`
+	// AppendRate is how many appends a user may make per append_window,
+	// across replicas. Zero turns the limit off. Starting a stream counts
+	// as a send, against limits.send_rate.
+	AppendRate   int           `toml:"append_rate" env:"APPEND_RATE" default:"100"`
+	AppendWindow time.Duration `toml:"append_window" env:"APPEND_WINDOW" default:"10s"`
+}
+
 // Filter checks texts against word lists.
 type Filter struct {
 	// Mode is mask, reject or off.
@@ -435,6 +471,12 @@ type Users struct {
 	// conversations and leaves their messages, or anonymize, which also
 	// removes their ID from those messages.
 	OnDelete string `toml:"on_delete" env:"ON_DELETE" default:"remove"`
+	// MachinePrefixes start the IDs of members that are machines, not
+	// people, such as AI agents: they get no push notifications and lark
+	// never asks ward for their push tokens. machine_ is how ward names its
+	// machines; add the prefixes of IDs your backend gives agents that are
+	// not ward's, such as agent:.
+	MachinePrefixes []string `toml:"machine_prefixes" env:"MACHINE_PREFIXES" default:"machine_"`
 }
 
 // IDs configures message IDs.
@@ -675,6 +717,20 @@ func (c *Config) Validate() error {
 	}
 	if c.Limits.SendRate < 0 || c.Limits.SendRate > 0 && c.Limits.SendWindow <= 0 {
 		p.add("limits.send_rate", "must not be negative, with a positive send_window")
+	}
+	if a := c.Attributes; a.MaxCount < 1 || a.MaxKeyBytes < 1 || a.MaxValueBytes < 1 {
+		p.add("attributes", "max_count, max_key_bytes and max_value_bytes must be positive")
+	}
+	if st := c.Streams; st.IdleTimeout <= 0 || st.Sweep <= 0 || st.Retention <= 0 || st.MaxActive < 1 {
+		p.add("streams", "idle_timeout, sweep, retention and max_active must be positive")
+	}
+	if c.Streams.AppendRate < 0 || c.Streams.AppendRate > 0 && c.Streams.AppendWindow <= 0 {
+		p.add("streams.append_rate", "must not be negative, with a positive append_window")
+	}
+	for i, prefix := range c.Users.MachinePrefixes {
+		if prefix == "" || strings.ContainsFunc(prefix, unicode.IsSpace) {
+			p.add(at("users.machine_prefixes", i), "must be a prefix of IDs, without spaces")
+		}
 	}
 	if c.Storage != nil {
 		p.check("storage", c.Storage.Validate())

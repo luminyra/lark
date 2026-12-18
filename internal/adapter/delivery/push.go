@@ -99,7 +99,7 @@ type notice struct {
 // which then got the frame instead; one whose app is in the background,
 // or that is not connected at all, gets the notification as well. Members who muted
 // the conversation get none, unless the message mentions them, by ID or
-// with everyone, and neither does the sender. PushKit tokens
+// with everyone, and neither do the sender and Machines. PushKit tokens
 // (apns_voip) are for calls and get none either.
 //
 // Each notification collapses with the conversation's earlier ones, and
@@ -117,6 +117,9 @@ type Push struct {
 	// Stage stages a retry in the push outbox, in a transaction of its
 	// own. The outbox holds it until its DeliverAt.
 	Stage func(ctx context.Context, msg dove.Message) error
+	// Machines are the principals that get no notification and whose push
+	// tokens are never looked up: they have no devices.
+	Machines chat.Machines
 	// HidePreviews shows Texts.Hidden instead of names and content.
 	HidePreviews bool
 	Texts        Texts
@@ -197,10 +200,12 @@ func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) 
 		return err
 	}
 	var users []string
-	muted := 0
+	muted, machines := 0, 0
 	for _, m := range members {
 		switch {
 		case only != "" && m.UserID != only, m.UserID == e.SenderID, m.Floor() > e.Seq:
+		case p.Machines.Is(m.UserID):
+			machines++
 		case m.Muted && !e.Mentioned(m.UserID):
 			muted++
 		default:
@@ -208,6 +213,7 @@ func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) 
 		}
 	}
 	p.Metrics.Skipped(ctx, "muted", muted)
+	p.Metrics.Skipped(ctx, "machine", machines)
 	if len(users) == 0 {
 		return nil
 	}

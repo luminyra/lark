@@ -128,11 +128,11 @@ func (s faultyStore) Unhide(ctx context.Context, conversation int64) error {
 	return s.next.Unhide(ctx, conversation)
 }
 
-func (s faultyStore) Views(ctx context.Context, app, user string, order chats.ListOrder, after *chats.ViewPosition, limit int) ([]chat.View, error) {
+func (s faultyStore) Views(ctx context.Context, app, user string, order chats.ListOrder, filter *chats.AttributeFilter, after *chats.ViewPosition, limit int) ([]chat.View, error) {
 	if err := s.f.fail(); err != nil {
 		return nil, err
 	}
-	return s.next.Views(ctx, app, user, order, after, limit)
+	return s.next.Views(ctx, app, user, order, filter, after, limit)
 }
 
 func (s faultyStore) ConversationIDs(ctx context.Context, app, user string) ([]int64, error) {
@@ -336,4 +336,60 @@ func (s faultyStore) SetSilence(ctx context.Context, conversation int64, user st
 		return err
 	}
 	return s.next.SetSilence(ctx, conversation, user, until)
+}
+
+func (s faultyStore) InsertStream(ctx context.Context, st chat.Stream) (bool, error) {
+	if err := s.f.fail(); err != nil {
+		return false, err
+	}
+	return s.next.InsertStream(ctx, st)
+}
+
+func (s faultyStore) LockStream(ctx context.Context, conversation, id int64) (chat.Stream, error) {
+	if err := s.f.fail(); err != nil {
+		return chat.Stream{}, err
+	}
+	return s.next.LockStream(ctx, conversation, id)
+}
+
+func (s faultyStore) Stream(ctx context.Context, conversation, id int64) (chat.Stream, error) {
+	if err := s.f.fail(); err != nil {
+		return chat.Stream{}, err
+	}
+	return s.next.Stream(ctx, conversation, id)
+}
+
+func (s faultyStore) StreamByClientID(ctx context.Context, conversation int64, sender, clientID string) (chat.Stream, error) {
+	if err := s.f.fail(); err != nil {
+		return chat.Stream{}, err
+	}
+	return s.next.StreamByClientID(ctx, conversation, sender, clientID)
+}
+
+func (s faultyStore) UpdateStream(ctx context.Context, st chat.Stream) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.UpdateStream(ctx, st)
+}
+
+func (s faultyStore) LiveStreams(ctx context.Context, conversation int64, sender string, now time.Time) ([]chat.Stream, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.LiveStreams(ctx, conversation, sender, now)
+}
+
+func (s faultyStore) IdleStreams(ctx context.Context, now time.Time, limit int) ([]chat.Stream, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.IdleStreams(ctx, now, limit)
+}
+
+func (s faultyStore) DeleteStreamsBefore(ctx context.Context, t time.Time) (int64, error) {
+	if err := s.f.fail(); err != nil {
+		return 0, err
+	}
+	return s.next.DeleteStreamsBefore(ctx, t)
 }

@@ -56,7 +56,7 @@ func (f Feed) Message(ctx context.Context, e chats.MessageEvent) error {
 		data := event.MessageData{
 			Conversation: conv, Seq: m.Seq, MessageID: m.ID, SenderID: m.SenderID,
 			Kind: kinds[m.Kind], ClientMsgID: m.ClientMsgID, CreatedAt: m.CreatedAt,
-			Mentions: m.Content.Mentions, MentionAll: m.Content.MentionAll, ReplyToSeq: m.ReplyToSeq,
+			Mentions: m.Content.Mentions, MentionAll: m.Content.MentionAll, ReplyToSeq: m.ReplyToSeq, StreamID: m.StreamID,
 		}
 		if f.Content {
 			data.Content = content(m.Content)
@@ -90,6 +90,9 @@ func (f Feed) system(ctx context.Context, conv event.Conversation, m chat.Messag
 			t, data.MemberIDs = event.ConversationCreated, append([]string{s.ActorID}, s.UserIDs...)
 		}
 		return f.stage(ctx, t, conv, m.CreatedAt, data)
+	case chat.AttributesChanged:
+		data := event.ConversationData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: s.ActorID, Attributes: s.Attributes, At: m.CreatedAt}
+		return f.stage(ctx, event.ConversationAttributesChanged, conv, m.CreatedAt, data)
 	case chat.Joined:
 		t = event.MembersAdded
 	case chat.Left:

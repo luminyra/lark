@@ -139,7 +139,8 @@ func (s *Service) Sync(ctx context.Context, caller Caller, encoded string, limit
 	return result, err
 }
 
-// Housekeep deletes the change log entries older than SyncRetention.
+// Housekeep deletes the change log entries older than SyncRetention, and
+// the streams that ended longer than Streams.Retention ago.
 func (s *Service) Housekeep(ctx context.Context) error {
 	now, err := s.o.Store.Now(ctx)
 	if err != nil {
@@ -148,6 +149,13 @@ func (s *Service) Housekeep(ctx context.Context) error {
 	n, err := s.o.Store.DeleteChangesBefore(ctx, now.Add(-s.o.SyncRetention))
 	if n > 0 {
 		s.o.Logger.Info("deleted old changes", "count", n)
+	}
+	if err != nil {
+		return err
+	}
+	n, err = s.o.Store.DeleteStreamsBefore(ctx, now.Add(-s.o.Streams.Retention))
+	if n > 0 {
+		s.o.Logger.Info("deleted ended streams", "count", n)
 	}
 	return err
 }

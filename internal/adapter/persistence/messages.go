@@ -20,18 +20,19 @@ type messagePO struct {
 	Content        cask.JSON[chat.Content] `db:"content"`
 	TargetSeq      int64                   `db:"target_seq"`
 	ReplyToSeq     int64                   `db:"reply_to_seq"`
+	StreamID       int64                   `db:"stream_id"`
 	MsgCount       int64                   `db:"msg_count"`
 	Recalled       bool                    `db:"recalled"`
 	EditedAt       sql.NullTime            `db:"edited_at"`
 	CreatedAt      time.Time               `db:"created_at"`
 }
 
-const messageColumns = "conversation_id, seq, id, sender_id, kind, client_msg_id, content, target_seq, reply_to_seq, msg_count, recalled, edited_at, created_at"
+const messageColumns = "conversation_id, seq, id, sender_id, kind, client_msg_id, content, target_seq, reply_to_seq, stream_id, msg_count, recalled, edited_at, created_at"
 
 func (po messagePO) domain() chat.Message {
 	m := chat.Message{
 		ID: po.ID, ConversationID: po.ConversationID, Seq: po.Seq, SenderID: po.SenderID, Kind: chat.Enum[chat.Kind](po.Kind),
-		ClientMsgID: po.ClientMsgID.String, Content: po.Content.V, TargetSeq: po.TargetSeq, ReplyToSeq: po.ReplyToSeq, MsgCount: po.MsgCount,
+		ClientMsgID: po.ClientMsgID.String, Content: po.Content.V, TargetSeq: po.TargetSeq, ReplyToSeq: po.ReplyToSeq, StreamID: po.StreamID, MsgCount: po.MsgCount,
 		Recalled: po.Recalled, CreatedAt: po.CreatedAt.UTC(),
 	}
 	if po.EditedAt.Valid {
@@ -47,14 +48,14 @@ const visibleMessageColumns = `conversation_id, seq, id, sender_id, kind, client
     SELECT FROM messages original WHERE original.conversation_id=messages.conversation_id
     AND original.seq=messages.target_seq AND original.recalled
  ) THEN '{}'::jsonb ELSE content END AS content,
- target_seq, reply_to_seq, msg_count, recalled, edited_at, created_at`
+ target_seq, reply_to_seq, stream_id, msg_count, recalled, edited_at, created_at`
 
 func (s *Store) InsertMessage(ctx context.Context, m chat.Message) error {
 	_, err := s.db.Exec(ctx, "INSERT INTO messages ("+messageColumns+`)
-		VALUES (@c, @seq, @id, @sender, @kind, @client, @content, @target, @reply, @count, @recalled, @edited, @created)`, cask.Args{
+		VALUES (@c, @seq, @id, @sender, @kind, @client, @content, @target, @reply, @stream, @count, @recalled, @edited, @created)`, cask.Args{
 		"c": m.ConversationID, "seq": m.Seq, "id": m.ID, "sender": m.SenderID, "kind": int16(m.Kind),
 		"client": sql.NullString{String: m.ClientMsgID, Valid: m.ClientMsgID != ""}, "content": cask.JSON[chat.Content]{V: m.Content},
-		"target": m.TargetSeq, "reply": m.ReplyToSeq, "count": m.MsgCount, "recalled": m.Recalled,
+		"target": m.TargetSeq, "reply": m.ReplyToSeq, "stream": m.StreamID, "count": m.MsgCount, "recalled": m.Recalled,
 		"edited": sql.NullTime{Time: m.EditedAt, Valid: !m.EditedAt.IsZero()}, "created": m.CreatedAt,
 	})
 	return err
@@ -117,8 +118,12 @@ func (s *Store) CountAt(ctx context.Context, conversation, seq int64) (int64, er
 }
 
 func (s *Store) Anonymize(ctx context.Context, conversation int64, user string) error {
-	_, err := s.db.Exec(ctx, "UPDATE messages SET sender_id = '', client_msg_id = NULL WHERE conversation_id = @c AND sender_id = @u",
-		cask.Args{"c": conversation, "u": user})
+	args := cask.Args{"c": conversation, "u": user}
+	if _, err := s.db.Exec(ctx, "UPDATE messages SET sender_id = '', client_msg_id = NULL WHERE conversation_id = @c AND sender_id = @u", args); err != nil {
+		return err
+	}
+	// The user's streams hold their words too, and their ID.
+	_, err := s.db.Exec(ctx, "DELETE FROM streams WHERE conversation_id = @c AND sender_id = @u", args)
 	return err
 }
 

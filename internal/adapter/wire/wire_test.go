@@ -90,3 +90,37 @@ func TestOrder(t *testing.T) {
 		t.Fatal("orders")
 	}
 }
+
+func TestStreams(t *testing.T) {
+	now := time.Unix(1000, 0).UTC()
+	st := chat.Stream{ID: 1, ConversationID: 2, SenderID: "a", ClientMsgID: "s1", Text: "hi", NextIndex: 2, State: chat.StreamActive, Mentions: []string{"b"}, CreatedAt: now, ExpiresAt: now.Add(time.Minute)}
+	pb := Streams([]chat.Stream{st})[0]
+	if pb.GetStreamId() != 1 || pb.GetConversationId() != 2 || pb.GetNextIndex() != 2 || pb.GetState() != chatv1.StreamState_STREAM_STATE_ACTIVE ||
+		!pb.GetExpireTime().AsTime().Equal(now.Add(time.Minute)) || !slices.Equal(pb.GetMentions(), []string{"b"}) {
+		t.Fatalf("stream %v", pb)
+	}
+	// An ended stream expires no more.
+	st.State, st.Seq = chat.StreamFinished, 9
+	if pb := Stream(st); pb.GetExpireTime() != nil || pb.GetSeq() != 9 {
+		t.Fatalf("finished %v", pb)
+	}
+	in := StreamInput(&chatv1.StartStreamRequest{ConversationId: 2, ClientMsgId: "s1", Mentions: []string{"b"}, MentionAll: true, ReplyToSeq: 3})
+	if in.ConversationID != 2 || in.ClientMsgID != "s1" || !in.MentionAll || in.ReplyToSeq != 3 || len(in.Mentions) != 1 {
+		t.Fatalf("input %+v", in)
+	}
+	if a := Appended(chats.Appended{Stream: st, Duplicate: true}); a.GetNextIndex() != 2 || !a.GetDuplicate() {
+		t.Fatalf("appended %v", a)
+	}
+	if Index(math.MaxInt) != math.MaxInt32 {
+		t.Fatal("index")
+	}
+}
+
+func TestFilter(t *testing.T) {
+	if Filter(&chatv1.ListConversationsRequest{}) != nil {
+		t.Fatal("no filter")
+	}
+	if f := Filter(&chatv1.ListConversationsRequest{AttributeKey: "agent"}); f == nil || f.Key != "agent" || f.Value != "" {
+		t.Fatalf("filter %+v", f)
+	}
+}

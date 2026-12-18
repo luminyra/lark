@@ -32,22 +32,23 @@ func (s *Store) Now(ctx context.Context) (time.Time, error) {
 }
 
 type conversationPO struct {
-	ID          int64          `db:"id"`
-	App         string         `db:"app_id"`
-	Type        int16          `db:"type"`
-	DirectKey   sql.NullString `db:"direct_key"`
-	Name        string         `db:"name"`
-	AvatarKey   string         `db:"avatar_key"`
-	OwnerID     string         `db:"owner_id"`
-	MaxSeq      int64          `db:"max_seq"`
-	MsgCount    int64          `db:"msg_count"`
-	MemberCount int            `db:"member_count"`
-	CreatedAt   time.Time      `db:"created_at"`
-	UpdatedAt   time.Time      `db:"updated_at"`
-	SilenceAll  bool           `db:"silence_all"`
+	ID          int64                        `db:"id"`
+	App         string                       `db:"app_id"`
+	Type        int16                        `db:"type"`
+	DirectKey   sql.NullString               `db:"direct_key"`
+	Name        string                       `db:"name"`
+	AvatarKey   string                       `db:"avatar_key"`
+	OwnerID     string                       `db:"owner_id"`
+	MaxSeq      int64                        `db:"max_seq"`
+	MsgCount    int64                        `db:"msg_count"`
+	MemberCount int                          `db:"member_count"`
+	CreatedAt   time.Time                    `db:"created_at"`
+	UpdatedAt   time.Time                    `db:"updated_at"`
+	SilenceAll  bool                         `db:"silence_all"`
+	Attributes  cask.JSON[map[string]string] `db:"attributes"`
 }
 
-var conversationNames = []string{"id", "app_id", "type", "direct_key", "name", "avatar_key", "owner_id", "max_seq", "msg_count", "member_count", "created_at", "updated_at", "silence_all"}
+var conversationNames = []string{"id", "app_id", "type", "direct_key", "name", "avatar_key", "owner_id", "max_seq", "msg_count", "member_count", "created_at", "updated_at", "silence_all", "attributes"}
 
 var conversationColumns = columns("c", "", conversationNames)
 
@@ -73,14 +74,32 @@ func (po conversationPO) domain() chat.Conversation {
 		Name: po.Name, AvatarKey: po.AvatarKey, OwnerID: po.OwnerID,
 		MaxSeq: po.MaxSeq, MsgCount: po.MsgCount, MemberCount: po.MemberCount,
 		CreatedAt: po.CreatedAt.UTC(), UpdatedAt: po.UpdatedAt.UTC(), SilenceAll: po.SilenceAll,
+		Attributes: attributes(po.Attributes.V),
 	}
+}
+
+// attributes returns nil for none, as a conversation without attributes
+// has.
+func attributes(m map[string]string) map[string]string {
+	if len(m) == 0 {
+		return nil
+	}
+	return m
+}
+
+// attributesArg is the attributes column of m, an empty object for none.
+func attributesArg(m map[string]string) cask.JSON[map[string]string] {
+	if m == nil {
+		m = map[string]string{}
+	}
+	return cask.JSON[map[string]string]{V: m}
 }
 
 func conversationArgs(c chat.Conversation) cask.Args {
 	return cask.Args{
 		"id": c.ID, "app": c.App, "type": int16(c.Type), "direct_key": sql.NullString{String: c.DirectKey, Valid: c.DirectKey != ""},
 		"name": c.Name, "avatar_key": c.AvatarKey, "owner_id": c.OwnerID, "max_seq": c.MaxSeq, "msg_count": c.MsgCount,
-		"member_count": c.MemberCount, "created_at": c.CreatedAt,
+		"member_count": c.MemberCount, "created_at": c.CreatedAt, "attributes": attributesArg(c.Attributes),
 	}
 }
 
@@ -102,8 +121,8 @@ func (s *Store) Conversation(ctx context.Context, app string, id int64) (chat.Co
 }
 
 const insertConversation = `
-	INSERT INTO conversations (id, app_id, type, direct_key, name, avatar_key, owner_id, max_seq, msg_count, member_count, created_at, updated_at)
-	VALUES (@id, @app, @type, @direct_key, @name, @avatar_key, @owner_id, @max_seq, @msg_count, @member_count, @created_at, now())`
+	INSERT INTO conversations (id, app_id, type, direct_key, name, avatar_key, owner_id, max_seq, msg_count, member_count, created_at, updated_at, attributes)
+	VALUES (@id, @app, @type, @direct_key, @name, @avatar_key, @owner_id, @max_seq, @msg_count, @member_count, @created_at, now(), @attributes)`
 
 func (s *Store) CreateDirect(ctx context.Context, c chat.Conversation) (chat.Conversation, bool, error) {
 	result, err := s.db.Exec(ctx, insertConversation+" ON CONFLICT (app_id, direct_key) WHERE direct_key IS NOT NULL DO NOTHING", conversationArgs(c))
@@ -136,11 +155,12 @@ func (s *Store) NextSeq(ctx context.Context, conversation int64) (int64, error) 
 func (s *Store) UpdateConversation(ctx context.Context, c chat.Conversation, touch bool) error {
 	_, err := s.db.Exec(ctx, `
 		UPDATE conversations SET name = @name, avatar_key = @avatar_key, owner_id = @owner_id, max_seq = @max_seq,
-			msg_count = @msg_count, member_count = @member_count, silence_all = @silence_all,
+			msg_count = @msg_count, member_count = @member_count, silence_all = @silence_all, attributes = @attributes,
 			updated_at = CASE WHEN @touch THEN greatest(now(), updated_at) ELSE updated_at END
 		WHERE id = @id`, cask.Args{
 		"id": c.ID, "name": c.Name, "avatar_key": c.AvatarKey, "owner_id": c.OwnerID, "max_seq": c.MaxSeq,
 		"msg_count": c.MsgCount, "member_count": c.MemberCount, "silence_all": c.SilenceAll, "touch": touch,
+		"attributes": attributesArg(c.Attributes),
 	})
 	return err
 }
@@ -306,8 +326,12 @@ func (s *Store) Unhide(ctx context.Context, conversation int64) error {
 	return err
 }
 
-func (s *Store) Views(ctx context.Context, app, user string, order chats.ListOrder, after *chats.ViewPosition, limit int) ([]chat.View, error) {
-	args := cask.Args{"app": app, "u": user, "limit": limit, "after": after != nil, "at": time.Time{}, "id": int64(0), "pinned": false, "pin": time.Time{}}
+func (s *Store) Views(ctx context.Context, app, user string, order chats.ListOrder, filter *chats.AttributeFilter, after *chats.ViewPosition, limit int) ([]chat.View, error) {
+	args := cask.Args{"app": app, "u": user, "limit": limit, "after": after != nil, "at": time.Time{}, "id": int64(0), "pinned": false, "pin": time.Time{},
+		"filtered": filter != nil, "key": "", "value": ""}
+	if filter != nil {
+		args["key"], args["value"] = filter.Key, filter.Value
+	}
 	if after != nil {
 		args["at"], args["id"] = after.UpdatedAt, after.ID
 		args["pinned"], args["pin"] = !after.PinnedAt.IsZero(), after.PinnedAt
@@ -327,6 +351,7 @@ func (s *Store) Views(ctx context.Context, app, user string, order chats.ListOrd
 		SELECT `+columns("c", "c__", conversationNames)+`, `+columns("m", "m__", memberNames)+`
 		FROM members m JOIN conversations c ON c.id = m.conversation_id
 		WHERE m.app_id = @app AND m.user_id = @u AND NOT m.hidden AND (NOT @after OR `+where+`)
+			AND (NOT @filtered OR c.attributes->>@key::TEXT = @value::TEXT)
 		ORDER BY `+by+` LIMIT @limit`, args)
 	views := make([]chat.View, len(rows))
 	for i, r := range rows {

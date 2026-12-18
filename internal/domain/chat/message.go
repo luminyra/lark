@@ -68,6 +68,9 @@ const (
 	// SilenceChanged tells that the owner silenced the group, or let it
 	// speak again.
 	SilenceChanged SystemType = 8
+	// AttributesChanged tells that the app's backend changed the
+	// conversation's attributes.
+	AttributesChanged SystemType = 9
 )
 
 // SystemEvent is the content of a System message.
@@ -80,6 +83,9 @@ type SystemEvent struct {
 	Role      Role       `json:"role,omitempty"`
 	// SilenceAll is the group's setting after a SilenceChanged.
 	SilenceAll bool `json:"silence_all,omitempty"`
+	// Attributes are every attribute of the conversation after an
+	// AttributesChanged.
+	Attributes map[string]string `json:"attributes,omitempty"`
 }
 
 // Content is what a message says. Which fields are set depends on its kind.
@@ -121,6 +127,9 @@ type Message struct {
 	// ReplyToSeq is the earlier message of the conversation that this one
 	// answers, 0 for none. Only messages that members send reply.
 	ReplyToSeq int64
+	// StreamID is the stream that this message finished, 0 for a message
+	// sent at once.
+	StreamID int64
 	// MsgCount is the conversation's MsgCount after this message.
 	MsgCount  int64
 	Recalled  bool
@@ -154,8 +163,8 @@ type Draft struct {
 // Validate checks a draft against limits, and that its attachments lie
 // under prefix, the object keys of its conversation.
 func (d Draft) Validate(limits Limits, prefix string) error {
-	if d.ClientMsgID == "" || len(d.ClientMsgID) > MaxClientMsgID || strings.ContainsFunc(d.ClientMsgID, isSpaceOrControl) {
-		return Invalid("client_msg_id", "client_msg_id must be 1 to 64 characters without spaces")
+	if err := CheckClientMsgID(d.ClientMsgID); err != nil {
+		return err
 	}
 	c := d.Content
 	if c.System != nil {

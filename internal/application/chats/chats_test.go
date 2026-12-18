@@ -80,6 +80,7 @@ type events struct {
 	changes  []chats.ChangeEvent
 	notices  []chats.NotifyEvent
 	typing   []chats.TypingEvent
+	streams  []chats.StreamEvent
 	forgot   []string
 }
 
@@ -126,6 +127,16 @@ func (e *events) Typing(_ context.Context, t chats.TypingEvent) error {
 	return nil
 }
 
+func (e *events) Stream(_ context.Context, st chats.StreamEvent) error {
+	if err := e.f.fail(); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.streams = append(e.streams, st)
+	return nil
+}
+
 func (e *events) Forget(_ context.Context, app, user string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -143,7 +154,7 @@ func (wordFilter) Check(text string) (string, error) {
 	if strings.Contains(text, "bad") {
 		return "", chat.ErrRejected
 	}
-	return text, nil
+	return strings.ReplaceAll(text, "darn", "****"), nil
 }
 
 type bucket struct{ f *injector }

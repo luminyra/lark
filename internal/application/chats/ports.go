@@ -75,8 +75,9 @@ type Store interface {
 	// Unhide shows a conversation again to the members who hid it.
 	Unhide(ctx context.Context, conversation int64) error
 	// Views reads up to limit of the user's conversations that they did not
-	// hide, most recently updated first, after the given position, if any.
-	Views(ctx context.Context, app, user string, order ListOrder, after *ViewPosition, limit int) ([]chat.View, error)
+	// hide, most recently updated first, after the given position, if any,
+	// and with the attribute of filter, if any.
+	Views(ctx context.Context, app, user string, order ListOrder, filter *AttributeFilter, after *ViewPosition, limit int) ([]chat.View, error)
 	// Summaries reads the summary of each of views, which are one user's,
 	// in as many queries whatever their number.
 	Summaries(ctx context.Context, views []chat.View) ([]chat.Summary, error)
@@ -141,6 +142,33 @@ type Store interface {
 	// database's time.
 	PutDirectAccess(ctx context.Context, a chat.DirectAccess) (chat.DirectAccess, error)
 
+	// InsertStream inserts a new stream, unless the sender has one of its
+	// client ID in the conversation, and reports whether it did.
+	InsertStream(ctx context.Context, st chat.Stream) (bool, error)
+	// LockStream reads a stream of a conversation and locks it until the
+	// transaction ends, so that its appends take turns. It fails with
+	// chat.ErrStreamNotFound.
+	LockStream(ctx context.Context, conversation, id int64) (chat.Stream, error)
+	// Stream reads a stream of a conversation, or fails with
+	// chat.ErrStreamNotFound.
+	Stream(ctx context.Context, conversation, id int64) (chat.Stream, error)
+	// StreamByClientID finds a sender's stream by the client ID of its
+	// message, or fails with chat.ErrStreamNotFound.
+	StreamByClientID(ctx context.Context, conversation int64, sender, clientID string) (chat.Stream, error)
+	// UpdateStream writes the text, next index, state, seq and expiry of
+	// st.
+	UpdateStream(ctx context.Context, st chat.Stream) error
+	// LiveStreams reads the streams of a conversation that are active and
+	// not idle past now, the oldest first; with sender set, that sender's
+	// alone.
+	LiveStreams(ctx context.Context, conversation int64, sender string, now time.Time) ([]chat.Stream, error)
+	// IdleStreams reads up to limit active streams of any conversation
+	// that are idle past now and locks them, skipping those that another
+	// transaction holds.
+	IdleStreams(ctx context.Context, now time.Time, limit int) ([]chat.Stream, error)
+	// DeleteStreamsBefore deletes the ended streams last changed before t.
+	DeleteStreamsBefore(ctx context.Context, t time.Time) (int64, error)
+
 	// PutUser records a user's display name, from ward.
 	PutUser(ctx context.Context, app, user, name string) error
 	// UserName returns a user's display name, or "".
@@ -171,6 +199,11 @@ type ViewPosition struct {
 	PinnedAt time.Time `json:",omitzero"`
 }
 
+// AttributeFilter keeps the conversations whose attribute Key is Value.
+type AttributeFilter struct {
+	Key, Value string
+}
+
 // IDs issues unique, time-ordered IDs, as ordo.Generator does.
 type IDs interface {
 	Next() (int64, error)
@@ -186,6 +219,10 @@ type Events interface {
 	Receipt(ctx context.Context, e ReceiptEvent) error
 	// Changes tells users that their change logs grew.
 	Changes(ctx context.Context, e ChangeEvent) error
+	// Stream tells the members' connected devices that a stream grew,
+	// started or ended. It is not stored for them: a device that misses
+	// it reads the stream.
+	Stream(ctx context.Context, e StreamEvent) error
 }
 
 // Feed stages the events that other backends hear of, in the transaction

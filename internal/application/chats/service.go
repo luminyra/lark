@@ -37,7 +37,14 @@ type Options struct {
 	Feed Feed
 
 	Limits chat.Limits
-	Groups chat.GroupRules
+	// Attributes bound the attributes of conversations.
+	Attributes chat.AttributeLimits
+	// Streams are the rules of streams.
+	Streams StreamRules
+	// AppendLimit bounds how often a user appends to streams; nil does
+	// not.
+	AppendLimit Limiter
+	Groups      chat.GroupRules
 	// Apps are the rules of each app; an app without an entry has the
 	// zero AppPolicy, lark's behaviour before apps had rules.
 	Apps map[string]AppPolicy
@@ -94,6 +101,19 @@ type AppPolicy struct {
 	AdminAdditions bool
 }
 
+// StreamRules are the operator's rules of streams.
+type StreamRules struct {
+	// IdleTimeout is how long a stream stays active after its last start
+	// or append.
+	IdleTimeout time.Duration
+	// Retention is how long an ended stream stays readable, and a retry of
+	// its operations answers as before.
+	Retention time.Duration
+	// MaxActive bounds the active streams of one sender in one
+	// conversation.
+	MaxActive int
+}
+
 // Service runs lark's use cases.
 type Service struct {
 	o Options
@@ -111,6 +131,12 @@ func New(o Options) (*Service, error) {
 	o.SyncMargin = cmp.Or(o.SyncMargin, time.Minute)
 	o.SyncRetention = cmp.Or(o.SyncRetention, 30*24*time.Hour)
 	o.TypingTTL = cmp.Or(o.TypingTTL, 6*time.Second)
+	o.Attributes.MaxCount = cmp.Or(o.Attributes.MaxCount, 16)
+	o.Attributes.MaxKeyBytes = cmp.Or(o.Attributes.MaxKeyBytes, 64)
+	o.Attributes.MaxValueBytes = cmp.Or(o.Attributes.MaxValueBytes, 512)
+	o.Streams.IdleTimeout = cmp.Or(o.Streams.IdleTimeout, time.Minute)
+	o.Streams.Retention = cmp.Or(o.Streams.Retention, time.Hour)
+	o.Streams.MaxActive = cmp.Or(o.Streams.MaxActive, 4)
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -156,8 +182,12 @@ func (s *Service) post(ctx context.Context, c *chat.Conversation, m chat.Message
 	if err := s.o.Store.UpdateConversation(ctx, *c, true); err != nil {
 		return chat.Message{}, err
 	}
-	if err := s.o.Store.Unhide(ctx, c.ID); err != nil {
-		return chat.Message{}, err
+	// The backend's metadata changing is no news to show a hidden
+	// conversation again for.
+	if sys := m.Content.System; sys == nil || sys.Type != chat.AttributesChanged {
+		if err := s.o.Store.Unhide(ctx, c.ID); err != nil {
+			return chat.Message{}, err
+		}
 	}
 	event := MessageEvent{App: c.App, Type: c.Type, Message: m, Session: session, Also: also}
 	if m.Kind.Counts() {

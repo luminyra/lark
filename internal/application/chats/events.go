@@ -99,3 +99,24 @@ type TypingEvent struct {
 	Expires        time.Time
 	Users          []string
 }
+
+// StreamEvent tells the members of a conversation that a stream grew,
+// with Delta, or started or ended, without. The session it came from, if
+// any, is left out.
+type StreamEvent struct {
+	App     string                `json:"app"`
+	Type    chat.ConversationType `json:"type"`
+	Session string                `json:"session,omitempty"`
+	// Stream is the stream after the change, without its text.
+	Stream chat.Stream  `json:"stream"`
+	Delta  *StreamDelta `json:"delta,omitempty"`
+}
+
+// StreamDelta is how a stream's text, as the word filter lets the members
+// see it, grew: Text follows what they had, or, with Replace, is the whole
+// of it.
+type StreamDelta struct {
+	Index   int    `json:"index"`
+	Text    string `json:"text,omitempty"`
+	Replace bool   `json:"replace,omitempty"`
+}

@@ -62,3 +62,27 @@ func (s *AdminServer) AddMembers(ctx context.Context, r *chatv1.AdminServiceAddM
 	}
 	return &chatv1.AddMembersResponse{AddedIds: added}, nil
 }
+
+func (s *AdminServer) SetConversationAttributes(ctx context.Context, r *chatv1.SetConversationAttributesRequest) (*chatv1.SetConversationAttributesResponse, error) {
+	admin, err := s.Auth.Admin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	attributes, seq, err := s.Chats.SetAttributes(ctx, admin, r.GetConversationId(), r.GetSet(), r.GetRemove())
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.SetConversationAttributesResponse{Attributes: attributes, Seq: seq}, nil
+}
+
+func (s *AdminServer) GetConversationAttributes(ctx context.Context, r *chatv1.GetConversationAttributesRequest) (*chatv1.GetConversationAttributesResponse, error) {
+	admin, err := s.Auth.Admin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	attributes, err := s.Chats.Attributes(ctx, admin, r.GetConversationId())
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.GetConversationAttributesResponse{Attributes: attributes}, nil
+}

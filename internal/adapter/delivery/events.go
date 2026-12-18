@@ -21,6 +21,7 @@ const (
 	TopicMessage   = "lark.message"
 	TopicReceipt   = "lark.receipt"
 	TopicChange    = "lark.change"
+	TopicStream    = "lark.stream"
 	TopicNotify    = "lark.notify"
 	TopicPushRetry = "lark.push.retry"
 )
@@ -91,4 +92,11 @@ func (e Events) Receipt(ctx context.Context, r chats.ReceiptEvent) error {
 
 func (e Events) Changes(ctx context.Context, c chats.ChangeEvent) error {
 	return e.stage(ctx, TopicChange, c.ConversationID, c)
+}
+
+// Stream stages a stream's frames in the lane of its conversation, so that
+// its deltas, its end and the message that finishing it posts reach each
+// device in the order they committed.
+func (e Events) Stream(ctx context.Context, s chats.StreamEvent) error {
+	return e.stage(ctx, TopicStream, s.Stream.ConversationID, s)
 }

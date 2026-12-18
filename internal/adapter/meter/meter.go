@@ -41,7 +41,7 @@ func New(mp metric.MeterProvider) *Metrics {
 	m.push, _ = meter.Int64Counter("lark.push.results",
 		metric.WithDescription("Push notifications sent, by provider and status: sent, unregistered, retryable or failed."))
 	m.skipped, _ = meter.Int64Counter("lark.push.skipped",
-		metric.WithDescription("Recipients of a message who got no push notification, by reason: online, muted or no_targets."))
+		metric.WithDescription("Recipients of a message who got no push notification, by reason: online, muted, machine or no_targets."))
 	m.sync, _ = meter.Float64Histogram("lark.sync.duration", metric.WithUnit("s"),
 		metric.WithDescription("Duration of syncs by transport and result."),
 		metric.WithExplicitBucketBoundaries(0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5))

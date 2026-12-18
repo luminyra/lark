@@ -85,6 +85,8 @@ func (f *Frames) Publish(ctx context.Context, msgs ...dove.Message) error {
 			err = f.receipt(ctx, msg.Payload)
 		case TopicChange:
 			err = f.change(ctx, msg.Payload)
+		case TopicStream:
+			err = f.stream(ctx, msg.Payload)
 		default:
 			err = dove.Permanent(fmt.Errorf("delivery: unknown topic %q", msg.Topic))
 		}
@@ -285,6 +287,47 @@ func (f *Frames) change(ctx context.Context, payload []byte) error {
 		return err
 	}
 	return f.deliver(ctx, "change", frame, targets(e.App, e.Users, e.Actor, e.Session))
+}
+
+// stream delivers a stream's delta, or its start or end, to the members'
+// connections but the session it came from. Deltas go to conversations up
+// to FullPushLimit members alone, as typing notices do: the members of a
+// larger one hear that a stream started and ended, and read its text when
+// they show it.
+func (f *Frames) stream(ctx context.Context, payload []byte) error {
+	e, err := decode[chats.StreamEvent](payload)
+	if err != nil {
+		return err
+	}
+	members, err := f.Members.Members(ctx, e.Stream.ConversationID)
+	if err != nil {
+		return err
+	}
+	if e.Delta != nil && len(members) > cmp.Or(f.FullPushLimit, DefaultFullPushLimit) {
+		return nil
+	}
+	users := make([]string, len(members))
+	for i, m := range members {
+		users[i] = m.UserID
+	}
+	if len(users) == 0 {
+		return nil
+	}
+	var frame moor.Frame
+	name := "stream"
+	if d := e.Delta; d != nil {
+		name = "delta"
+		frame, err = Frame(chatv1.Command_COMMAND_STREAM_DELTA, &chatv1.StreamDelta{
+			ConversationId: e.Stream.ConversationID, StreamId: e.Stream.ID, SenderId: e.Stream.SenderID,
+			Index: wire.Index(d.Index), Text: d.Text, Replace: d.Replace, ExpireTime: wire.Timestamp(e.Stream.ExpiresAt),
+		})
+	} else {
+		frame, err = Frame(chatv1.Command_COMMAND_STREAM_NOTICE, &chatv1.StreamNotice{Stream: wire.Stream(e.Stream)})
+	}
+	if err != nil {
+		return err
+	}
+	return f.deliver(ctx, name, frame, targets(e.App, users, e.Stream.SenderID, e.Session))
 }
 
 // Typing implements chats.Typing: typing notices are not stored, so they

@@ -14,6 +14,9 @@ CREATE TABLE conversations (
     member_count INTEGER NOT NULL DEFAULT 0,
     -- The owner silenced the whole group, leaving it to the owner and admins.
     silence_all  BOOLEAN NOT NULL DEFAULT false,
+    -- The app backend's key/value metadata of the conversation, a JSON
+    -- object of strings, which ListConversations filters on.
+    attributes   JSONB NOT NULL DEFAULT '{}',
     created_at   TIMESTAMPTZ NOT NULL,
     -- The database's time of the last message or change, which sync
     -- watermarks compare with.
@@ -72,6 +75,8 @@ CREATE TABLE messages (
     -- The message this one answers, by its seq in the same conversation; 0
     -- for none. Mentions need no column: they are part of content.
     reply_to_seq    BIGINT NOT NULL DEFAULT 0,
+    -- The stream that this message finished, 0 for one sent at once.
+    stream_id       BIGINT NOT NULL DEFAULT 0,
     msg_count       BIGINT NOT NULL,
     recalled        BOOLEAN NOT NULL DEFAULT false,
     edited_at       TIMESTAMPTZ NULL,
@@ -83,6 +88,38 @@ CREATE UNIQUE INDEX messages_client ON messages (conversation_id, sender_id, cli
 CREATE INDEX messages_edits ON messages (conversation_id, target_seq, kind) WHERE target_seq > 0;
 CREATE INDEX messages_attachment ON messages (conversation_id, (content->'attachment'->>'key')) WHERE NOT recalled AND content->'attachment'->>'key' IS NOT NULL;
 CREATE INDEX messages_thumbnail ON messages (conversation_id, (content->'attachment'->>'thumbnail_key')) WHERE NOT recalled AND content->'attachment'->>'thumbnail_key' IS NOT NULL;
+
+-- Messages that their senders write a piece at a time. A stream takes no
+-- seq: finishing it posts its text as a message, whose seq it records.
+-- Ended streams stay for streams.retention, so that retries answer as
+-- before.
+CREATE TABLE streams (
+    id              BIGINT PRIMARY KEY,
+    conversation_id BIGINT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+    app_id          TEXT NOT NULL,
+    sender_id       TEXT NOT NULL,
+    -- The client_msg_id of the message that finishing posts.
+    client_msg_id   TEXT NOT NULL,
+    -- What the sender appended, before the word filter.
+    text            TEXT NOT NULL DEFAULT '',
+    -- The index of the next piece; an append of another index is a retry
+    -- or out of order.
+    next_index      INTEGER NOT NULL DEFAULT 0,
+    -- 1 active, 2 finished, 3 aborted, 4 expired, 5 rejected.
+    state           SMALLINT NOT NULL,
+    seq             BIGINT NOT NULL DEFAULT 0,
+    reply_to_seq    BIGINT NOT NULL DEFAULT 0,
+    mentions        JSONB NOT NULL DEFAULT '[]',
+    mention_all     BOOLEAN NOT NULL DEFAULT false,
+    created_at      TIMESTAMPTZ NOT NULL,
+    updated_at      TIMESTAMPTZ NOT NULL,
+    -- An active stream ends as expired once this passes without an append.
+    expires_at      TIMESTAMPTZ NOT NULL
+);
+CREATE UNIQUE INDEX streams_client ON streams (conversation_id, sender_id, client_msg_id);
+CREATE INDEX streams_active ON streams (conversation_id, created_at) WHERE state = 1;
+CREATE INDEX streams_expiry ON streams (expires_at) WHERE state = 1;
+CREATE INDEX streams_ended ON streams (updated_at) WHERE state <> 1;
 
 -- Each user's change log, numbered per user.
 CREATE TABLE user_changes (

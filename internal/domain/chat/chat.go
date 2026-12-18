@@ -68,6 +68,9 @@ type Conversation struct {
 	UpdatedAt time.Time
 	// SilenceAll leaves speaking in a group to its owner and admins.
 	SilenceAll bool
+	// Attributes are the app backend's metadata of the conversation, such
+	// as agent=helper; nil when it has none.
+	Attributes map[string]string
 }
 
 // IsGroup reports whether c is a group.

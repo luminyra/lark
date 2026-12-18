@@ -83,6 +83,7 @@ func conversation(c chat.Conversation) *chatv1.Conversation {
 		ConversationId: c.ID, Type: chatv1.ConversationType(c.Type), Name: c.Name, AvatarKey: c.AvatarKey,
 		OwnerId: c.OwnerID, MaxSeq: c.MaxSeq, MemberCount: count32(c.MemberCount),
 		CreateTime: Timestamp(c.CreatedAt), UpdateTime: Timestamp(c.UpdatedAt), SilenceAll: c.SilenceAll,
+		Attributes: c.Attributes,
 	}
 }
 
@@ -100,7 +101,7 @@ func Activity(c chat.Conversation) *chatv1.ConversationActivity {
 	return &chatv1.ConversationActivity{
 		ConversationId: c.ID, MaxSeq: c.MaxSeq, Type: chatv1.ConversationType(c.Type), Name: c.Name,
 		AvatarKey: c.AvatarKey, OwnerId: c.OwnerID, MemberCount: count32(c.MemberCount), UpdateTime: Timestamp(c.UpdatedAt),
-		SilenceAll: c.SilenceAll,
+		SilenceAll: c.SilenceAll, Attributes: c.Attributes,
 	}
 }
 
@@ -124,7 +125,7 @@ func Message(m chat.Message) *chatv1.Message {
 		MessageId: m.ID, ConversationId: m.ConversationID, Seq: m.Seq, SenderId: m.SenderID,
 		Kind: chatv1.MessageKind(m.Kind), ClientMsgId: m.ClientMsgID, Text: m.Content.Text,
 		TargetSeq: m.TargetSeq, CreateTime: Timestamp(m.CreatedAt), EditTime: Timestamp(m.EditedAt), Recalled: m.Recalled,
-		Mentions: m.Content.Mentions, MentionAll: m.Content.MentionAll, ReplyToSeq: m.ReplyToSeq,
+		Mentions: m.Content.Mentions, MentionAll: m.Content.MentionAll, ReplyToSeq: m.ReplyToSeq, StreamId: m.StreamID,
 	}
 	if a := m.Content.Attachment; a != nil {
 		pb.Attachment = &chatv1.Attachment{
@@ -138,7 +139,7 @@ func Message(m chat.Message) *chatv1.Message {
 	if e := m.Content.System; e != nil {
 		pb.System = &chatv1.SystemEvent{
 			Type: chatv1.SystemEventType(e.Type), ActorId: e.ActorID, UserIds: e.UserIDs, Name: e.Name,
-			AvatarKey: e.AvatarKey, Role: chatv1.Role(e.Role), SilenceAll: e.SilenceAll,
+			AvatarKey: e.AvatarKey, Role: chatv1.Role(e.Role), SilenceAll: e.SilenceAll, Attributes: e.Attributes,
 		}
 	}
 	return pb
@@ -269,4 +270,54 @@ func SilenceUntil(r *chatv1.SetMemberSilenceRequest) (time.Time, error) {
 		return r.GetUntil().AsTime(), nil
 	}
 	return time.Time{}, chat.Invalid("until", "set until, or clear, but not both")
+}
+
+// Index converts a stream's piece index, kept within the API's int32.
+func Index(i int) int32 { return count32(i) }
+
+// Stream converts a stream.
+func Stream(s chat.Stream) *chatv1.Stream {
+	pb := &chatv1.Stream{
+		StreamId: s.ID, ConversationId: s.ConversationID, SenderId: s.SenderID, ClientMsgId: s.ClientMsgID,
+		Text: s.Text, NextIndex: count32(s.NextIndex), State: chatv1.StreamState(s.State), Seq: s.Seq,
+		ReplyToSeq: s.ReplyToSeq, Mentions: s.Mentions, MentionAll: s.MentionAll, CreateTime: Timestamp(s.CreatedAt),
+	}
+	if s.State == chat.StreamActive {
+		pb.ExpireTime = Timestamp(s.ExpiresAt)
+	}
+	return pb
+}
+
+// Streams converts streams.
+func Streams(list []chat.Stream) []*chatv1.Stream {
+	out := make([]*chatv1.Stream, len(list))
+	for i, s := range list {
+		out[i] = Stream(s)
+	}
+	return out
+}
+
+// StreamInput returns the stream that a request starts.
+func StreamInput(r *chatv1.StartStreamRequest) chats.StreamInput {
+	return chats.StreamInput{
+		ConversationID: r.GetConversationId(), ClientMsgID: r.GetClientMsgId(),
+		Mentions: r.GetMentions(), MentionAll: r.GetMentionAll(), ReplyToSeq: r.GetReplyToSeq(),
+	}
+}
+
+// Filter returns the attribute filter of a list request, nil for none. A
+// key without a value, or a value without a key, is a filter that
+// ListViews refuses.
+func Filter(r *chatv1.ListConversationsRequest) *chats.AttributeFilter {
+	if r.GetAttributeKey() == "" && r.GetAttributeValue() == "" {
+		return nil
+	}
+	return &chats.AttributeFilter{Key: r.GetAttributeKey(), Value: r.GetAttributeValue()}
+}
+
+// Appended converts a stream after an append.
+func Appended(a chats.Appended) *chatv1.AppendStreamResponse {
+	return &chatv1.AppendStreamResponse{
+		NextIndex: count32(a.Stream.NextIndex), Duplicate: a.Duplicate, ExpireTime: Timestamp(a.Stream.ExpiresAt),
+	}
 }

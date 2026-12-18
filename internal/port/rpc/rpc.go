@@ -65,6 +65,10 @@ var statuses = map[string]trans.Code{
 	"LARK_ACCESS_CONFLICT":        trans.Aborted,
 	"LARK_MEMBER_SILENCED":        trans.PermissionDenied,
 	"LARK_GROUP_SILENCED":         trans.PermissionDenied,
+	"LARK_STREAM_NOT_FOUND":       trans.NotFound,
+	"LARK_STREAM_ENDED":           trans.FailedPrecondition,
+	"LARK_STREAM_OUT_OF_ORDER":    trans.Aborted,
+	"LARK_TOO_MANY_STREAMS":       trans.ResourceExhausted,
 }
 
 // ToPublic turns lark's domain errors into trans errors, whose reason is
@@ -356,6 +360,7 @@ func (s *Server) ListConversations(ctx context.Context, r *chatv1.ListConversati
 	}
 	views, next, err := s.Chats.ListViews(ctx, caller, chats.ListQuery{
 		Size: int(r.GetPageSize()), Token: r.GetPageToken(), Order: wire.Order(r.GetOrder()), Summary: r.GetIncludeSummary(),
+		Filter: wire.Filter(r),
 	})
 	if err != nil {
 		return nil, err
@@ -513,4 +518,79 @@ func (s *Server) GetDownloadURL(ctx context.Context, r *chatv1.GetDownloadURLReq
 		return nil, err
 	}
 	return &chatv1.GetDownloadURLResponse{Url: url, ExpireTime: wire.Timestamp(expires)}, nil
+}
+
+func (s *Server) StartStream(ctx context.Context, r *chatv1.StartStreamRequest) (*chatv1.StartStreamResponse, error) {
+	caller, err := s.Auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	st, duplicate, err := s.Chats.StartStream(ctx, caller, wire.StreamInput(r))
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.StartStreamResponse{Stream: wire.Stream(st), Duplicate: duplicate}, nil
+}
+
+func (s *Server) AppendStream(ctx context.Context, r *chatv1.AppendStreamRequest) (*chatv1.AppendStreamResponse, error) {
+	caller, err := s.Auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.Chats.AppendStream(ctx, caller, r.GetConversationId(), r.GetStreamId(), int(r.GetIndex()), r.GetText())
+	if err != nil {
+		return nil, err
+	}
+	return wire.Appended(a), nil
+}
+
+func (s *Server) FinishStream(ctx context.Context, r *chatv1.FinishStreamRequest) (*chatv1.FinishStreamResponse, error) {
+	caller, err := s.Auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m, duplicate, err := s.Chats.FinishStream(ctx, caller, r.GetConversationId(), r.GetStreamId(), int(r.GetNextIndex()))
+	if err != nil {
+		return nil, err
+	}
+	if !duplicate {
+		s.Metrics.Sent(ctx, KindName(m.Kind), "http")
+	}
+	return &chatv1.FinishStreamResponse{Message: wire.Message(m), Duplicate: duplicate}, nil
+}
+
+func (s *Server) AbortStream(ctx context.Context, r *chatv1.AbortStreamRequest) (*chatv1.Stream, error) {
+	caller, err := s.Auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	st, err := s.Chats.AbortStream(ctx, caller, r.GetConversationId(), r.GetStreamId())
+	if err != nil {
+		return nil, err
+	}
+	return wire.Stream(st), nil
+}
+
+func (s *Server) ListStreams(ctx context.Context, r *chatv1.ListStreamsRequest) (*chatv1.ListStreamsResponse, error) {
+	caller, err := s.Auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.Chats.Streams(ctx, caller, r.GetConversationId())
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.ListStreamsResponse{Streams: wire.Streams(list)}, nil
+}
+
+func (s *Server) GetStream(ctx context.Context, r *chatv1.GetStreamRequest) (*chatv1.Stream, error) {
+	caller, err := s.Auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	st, err := s.Chats.GetStream(ctx, caller, r.GetConversationId(), r.GetStreamId())
+	if err != nil {
+		return nil, err
+	}
+	return wire.Stream(st), nil
 }

@@ -637,3 +637,105 @@ func TestFramesKeepToFloors(t *testing.T) {
 		t.Fatalf("%+v, %v", r.got, err)
 	}
 }
+
+// askedCache records whose targets it was asked for.
+type askedCache struct {
+	*cache
+	asked []string
+}
+
+func (c *askedCache) Get(ctx context.Context, app, user string) ([]ward.Target, error) {
+	c.asked = append(c.asked, user)
+	return c.cache.Get(ctx, app, user)
+}
+
+func TestPushSkipsMachines(t *testing.T) {
+	s := &store{conv: chat.Conversation{ID: 1, Type: chat.Group, Name: "Team"}, members: members("a", "b", "machine_1", "agent:helper")}
+	c := &askedCache{cache: &cache{targets: map[string][]ward.Target{"b": {{SessionID: "s1", Provider: "fcm", Token: "t1"}}}}}
+	b := &sender{}
+	var staged []dove.Message
+	p := newPush(s, nil, b, &unregisterer{}, &staged)
+	p.Targets, p.Machines = c, chat.Machines{chat.MachinePrefix, "agent:"}
+	// Mentioning a machine does not notify it either.
+	event := notice{App: "app", ConversationID: 1, Seq: 2, SenderID: "a", Kind: chat.Text, Mentions: []string{"agent:helper"}}
+	if err := p.Publish(t.Context(), msg(t, TopicNotify, event)); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(c.asked, []string{"b"}) || len(b.targets) != 1 || b.targets[0].Token != "t1" {
+		t.Fatalf("asked for %v, sent to %v", c.asked, b.targets)
+	}
+}
+
+func TestStreamFrames(t *testing.T) {
+	r := &router{}
+	s := &store{members: members("a", "b", "c")}
+	l := &locator{routes: []moor.Route{{User: "app:b", Session: "b1"}, {User: "app:c", Session: "c1"}, {User: "app:a", Session: "a2"}}}
+	f := &Frames{Router: r, Locator: l, Members: s, FullPushLimit: 3, Metrics: meter.New(nil)}
+	ctx := t.Context()
+	expires := time.Unix(2000, 0).UTC()
+	st := chat.Stream{ID: 9, ConversationID: 1, SenderID: "a", ClientMsgID: "s1", State: chat.StreamActive, NextIndex: 2, ExpiresAt: expires}
+
+	e := chats.StreamEvent{App: "app", Type: chat.Group, Session: "a1", Stream: st, Delta: &chats.StreamDelta{Index: 1, Text: "lo", Replace: true}}
+	if err := f.Publish(ctx, msg(t, TopicStream, e)); err != nil {
+		t.Fatal(err)
+	}
+	got := r.got[0]
+	var delta chatv1.StreamDelta
+	if err := proto.Unmarshal(got.frame.Payload, &delta); err != nil || got.frame.Command != uint32(chatv1.Command_COMMAND_STREAM_DELTA) {
+		t.Fatalf("delta frame %+v: %v", got.frame, err)
+	}
+	if delta.GetStreamId() != 9 || delta.GetConversationId() != 1 || delta.GetSenderId() != "a" || delta.GetIndex() != 1 || delta.GetText() != "lo" ||
+		!delta.GetReplace() || !delta.GetExpireTime().AsTime().Equal(expires) {
+		t.Fatalf("delta %v", &delta)
+	}
+	// Every member, the sender's other sessions included, but the session
+	// that appended.
+	if len(got.targets) != 3 || got.targets[0].User != "app:a" || got.targets[0].Except != "a1" {
+		t.Fatalf("targets %+v", got.targets)
+	}
+
+	e.Delta, e.Stream.State, e.Stream.Seq = nil, chat.StreamFinished, 7
+	if err := f.Publish(ctx, msg(t, TopicStream, e)); err != nil {
+		t.Fatal(err)
+	}
+	var notice chatv1.StreamNotice
+	if err := proto.Unmarshal(r.got[1].frame.Payload, &notice); err != nil || r.got[1].frame.Command != uint32(chatv1.Command_COMMAND_STREAM_NOTICE) {
+		t.Fatalf("notice frame: %v", err)
+	}
+	if n := notice.GetStream(); n.GetStreamId() != 9 || n.GetState() != chatv1.StreamState_STREAM_STATE_FINISHED || n.GetSeq() != 7 || n.GetClientMsgId() != "s1" {
+		t.Fatalf("notice %v", &notice)
+	}
+
+	// A larger conversation gets the start and end of a stream, not its
+	// deltas.
+	count := len(r.got)
+	s.members = members("a", "b", "c", "d")
+	e.Delta = &chats.StreamDelta{Index: 2, Text: "!"}
+	if err := f.Publish(ctx, msg(t, TopicStream, e)); err != nil || len(r.got) != count {
+		t.Fatalf("a delta to a large group: %v, %d", err, len(r.got)-count)
+	}
+	e.Delta = nil
+	if err := f.Publish(ctx, msg(t, TopicStream, e)); err != nil || len(r.got) != count+1 {
+		t.Fatalf("a notice to a large group: %v", err)
+	}
+	s.members = nil
+	if err := f.Publish(ctx, msg(t, TopicStream, e)); err != nil || len(r.got) != count+1 {
+		t.Fatalf("no members: %v", err)
+	}
+	if err := f.Publish(ctx, dove.Message{Topic: TopicStream, Payload: []byte("{")}); err == nil {
+		t.Error("bad payload")
+	}
+	s.err = errDown
+	if err := f.Publish(ctx, msg(t, TopicStream, e)); !errors.Is(err, errDown) {
+		t.Errorf("store failure: %v", err)
+	}
+
+	var staged []dove.Message
+	pub := publisherFunc(func(_ context.Context, msgs ...dove.Message) error {
+		staged = append(staged, msgs...)
+		return nil
+	})
+	if err := (Events{Frames: pub}).Stream(ctx, e); err != nil || len(staged) != 1 || staged[0].Topic != TopicStream || staged[0].Key != "c:1" {
+		t.Errorf("staged %+v: %v", staged, err)
+	}
+}

@@ -23,6 +23,7 @@ import (
 	"github.com/luminyra/lark/internal/adapter/persistence/migrations"
 	"github.com/luminyra/lark/internal/adapter/ward"
 	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/lark/internal/port/rpc"
 	"github.com/luminyra/lark/internal/port/socket"
 	"github.com/luminyra/moor"
@@ -141,6 +142,7 @@ func registerService(c *ioc.Container) {
 			srv.Serve("delivery", frames),
 			srv.Serve("push", pushes),
 			srv.Worker("housekeeping", func(ctx context.Context) error { return housekeep(ctx, service, cfg.Sync.Housekeeping, logger) }),
+			srv.Worker("streams", func(ctx context.Context) error { return sweepStreams(ctx, service, cfg.Streams.Sweep, logger) }),
 		)
 		if cfg.Events.Enabled {
 			lifecycle.Add(srv.Serve("events", newEventRelay(c)))
@@ -251,6 +253,7 @@ func newRelays(c *ioc.Container) (frames, pushes *outbox.Relay) {
 	})
 	pushes = pushBox.Relay(&delivery.Push{
 		Store: store, Targets: targets, Ward: c.Need[*ward.Client](), Senders: c.Need[senders](), Stage: stagePush,
+		Machines:     chat.Machines(cfg.Users.MachinePrefixes),
 		HidePreviews: cfg.Push.HidePreviews, Texts: cfg.Push.Texts, TTL: cfg.Push.TTL, MaxAttempts: cfg.Push.MaxAttempts,
 		Metrics: metrics, Logger: logger,
 	}, outbox.RelayConfig{
@@ -258,6 +261,30 @@ func newRelays(c *ioc.Container) (frames, pushes *outbox.Relay) {
 		Retry: retries.Retry("push", resil.Retry{Delay: time.Second, MaxDelay: time.Minute}), Claimer: pushBox.Claimer(), Logger: logger,
 	})
 	return frames, pushes
+}
+
+// sweepStreams ends the streams that their senders left idle, every
+// interval, a batch at a time until none is left.
+func sweepStreams(ctx context.Context, service *chats.Service, every time.Duration, logger *slog.Logger) error {
+	const batch = 100
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			for {
+				n, err := service.ExpireStreams(ctx, batch)
+				if err != nil {
+					logger.Warn("idle streams not ended", slog.Any("error", err))
+				}
+				if err != nil || n < batch {
+					break
+				}
+			}
+		}
+	}
 }
 
 func housekeep(ctx context.Context, service *chats.Service, every time.Duration, logger *slog.Logger) error {

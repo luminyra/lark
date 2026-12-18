@@ -106,6 +106,22 @@ strict_mentions = false  # true: mention members only, agents included
 recall_window = "2m"
 edit_window = "24h"
 
+# Key/value metadata that the app's backend keeps on conversations, such
+# as agent = "helper", which members read and filter their lists by.
+[attributes]
+max_count = 16
+max_key_bytes = 64
+max_value_bytes = 512
+
+# Texts that a sender, such as an agent, writes a piece at a time.
+[streams]
+idle_timeout = "1m"  # a stream without an append for this long expires
+sweep = "5s"  # how often each replica expires idle streams
+retention = "1h"  # how long an ended stream stays readable
+max_active = 4  # active streams per sender per conversation
+append_rate = 100  # appends per user per append_window, across replicas; 0 is off
+append_window = "10s"
+
 [filter]
 mode = "off"
 
@@ -122,6 +138,9 @@ send_window = "10s"
 
 [users]
 on_delete = "remove"
+# IDs of members that are machines, such as AI agents, which get no push
+# notifications: ward's machines, and your backend's own agent IDs.
+machine_prefixes = ["machine_"]  # such as ["machine_", "agent:"]
 
 [log]
 level = "info"

@@ -25,6 +25,22 @@ const MaxNameBytes = 200
 // MaxUserID bounds a user ID, as ward's are UUIDs.
 const MaxUserID = 128
 
+// MachinePrefix starts the IDs of ward's machines, such as AI agents and
+// bots, which ward gives the subject machine_<UUID> so that receivers tell
+// them from users, whose IDs are bare UUIDs, without asking ward.
+const MachinePrefix = "machine_"
+
+// Machines are the prefixes of the IDs of principals that are not people:
+// ward's machines, and any IDs an app's backend gives its own agents, such
+// as "agent:". They are members like users, and send, read and are
+// mentioned like them, but have no devices to notify.
+type Machines []string
+
+// Is reports whether id is a machine's.
+func (m Machines) Is(id string) bool {
+	return slices.ContainsFunc(m, func(prefix string) bool { return strings.HasPrefix(id, prefix) })
+}
+
 // CheckName validates a group's name: 1 to MaxNameBytes of UTF-8 after
 // trimming.
 func CheckName(name string) (string, error) {

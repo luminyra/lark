@@ -14,11 +14,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ClearHistory` (`0x0001001a`) clears a member's own history through a seq, with the `CLEARED` change and `Membership.cleared_through`.
 - `SetPinned` (`0x0001001b`), with the `PINNED` change and `Membership.pin_time`; `ListConversations` takes `order = PINNED_FIRST`, whose page tokens start with `p1.`, and `include_summary`, as `GetConversation` does, for the newest readable message's preview and the unread mentions.
 - `messages.strict_mentions` refuses mentions of anyone who is not a member.
-- sdk: `ClientConfig.AdminKey`, `Client.Admin` and `Client.SetDirectAccess`.
+- Conversation attributes: string keys and values that the app's backend keeps on a conversation with `AdminService.SetConversationAttributes` and `GetConversationAttributes`, within `attributes.max_count`, `.max_key_bytes` and `.max_value_bytes`. `Conversation.attributes` shows them to members, `ListConversations` filters by `attribute_key` and `attribute_value`, a change posts an `ATTRIBUTES_CHANGED` system message with `SystemEvent.attributes`, and other backends hear `conversation.attributes_changed` with `ConversationData.attributes`.
+- Streaming messages: `StartStream`, `AppendStream`, `FinishStream`, `AbortStream`, `ListStreams` and `GetStream`, over HTTP, gRPC and pier (`0x0001001c` to `0x00010021`). Pieces are numbered so retried appends land once, devices get `StreamDelta` (`0x00018006`) and `StreamNotice` (`0x00018007`) frames, and finishing posts an ordinary `TEXT` message with `Message.stream_id`, which `message.created` events carry as `streamId`. Idle streams expire. New errors `LARK_STREAM_NOT_FOUND`, `LARK_STREAM_ENDED`, `LARK_STREAM_OUT_OF_ORDER` and `LARK_TOO_MANY_STREAMS`; new settings `streams.idle_timeout`, `.sweep`, `.retention`, `.max_active`, `.append_rate` and `.append_window`.
+- `users.machine_prefixes`, `["machine_"]` by default, names the IDs of members that are machines, such as ward's `machine_<UUID>` subjects and a backend's own `agent:` IDs: they get no push notifications, lark asks ward for no tokens of theirs, and `lark_push_skipped_total` counts them as `machine`.
+- event: `ConversationAttributesChanged`, `ConversationData.Attributes` and `MessageData.StreamID`.
+- sdk: `ClientConfig.AdminKey`, `Client.Admin` and `Client.SetDirectAccess`; `Client.SetAttributes` and `Client.ConversationsWith`; `Client.StartStream` and `Stream`, whose `Append` numbers the pieces, `Finish` and `Abort`.
 
 ### Changed
 
-- **Breaking:** `0001_init` gains the `direct_access` table, `conversations.silence_all` and the members' `silenced_until`, `cleared_through` and `pinned_at`: drop and recreate the database.
+- **Breaking:** `0001_init` gains the `direct_access` and `streams` tables, `conversations.silence_all` and `attributes`, `messages.stream_id` and the members' `silenced_until`, `cleared_through` and `pinned_at`: drop and recreate the database.
 
 ### Fixed
 

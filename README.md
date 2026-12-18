@@ -9,6 +9,9 @@ lark is the message service of an instant messaging platform. It keeps the conve
 - **Sent once.** A client names each message with its own ID. A send retried after a lost answer returns the first message and does not post it again.
 - **Text, pictures, files, voice, video and your own kinds.** Attachments are uploaded straight to an S3-compatible bucket with presigned URLs. A message refers to the attachment by key and never carries the bytes.
 - **Mentions and replies.** A message names the users, or agents, it addresses by ID, or everyone in a group, and may answer an earlier message by its number. Clients and backends read both as fields and never parse `@name` out of the text. A mentioned member gets a push notification even with the conversation muted.
+- **Streaming messages.** A sender, such as an agent, writes a text a piece at a time. The members' connected devices watch it grow, and finishing it posts one ordinary numbered message. Numbered pieces make retried appends land once, and an idle stream expires.
+- **Agents as members.** Members are ward users, ward's machines or IDs your backend gives its agents. Agents send, read and are mentioned like users, but get no push notifications.
+- **Conversation attributes.** The app's backend keeps small key/value metadata on a conversation, such as which agent answers in it. Clients read it and filter their list by it, and changes reach devices in order with the messages.
 - **Recall and edit.** Senders take back a message within `messages.recall_window` and correct a text within `messages.edit_window`. Group moderators recall anything. Both are numbered events, so every device sees them in order.
 - **Read positions and receipts.** Each member has a read position. Unread counts follow from it, and the other side of a direct conversation sees it move.
 - **Incremental sync.** A device keeps an opaque cursor. One call returns what changed for its user since then: joins, removals, mutes, reads on other devices, and the conversations with new messages up to their newest number.
@@ -125,6 +128,16 @@ These are each member's own view of a conversation; the others see no difference
 - `SetPinned` pins a conversation to the top of the member's list at the database's time, or unpins it; pinning again keeps the first time. `ListConversations` with `order` `PINNED_FIRST` lists the pinned first, the most recently pinned first, then the rest by update. Its page tokens start with `p1.`, and neither order takes the other's tokens. A hidden conversation stays out of the list, pinned or not, until a new message shows it again.
 - `include_summary`, on `ListConversations` or `GetConversation`, adds each conversation's `summary`: a preview of the newest message the member may read that nobody recalled, as edited, with a caption, file name or custom fallback text in place of attachments and custom data; and the number of unread messages of others that mention the member, by ID or all at once, each counted once, with the first one's `seq`. A page's summaries take two queries, however long the page.
 
+### Attributes
+
+A conversation has attributes: string keys and values that the app's backend keeps on it, such as `agent=helper` or `topic=billing`. Only the backend changes them, with [AdminService](#adminservice), so users cannot point a conversation at another agent. Every member reads them on `Conversation.attributes`, from `GetConversation`, `ListConversations` and `CreateGroup`, and `ListConversations` with `attribute_key` and `attribute_value` lists only the conversations with that attribute.
+
+- `SetConversationAttributes` adds or replaces the keys in `set` and removes those in `remove`, and returns every attribute afterwards. Keys are 1 to `attributes.max_key_bytes` of ASCII letters, digits, `_`, `-`, `.` and `:`. Values are 1 to `attributes.max_value_bytes` of UTF-8 without control characters. A conversation has at most `attributes.max_count`. A key both set and removed is refused, and so is a change past the limits, whole.
+- A call that changes something posts an `ATTRIBUTES_CHANGED` system message whose `attributes` are all of them after the change, and answers its `seq`. A device replaces its copy with them, in order with the messages, pulled or pushed. The message counts as unread for nobody, notifies nobody and shows no hidden conversation again. A call that changes nothing posts nothing and answers `seq` 0, so a retry is harmless.
+- `GetConversationAttributes` reads them back, such as after a call that timed out. Other backends hear `conversation.attributes_changed`.
+
+Attributes are for routing and display, not secrets: every member reads them.
+
 ## Messages
 
 `SendMessage` takes a `client_msg_id`, which is unique per sender and conversation, a kind and its content:
@@ -152,6 +165,19 @@ The text is the client's own: lark stores it as written, such as `@Ada are you i
 `EditMessage` replaces the text and the mentions together: its `mentions` and `mention_all` become the message's, so an edit without them leaves it mentioning no one. The `EDIT` event carries the new mentions. A reply keeps its `reply_to_seq` through edits, and still points to its message after a recall, which clients show as recalled. A recall erases the mentions with the rest of the content.
 
 A message stores its mentions in its JSON content and its `reply_to_seq` in a column of its own. Messages and events carry both. Push notifications use the mentions. See [Push notifications](#push-notifications) and [Telling other backends](#telling-other-backends).
+
+### Streaming
+
+A stream is a text that its sender writes a piece at a time, such as an agent's answer as a model generates it. The members' connected devices watch it grow. It takes no `seq`, counts as unread for nobody and syncs nowhere until its sender finishes it, which posts its text as an ordinary `TEXT` message:
+
+1. `StartStream` takes a `client_msg_id`, and the `mentions`, `mention_all` and `reply_to_seq` of the final message, and returns the stream with its `stream_id`. Starting again with the same `client_msg_id` returns the same stream and `duplicate`, with the pieces it has, so a sender that crashed resumes it. Starting is a send: the caller must be a member who may speak, in a pair that may talk, within `limits.send_rate`, and the mentions and reply are checked as `SendMessage` checks them. A sender has at most `streams.max_active` active streams in a conversation, or gets `LARK_TOO_MANY_STREAMS`.
+2. `AppendStream` adds `text` as piece `index`, numbered 0, 1, 2, …. An index below the stream's `next_index` is a retry, which changes nothing and answers `duplicate`; one above it fails with `LARK_STREAM_OUT_OF_ORDER`. So a text holds each piece once, in order, however appends are retried. The whole text stays within `messages.max_text_bytes`. Appends count against `streams.append_rate` and renew the stream for `streams.idle_timeout`.
+3. `FinishStream` takes `next_index`, the number of pieces the sender appended, so a stream that lacks one fails with `LARK_STREAM_OUT_OF_ORDER` instead of posting a text with a hole. It posts the message, with the `client_msg_id` and the stream's `stream_id`, checking it as `SendMessage` does, since silence, the pair's access and the members may have changed. Finishing again returns the message and `duplicate`.
+4. `AbortStream` ends it without a message. A stream that nobody appends to for `streams.idle_timeout` expires: whoever touches it next, or the sweep every `streams.sweep`, ends it and tells the devices.
+
+The word filter checks the whole text after each append. With `mask`, devices see the text masked: a piece, or, when masking rewrote what they had, the whole text with `replace`. With `reject`, the append that brings a refused word ends the stream as `REJECTED` and fails with `LARK_CONTENT_REJECTED`. The stored text is the sender's, and every read shows it as members see it.
+
+Devices get each change as a frame, in commit order with the conversation's messages; see [Delivery](#delivery). A `StreamNotice` carries the stream, without its text, when it starts and when it ends: `FINISHED` with the message's `seq`, after the `MessagePush` of that message, or `ABORTED`, `EXPIRED` or `REJECTED`. A `StreamDelta` carries a piece, its `index`, and `expire_time`. A device that comes in mid-stream, or sees an index skip, reads the text so far with `ListStreams`, the conversation's active streams, or `GetStream`, which also reads a stream that ended, for `streams.retention`. A device shows the finished message, which names the stream in `stream_id`, in place of the stream. A stream whose sender leaves the conversation expires; a deleted user's streams are deleted with `users.on_delete: anonymize`.
 
 `SYSTEM`, `RECALL` and `EDIT` are lark's own kinds, and clients never send them. A new recall erases the message’s content and the text of every earlier edit. Downloads require a key referenced by an unrecalled message at or after the member’s join sequence or by the current group picture. Previously issued URLs remain valid until expiry. A recall also removes the attachment reference and posts a `RECALL` event that names it. An edit replaces a text and posts an `EDIT` event. Both events are numbered like messages, so a device that pulls a range sees what happened to it.
 
@@ -189,6 +215,8 @@ Frames are delivered at most once, in commit order per conversation. The replica
 | `ReadReceipt` | `0x00018003` | The other member of a direct conversation, and group members as [above](#unread-counts) |
 | `TypingNotice` | `0x00018004` | The other members, in conversations up to `full_push_limit`. Not stored |
 | `ChangeNotice` | `0x00018005` | The user's own devices, when their change log grows: sync |
+| `StreamDelta` | `0x00018006` | A piece of a [stream](#streaming): the members' connections, the sender's other devices included, except the appending one. In conversations up to `full_push_limit` |
+| `StreamNotice` | `0x00018007` | A stream started or ended, with its state: the same connections, in conversations of any size, whose devices read the text with `GetStream` when they show it |
 
 Sending a 1,000-member group's every message in full would cost 1,000 frames each, most of them to devices that never open the group. Large groups therefore get a small notice per message and devices pull what they show, while small groups, where every member reads along, get the message at once.
 
@@ -198,7 +226,7 @@ Frames are addressed to `<app>:<user>`, the key pier registers each connection u
 
 ## Push notifications
 
-Each recipient's sessions get a notification unless they have a connection with the app in the foreground. The delivery relay decides it from the same lookup of routes that carried the frame, so each device gets the frame, the notification or, connected in the background, both. Muted members get none, unless the message mentions them by ID or with `mention_all`; the sender never does. An edit that adds a mention sends nothing, as edits never notify. A mentioned user who is not a member gets no notification: lark only notifies members.
+Each recipient's sessions get a notification unless they have a connection with the app in the foreground. Members that are machines, whose IDs start with one of `users.machine_prefixes`, get none, mentioned or not, and lark never asks ward for their tokens; see [Agents as members](#agents-as-members). The delivery relay decides it from the same lookup of routes that carried the frame, so each device gets the frame, the notification or, connected in the background, both. Muted members get none, unless the message mentions them by ID or with `mention_all`; the sender never does. An edit that adds a mention sends nothing, as edits never notify. A mentioned user who is not a member gets no notification: lark only notifies members.
 
 - **Tokens** come from ward's push targets, read with the app's secret key and cached for `ward.targets_ttl`, a minute by default. ward's `session.ended` and `session.push_tokens_changed` events drop the user's cached tokens on every replica.
 - **Content** is the sender's name and the text, or a word from `push.texts` for attachments, with the group's name as the title in groups. Set `push.hide_previews` to send `push.texts.hidden` instead.
@@ -206,6 +234,17 @@ Each recipient's sessions get a notification unless they have a connection with 
 - **Failures.** A token that its service reports as unregistered is dropped and reported to ward, which deletes it. A retryable failure is staged again for that token, to be sent after a growing delay, or the delay the service asked for, up to `push.max_attempts` times. The push outbox holds it until then.
 
 Each app configures its own APNs, APNs sandbox, FCM and WNS credentials. A token of a provider the app does not configure gets nothing.
+
+### Agents as members
+
+A member is any ID of the user form, up to 128 bytes without spaces. People are ward users, whose IDs are UUIDs. An agent, a bot or another backend may be a member too, under either of two kinds of ID:
+
+- **ward's machines.** ward gives a machine, such as an AI agent, the subject `machine_<UUID>`, so lark tells it from a user by its ID alone, without asking ward. Its access token, with the app in its audience, calls lark over gRPC and HTTP as a user's does, and over pier when pier accepts it.
+- **Your backend's own IDs**, such as `agent:helper`, which ward does not know. The backend calls as them with the SDK's `As` and a gateway secret.
+
+Both are added with `AdminService.AddMembers`, or by a member who may add, and send, stream, read, mark read and are mentioned like users, `messages.strict_mentions` included. `users.machine_prefixes`, `["machine_"]` by default, names the prefixes of machines' IDs: add your backend's, such as `"agent:"`. Machines get frames on any connection they have but no push notifications, and lark asks ward for no push tokens for them. A machine ID that no prefix matches still gets no notification, since ward has no tokens for it, but costs a lookup of ward per message and counts as `no_targets`.
+
+What ward's `user.deleted` removes is that user alone; agents stay members until the backend or an owner removes them. Push notifications name an agent's messages by its ID, since lark keeps display names from ward's user events alone.
 
 ## Hearing from ward
 
@@ -232,8 +271,9 @@ With `events.enabled`, lark publishes an event to NATS JetStream for each of the
 | `message.edited`, `message.recalled` | A sender edits a text; a sender or moderator recalls a message | `MessageChangeData`: the conversation, the `seq` and `messageId` of the edit or recall itself, `actorId`, `targetSeq`, `at` and, for an edit, the new text in `content` and the new `mentions` and `mentionAll`, which replace the message's |
 | `members.added`, `members.removed`, `members.role_changed` | Users are added to a group; members leave or are removed (`reason` `left` or `removed`); members get another role, a new owner included | `MembersData`: the conversation, the `seq` and `messageId` of the System message, `actorId`, `userIds`, `reason`, `role`, `at` |
 | `conversation.created`, `conversation.updated`, `conversation.disbanded` | A direct conversation or group is created; a group is renamed or gets another picture; a group is disbanded | `ConversationData`: the conversation, `actorId`, `name`, `avatarKey`, `memberIds` of a new conversation, `at`, and the `seq` and `messageId` of the System message where there is one |
+| `conversation.attributes_changed` | The backend changes a conversation's [attributes](#attributes) | `ConversationData`: the conversation, `attributes`, all of them after the change, `at`, and the `seq` and `messageId` of the System message |
 
-Every data starts with `appId`, `conversationId` and `conversationType`, `direct` or `group`. Snowflakes and seqs travel as decimal strings, as in lark's HTTP API, so JavaScript reads them whole; the Go types read them as `int64`. Receipts, typing, mutes and hides are not told: they matter only to the user's own devices. `mentions`, `mentionAll` and `replyToSeq` are left out when empty, and are sent even with `events.include_content` off, so a backend can route a message to the agent it mentions without reading what it says. `MessageData.Mentioned(id)` reports whether a message addresses an ID, directly or with everyone.
+Every data starts with `appId`, `conversationId` and `conversationType`, `direct` or `group`. Snowflakes and seqs travel as decimal strings, as in lark's HTTP API, so JavaScript reads them whole; the Go types read them as `int64`. Receipts, typing, mutes and hides are not told: they matter only to the user's own devices. A message that finished a [stream](#streaming) has `streamId`; a stream's pieces, start and end are not told, only its message. `mentions`, `mentionAll`, `replyToSeq` and `streamId` are left out when empty, and are sent even with `events.include_content` off, so a backend can route a message to the agent it mentions without reading what it says. `MessageData.Mentioned(id)` reports whether a message addresses an ID, directly or with everyone.
 
 ```json
 {
@@ -338,6 +378,12 @@ The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1)
 | `0x00010019` | SetGroupSilence | `SetGroupSilenceRequest` → `Conversation` |
 | `0x0001001a` | ClearHistory | `ClearHistoryRequest` → `ClearHistoryResponse` |
 | `0x0001001b` | SetPinned | `SetPinnedRequest` → `SetPinnedResponse` |
+| `0x0001001c` | StartStream | `StartStreamRequest` → `StartStreamResponse` |
+| `0x0001001d` | AppendStream | `AppendStreamRequest` → `AppendStreamResponse` |
+| `0x0001001e` | FinishStream | `FinishStreamRequest` → `FinishStreamResponse` |
+| `0x0001001f` | AbortStream | `AbortStreamRequest` → `Stream` |
+| `0x00010020` | ListStreams | `ListStreamsRequest` → `ListStreamsResponse` |
+| `0x00010021` | GetStream | `GetStreamRequest` → `Stream` |
 
 `AdminService` is not among them: see [AdminService](#adminservice).
 
@@ -360,13 +406,21 @@ msg, duplicate, err := client.SendText(ctx, lark.Text{
     ConversationID: 7340, ClientMsgID: "reply-12", Text: "Here is the summary.", ReplyToSeq: 12,
 })
 
+// Streaming an agent's answer: each piece is numbered, so retrying a
+// failed Append is safe, and Finish posts the message.
+st, _, err := client.StartStream(ctx, lark.StreamStart{ConversationID: 7340, ClientMsgID: "answer-12", ReplyToSeq: 12})
+for piece := range answer {
+    if err := st.Append(ctx, piece); err != nil { … }
+}
+msg, err = st.Finish(ctx)
+
 // Or as the user whose access token the backend received:
 for m, err := range client.History(lark.AsUser(ctx, token), 7340, 0, true, 50) { … }
 ```
 
-- `Dial` connects over TLS unless `Insecure` is set. `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead: with a discoverer, `Address` may be `disc:///lark`, and [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds tracing, a default deadline, retries of idempotent methods and a breaker. `client.Chat` is the whole `ChatService`; `SendText` sends a text, and `History`, `Conversations` and `Members` walk the paged lists as iterators.
+- `Dial` connects over TLS unless `Insecure` is set. `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead: with a discoverer, `Address` may be `disc:///lark`, and [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds tracing, a default deadline, retries of idempotent methods and a breaker. `client.Chat` is the whole `ChatService`; `SendText` sends a text, `StartStream` writes one a piece at a time, and `History`, `Conversations`, `ConversationsWith`, which filters by an attribute, and `Members` walk the paged lists as iterators.
 - `AsUser` sends a ward access token. `As` names an app and a user or agent, and the client signs the identity with `IdentitySecret`, the way pier and quay do, so lark must list that secret in `auth.gateway_secrets`. Whoever holds it can act as any user of lark's apps: keep it to trusted backends.
-- `ClientConfig.AdminKey` sets the app's admin key, and `client.Admin` is `AdminService` called with it; `SetDirectAccess` is its shortcut. Without a key, `Admin` fails with `ErrNoAdminKey`.
+- `ClientConfig.AdminKey` sets the app's admin key, and `client.Admin` is `AdminService` called with it; `SetDirectAccess` and `SetAttributes` are its shortcuts. Without a key, `Admin` fails with `ErrNoAdminKey`.
 - `Events`, `Dove`, `NewConsumer` and `Subjects` receive lark's [events](#telling-other-backends) from NATS with the types of `lark/event`: subscribe with dove/nats to `lark.Subjects("", app)` and run `lark.NewConsumer`.
 
 ### Callers
@@ -393,8 +447,10 @@ The whole service, `lark.chat.v1.ChatService`, is also served over gRPC on `grpc
 | `POST /v1/conversations/{id}/uploads`, `GET /v1/conversations/{id}/downloads?key=` | CreateUpload, GetDownloadURL |
 | `POST /v1/conversations/{id}/members/{user}:silence`, `POST /v1/conversations/{id}:setSilence` | SetMemberSilence, SetGroupSilence |
 | `POST /v1/conversations/{id}:clearHistory`, `:setPinned` | ClearHistory, SetPinned |
+| `POST /v1/conversations/{id}/streams`, `GET /v1/conversations/{id}/streams` | StartStream, ListStreams |
+| `POST /v1/conversations/{id}/streams/{stream_id}:append`, `:finish`, `:abort`, `GET /v1/conversations/{id}/streams/{stream_id}` | AppendStream, FinishStream, AbortStream, GetStream |
 
-`GET /v1/conversations` takes `order=CONVERSATION_ORDER_PINNED_FIRST` and `include_summary=true`, and `GET /v1/conversations/{id}` takes `include_summary=true`.
+`GET /v1/conversations` takes `order=CONVERSATION_ORDER_PINNED_FIRST`, `include_summary=true` and `attribute_key=agent&attribute_value=helper`, and `GET /v1/conversations/{id}` takes `include_summary=true`.
 
 ### AdminService
 
@@ -404,6 +460,7 @@ The whole service, `lark.chat.v1.ChatService`, is also served over gRPC on `grpc
 | --- | --- |
 | `SetDirectAccess`, `GetDirectAccess` | Store and read a pair's decision; see [Who may talk](#who-may-talk) |
 | `AddMembers` | Add members to a group, as `AddMembers` does but without a user, within `groups.max_members`; the system message has no actor |
+| `SetConversationAttributes`, `GetConversationAttributes` | Change and read a conversation's [attributes](#attributes) |
 
 A backend calls it with an admin key in `Authorization: Bearer`. `lark admin-key -name backend` prints a new key, `lark_…`, once, and the line to put in the app's `admin_keys`, which keeps only the key's ID and SHA-256 hash. A key acts for its app alone. User tokens and gateway identities get `LARK_NOT_ADMIN` from `AdminService`, and admin keys get `LARK_NOT_A_USER` from `ChatService`.
 
@@ -439,6 +496,10 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 | `LARK_NOT_A_USER` | 403 | An admin key called a user's method |
 | `LARK_NOT_ADMIN` | (gRPC `PERMISSION_DENIED`) | `AdminService` needs an admin key of the app |
 | `LARK_ACCESS_CONFLICT` | (gRPC `ABORTED`) | Another decision of the pair has this revision |
+| `LARK_STREAM_NOT_FOUND` | 404 | No such stream, or it is another sender's, or the housekeeping deleted it |
+| `LARK_STREAM_ENDED` | 400 | The stream was finished, aborted, rejected or expired |
+| `LARK_STREAM_OUT_OF_ORDER` | 409 | An append skips an index, or a finish's `next_index` is not the stream's: read the stream and carry on from its `next_index` |
+| `LARK_TOO_MANY_STREAMS` | 429 | The sender has `streams.max_active` active streams in the conversation |
 
 ## Configuration
 
@@ -479,12 +540,17 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `messages.max_mentions` | `50` | Different IDs one message mentions |
 | `messages.strict_mentions` | off | Mention members only |
 | `messages.recall_window`, `messages.edit_window` | `2m`, `24h` | Zero is forever |
+| `attributes.max_count`, `.max_key_bytes`, `.max_value_bytes` | `16`, `64`, `512` | A conversation's [attributes](#attributes) |
+| `streams.idle_timeout`, `streams.sweep` | `1m`, `5s` | How long a [stream](#streaming) lives without an append, and how often each replica looks for those past it |
+| `streams.retention`, `streams.max_active` | `1h`, `4` | How long an ended stream stays readable, and active streams per sender per conversation |
+| `streams.append_rate`, `streams.append_window` | `100`, `10s` | Appends per user, across replicas; 0 turns it off. Starting a stream counts against `limits.send_rate` |
 | `filter.mode`, `filter.words`, `filter.reload` | `off`, none, `1m` | `mask` or `reject`, and globs of [comb](https://github.com/luminyra/comb) word list files |
 | `limits.send_rate`, `limits.send_window` | `20`, `10s` | Sends, edits and recalls per user, across replicas |
 | `uploads.<kind>.max_size`, `.content_types` | per kind | 20 MiB for images and audio, 100 MiB for files, 200 MiB for videos |
 | `storage` | none | A [silo](https://github.com/luminyra/silo) bucket. Without one, uploads are off |
 | `sync.margin`, `sync.retention` | `1m`, `720h` | See [Syncing](#syncing) |
-| `users.on_delete` | `remove` | Or `anonymize` |
+| `users.on_delete` | `remove` | Or `anonymize`, which also deletes the user's streams |
+| `users.machine_prefixes` | `["machine_"]` | The prefixes of the IDs of [machines](#agents-as-members), which get no push notifications |
 | `ids.node` | `-1` | The snowflake node, 0 to 1023. `-1` leases a free one from the database |
 
 ## Operating lark
@@ -503,10 +569,11 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 
 | Table | Holds |
 | --- | --- |
-| `conversations` | Each conversation with `max_seq`, `msg_count`, `member_count` and its last activity |
+| `conversations` | Each conversation with `max_seq`, `msg_count`, `member_count`, its last activity and its `attributes`, as JSON |
 | `members` | Role, read position (`read_seq`, `read_count`), `join_seq`, muted, hidden, `silenced_until`, `cleared_through` and `pinned_at` |
 | `direct_access` | Each app's decisions on pairs of users, by the pair's key, with the revision |
-| `messages` | Keyed by conversation and `seq`, with the snowflake `id`, `client_msg_id` (unique per sender), `reply_to_seq` and the content, mentions included, as JSON |
+| `messages` | Keyed by conversation and `seq`, with the snowflake `id`, `client_msg_id` (unique per sender), `reply_to_seq`, `stream_id` and the content, mentions included, as JSON |
+| `streams` | Each stream's text as its sender wrote it, `next_index`, state, expiry and, once finished, its message's `seq`; ended streams are deleted after `streams.retention` |
 | `user_changes` | Each user's numbered change log, kept for `sync.retention` |
 | `user_logs` | The newest number of each user's change log |
 | `users` | Display names from ward's events |
@@ -524,14 +591,14 @@ Push delivery fetches unread counts in batches of up to 1,000 users and runs up 
 | Metric | Labels | Meaning |
 | --- | --- | --- |
 | `lark_messages_sent_total` | `kind`, `transport` | Messages sent, not counting retried sends |
-| `lark_delivery_fanout` | `frame` | Users one delivery addressed |
+| `lark_delivery_fanout` | `frame` | Users one delivery addressed; streams' frames are `delta` and `stream` |
 | `lark_delivery_frames_total` | `frame`, `result` | Deliveries handed to the router |
 | `lark_push_results_total` | `provider`, `status` | `sent`, `unregistered`, `retryable` or `failed` |
-| `lark_push_skipped_total` | `reason` | `online`, `muted` or `no_targets` |
+| `lark_push_skipped_total` | `reason` | `online`, `muted`, `machine` or `no_targets` |
 | `lark_sync_duration_seconds` | `transport`, `result` | Syncs |
 | `cache_requests_total` | `cache_name="push_targets"`, `cache_result` | Push token lookups, `hit` or `miss`; with `cache_loads_total`, `cache_evictions_total` and `cache_entries` ([otelmemo](https://github.com/luminyra/obs/tree/main/otelmemo)) |
-| `resil_calls_total` | `resil_policy="send"`, `resil_outcome`, `resil_reason` | Send limit decisions, `success` or `rejected` with `limited` ([otelresil](https://github.com/luminyra/obs/tree/main/otelresil)) |
-| `resil_store_errors_total` | `resil_policy="send"` | Failures of the send limit's JetStream counters |
+| `resil_calls_total` | `resil_policy="send"` or `"append"`, `resil_outcome`, `resil_reason` | Send and stream append limit decisions, `success` or `rejected` with `limited` ([otelresil](https://github.com/luminyra/obs/tree/main/otelresil)) |
+| `resil_store_errors_total` | `resil_policy="send"` or `"append"` | Failures of the limits' JetStream counters |
 | `resil_retries_total` | `resil_policy` | Outbox retries, `delivery`, `push` or `events` |
 | `go_*` | | Go runtime memory, allocations, goroutines, GC goal and limits |
 
@@ -548,6 +615,9 @@ Push delivery fetches unread counts in batches of up to 1,000 users and runs up 
 - One conversation's sends take turns on its row, which bounds the message rate of a single conversation; see [Operating lark](#operating-lark).
 - Events tell nothing of a direct conversation whose other user ward deleted: hear ward's `user.deleted` for that.
 - Mentions are IDs without positions in the text. lark checks only their form, so it does not know whether a mentioned ID is a ward user, and `users.on_delete: anonymize` clears a deleted user from the messages they sent, not from other messages that mention them. lark cannot list the messages that mention a user.
+- A stream's deltas reach conversations up to `delivery.full_push_limit` members; in larger ones, devices hear that it started and ended and read its text with `GetStream`. Deltas are frames, at most once: a device that misses one sees the next index skip and reads the stream.
+- Streams are text alone, and a stream's pieces are not events for other backends; its finished message is.
+- Attributes are one level of strings, and `ListConversations` filters by one of them at a time, with an exact match.
 - There is no message search, no history beyond PostgreSQL, and no end-to-end encryption.
 - Clearing history hides it from the member's own reads; it does not delete messages, take back downloaded files or revoke presigned URLs before they expire.
 - Mention counts in summaries scan the unread range of each conversation of the page through the primary key. A member who leaves tens of thousands of messages unread in many conversations makes the page slower; there is no mention index.
@@ -567,7 +637,7 @@ make image        # The lark:dev image, built from the workspace root
 make help         # Every target
 ```
 
-The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, recall and edit, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, and lark's own events as a backend consumes them.
+The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, recall and edit, streams, attributes, agents and ward's machines as members, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, and lark's own events as a backend consumes them.
 
 ## License
 

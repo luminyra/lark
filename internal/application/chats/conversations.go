@@ -232,6 +232,9 @@ type ListQuery struct {
 	Order ListOrder
 	// Summary adds the summary of each conversation.
 	Summary bool
+	// Filter, when set, keeps the conversations with its attribute.
+	// Tokens hold no filter: a caller passes the same one on each page.
+	Filter *AttributeFilter
 }
 
 // pinnedToken prefixes the tokens of PinnedFirst, so that neither order
@@ -248,6 +251,9 @@ func (s *Service) ListViews(ctx context.Context, caller Caller, q ListQuery) ([]
 	if q.Order != ByUpdate && q.Order != PinnedFirst {
 		return nil, "", chat.Invalid("order", "order is unknown")
 	}
+	if err := s.checkFilter(q.Filter); err != nil {
+		return nil, "", err
+	}
 	var after *ViewPosition
 	if q.Token != "" {
 		token, pinned := strings.CutPrefix(q.Token, pinnedToken)
@@ -259,7 +265,7 @@ func (s *Service) ListViews(ctx context.Context, caller Caller, q ListQuery) ([]
 			return nil, "", err
 		}
 	}
-	views, err := s.o.Store.Views(ctx, caller.App, caller.User, q.Order, after, size+1)
+	views, err := s.o.Store.Views(ctx, caller.App, caller.User, q.Order, q.Filter, after, size+1)
 	if err != nil {
 		return nil, "", err
 	}

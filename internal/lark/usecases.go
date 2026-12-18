@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/comb"
@@ -65,7 +66,11 @@ func registerUseCases(c *ioc.Container) {
 			Limits: chat.Limits{
 				MaxTextBytes: cfg.Messages.MaxTextBytes, MaxCustomBytes: cfg.Messages.MaxCustomBytes, MaxMentions: cfg.Messages.MaxMentions,
 			},
-			Apps: cfg.Policies(),
+			Attributes: chat.AttributeLimits{
+				MaxCount: cfg.Attributes.MaxCount, MaxKeyBytes: cfg.Attributes.MaxKeyBytes, MaxValueBytes: cfg.Attributes.MaxValueBytes,
+			},
+			Streams: chats.StreamRules{IdleTimeout: cfg.Streams.IdleTimeout, Retention: cfg.Streams.Retention, MaxActive: cfg.Streams.MaxActive},
+			Apps:    cfg.Policies(),
 			Groups: chat.GroupRules{
 				MaxMembers: cfg.Groups.MaxMembers, MembersCanAdd: cfg.Groups.MembersCanAdd, MembersCanMentionAll: cfg.Groups.MembersCanMentionAll,
 			},
@@ -83,12 +88,23 @@ func registerUseCases(c *ioc.Container) {
 		if words := c.Need[wordList](); words.Live != nil {
 			options.Filter = filter.Filter{Live: words.Live, Mode: cfg.Filter.Mode}
 		}
-		if cfg.Limits.SendRate > 0 {
-			limit, err := sendLimit(cfg.Limits, c.Need[jetstream.JetStream](), c.Need[*otelresil.Metrics](), logger)
+		if cfg.Limits.SendRate > 0 || cfg.Streams.AppendRate > 0 {
+			window := max(cfg.Limits.SendWindow, cfg.Streams.AppendWindow)
+			counters, err := resilnats.NewCounterStore(context.Background(), resilnats.CounterConfig{JetStream: c.Need[jetstream.JetStream](), Stream: cfg.Limits.Stream, MaxWindow: window})
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("limits: %w", err)
 			}
-			options.SendLimit = limit
+			metrics := c.Need[*otelresil.Metrics]()
+			if cfg.Limits.SendRate > 0 {
+				if options.SendLimit, err = sharedLimit(counters, "send", cfg.Limits.SendRate, cfg.Limits.SendWindow, metrics, logger); err != nil {
+					return nil, err
+				}
+			}
+			if cfg.Streams.AppendRate > 0 {
+				if options.AppendLimit, err = sharedLimit(counters, "append", cfg.Streams.AppendRate, cfg.Streams.AppendWindow, metrics, logger); err != nil {
+					return nil, err
+				}
+			}
 		}
 		if cfg.Storage != nil {
 			bucket, err := silo.New(*cfg.Storage)
@@ -101,20 +117,17 @@ func registerUseCases(c *ioc.Container) {
 	})
 }
 
-// sendLimit counts each user's sends across replicas in a JetStream stream.
-func sendLimit(cfg Limits, js jetstream.JetStream, metrics *otelresil.Metrics, logger *slog.Logger) (chats.Limiter, error) {
-	counters, err := resilnats.NewCounterStore(context.Background(), resilnats.CounterConfig{JetStream: js, Stream: cfg.Stream, MaxWindow: cfg.SendWindow})
-	if err != nil {
-		return nil, fmt.Errorf("limits: %w", err)
-	}
-	limiter, err := resil.NewSharedLimiter(counters, "send", metrics.SharedLimiterConfig("send", resil.SharedLimiterConfig{
-		Limit: cfg.SendRate, Window: cfg.SendWindow,
-		OnStoreError: func(err error) { logger.Warn("send limit store failed", slog.Any("error", err)) },
+// sharedLimit counts each user's calls of a kind, send or append, across
+// replicas in the JetStream stream of counters.
+func sharedLimit(counters resil.CounterStore, name string, rate int, window time.Duration, metrics *otelresil.Metrics, logger *slog.Logger) (chats.Limiter, error) {
+	limiter, err := resil.NewSharedLimiter(counters, name, metrics.SharedLimiterConfig(name, resil.SharedLimiterConfig{
+		Limit: rate, Window: window,
+		OnStoreError: func(err error) { logger.Warn(name+" limit store failed", slog.Any("error", err)) },
 	}))
 	if err != nil {
 		return nil, fmt.Errorf("limits: %w", err)
 	}
-	return countedLimit{limiter, metrics}, nil
+	return countedLimit{limiter, name, metrics}, nil
 }
 
 // lazyIDs issues IDs from a generator that starts once the database is
@@ -159,10 +172,11 @@ func (l *lazyIDs) stop(ctx context.Context) error {
 	return nil
 }
 
-// countedLimit counts the send limit's decisions in resil.calls, as
+// countedLimit counts a limit's decisions in resil.calls, as
 // otelresil names them.
 type countedLimit struct {
 	limit   chats.Limiter
+	name    string
 	metrics *otelresil.Metrics
 }
 
@@ -172,7 +186,7 @@ func (c countedLimit) Allow(ctx context.Context, key string) bool {
 	if !ok {
 		err = resil.ErrLimited
 	}
-	_ = c.metrics.Count(ctx, "send", err)
+	_ = c.metrics.Count(ctx, c.name, err)
 	return ok
 }
 

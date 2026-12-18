@@ -57,7 +57,8 @@ func TestLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Delivery.FullPushLimit != 200 || cfg.NATS.Subject != "chat" || cfg.Users.OnDelete != "remove" || cfg.IDs.Node != -1 ||
-		cfg.Ward.TargetsTTL.Minutes() != 1 || cfg.Delivery.Concurrency != 4 || cfg.Push.Concurrency != 4 {
+		cfg.Ward.TargetsTTL.Minutes() != 1 || cfg.Delivery.Concurrency != 4 || cfg.Push.Concurrency != 4 ||
+		cfg.Attributes.MaxCount != 16 || cfg.Streams.IdleTimeout.Minutes() != 1 || len(cfg.Users.MachinePrefixes) != 1 || cfg.Users.MachinePrefixes[0] != "machine_" {
 		t.Errorf("defaults %+v", cfg)
 	}
 	if e := cfg.Events; e.Enabled || e.SubjectPrefix != "lark.events" || e.Stream != "LARK_EVENTS" || e.MaxAge.Hours() != 168 || !e.IncludeContent ||
@@ -109,17 +110,19 @@ func valid() Config {
 			Events:  WardEvents{Stream: "WARD_EVENTS", SubjectPrefix: "ward.events", Group: "lark"},
 			Webhook: Webhook{Path: "/hooks"},
 		},
-		HTTP:     HTTP{Addr: ":8080"},
-		GRPC:     GRPC{Addr: ":9090"},
-		Internal: Internal{Addr: ":9100"},
-		Delivery: Delivery{FullPushLimit: 1, Interval: 1, BatchSize: 1, Concurrency: 1},
-		Push:     Push{Interval: 1, Concurrency: 1},
-		Groups:   Groups{MaxMembers: 2},
-		Messages: Messages{MaxTextBytes: 1, MaxCustomBytes: 1, MaxMentions: 1},
-		Filter:   Filter{Mode: "off"},
-		Sync:     Sync{Margin: 1, Retention: 2, Housekeeping: 1},
-		Users:    Users{OnDelete: "remove"},
-		IDs:      IDs{Node: -1},
+		HTTP:       HTTP{Addr: ":8080"},
+		GRPC:       GRPC{Addr: ":9090"},
+		Internal:   Internal{Addr: ":9100"},
+		Delivery:   Delivery{FullPushLimit: 1, Interval: 1, BatchSize: 1, Concurrency: 1},
+		Push:       Push{Interval: 1, Concurrency: 1},
+		Groups:     Groups{MaxMembers: 2},
+		Messages:   Messages{MaxTextBytes: 1, MaxCustomBytes: 1, MaxMentions: 1},
+		Filter:     Filter{Mode: "off"},
+		Attributes: Attributes{MaxCount: 1, MaxKeyBytes: 1, MaxValueBytes: 1},
+		Streams:    Streams{IdleTimeout: 1, Sweep: 1, Retention: 1, MaxActive: 1},
+		Sync:       Sync{Margin: 1, Retention: 2, Housekeeping: 1},
+		Users:      Users{OnDelete: "remove"},
+		IDs:        IDs{Node: -1},
 	}
 	cfg.Database.URL = "postgres://x@y/z"
 	return cfg
@@ -194,6 +197,10 @@ func TestValidate(t *testing.T) {
 		"send rate":        func(c *Config) { c.Limits.SendRate = 1 },
 		"sync":             func(c *Config) { c.Sync.Retention = 1 },
 		"on delete":        func(c *Config) { c.Users.OnDelete = "keep" },
+		"attributes":       func(c *Config) { c.Attributes.MaxKeyBytes = 0 },
+		"streams":          func(c *Config) { c.Streams.IdleTimeout = 0 },
+		"append rate":      func(c *Config) { c.Streams.AppendRate = 1 },
+		"machine prefix":   func(c *Config) { c.Users.MachinePrefixes = []string{"agent :"} },
 		"node":             func(c *Config) { c.IDs.Node = 1024 },
 		"events prefix":    func(c *Config) { c.Events = eventsOn(); c.Events.SubjectPrefix = "lark.*" },
 		"events stream":    func(c *Config) { c.Events = eventsOn(); c.Events.Stream = "" },
