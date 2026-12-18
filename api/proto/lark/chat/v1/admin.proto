@@ -37,6 +37,23 @@ service AdminService {
   rpc AddMembers(AdminServiceAddMembersRequest) returns (AddMembersResponse) {
     option (trans.v1.access) = {scopes: "lark.admin"};
   }
+
+  // SetConversationAttributes sets and removes attributes of a
+  // conversation, the backend's own small key/value metadata of it, such as
+  // agent=helper. Keys in remove that it does not have are ignored, and a
+  // key both set and removed is refused. A call that changes something
+  // posts an ATTRIBUTES_CHANGED system message, with every attribute after
+  // it, so the members' devices see the change in order with the messages;
+  // one that changes nothing posts none and answers seq 0.
+  rpc SetConversationAttributes(SetConversationAttributesRequest) returns (SetConversationAttributesResponse) {
+    option (trans.v1.access) = {scopes: "lark.admin"};
+  }
+
+  // GetConversationAttributes reads the attributes of a conversation of the
+  // key's app, such as after a SetConversationAttributes timed out.
+  rpc GetConversationAttributes(GetConversationAttributesRequest) returns (GetConversationAttributesResponse) {
+    option (trans.v1.access) = {scopes: "lark.admin"};
+  }
 }
 
 // DirectAccessDecision is a backend's decision on a pair of users.
@@ -94,4 +111,30 @@ message DirectAccess {
 message AdminServiceAddMembersRequest {
   int64 conversation_id = 1;
   repeated string user_ids = 2;
+}
+
+message SetConversationAttributesRequest {
+  int64 conversation_id = 1;
+  // Attributes to add or replace. Keys are 1 to attributes.max_key_bytes
+  // of letters, digits, '_', '-', '.' and ':'; values are 1 to
+  // attributes.max_value_bytes of UTF-8 without control characters. A
+  // conversation has at most attributes.max_count attributes.
+  map<string, string> set = 2;
+  // Keys to remove.
+  repeated string remove = 3;
+}
+
+message SetConversationAttributesResponse {
+  // Every attribute of the conversation after the call.
+  map<string, string> attributes = 1;
+  // The seq of the ATTRIBUTES_CHANGED message, 0 when nothing changed.
+  int64 seq = 2;
+}
+
+message GetConversationAttributesRequest {
+  int64 conversation_id = 1;
+}
+
+message GetConversationAttributesResponse {
+  map<string, string> attributes = 1;
 }

@@ -47,6 +47,12 @@ func RegisterChatServiceTrans(gw *rest.Gateway, impl ChatServiceServer) error {
 			rest.Unary("POST /v1/conversations/{conversation_id}:setSilence", client.SetGroupSilence, rest.Body("*")),
 			rest.Unary("POST /v1/conversations/{conversation_id}/uploads", client.CreateUpload, rest.Body("*")),
 			rest.Unary("GET /v1/conversations/{conversation_id}/downloads", client.GetDownloadURL),
+			rest.Unary("POST /v1/conversations/{conversation_id}/streams", client.StartStream, rest.Body("*")),
+			rest.Unary("POST /v1/conversations/{conversation_id}/streams/{stream_id}:append", client.AppendStream, rest.Body("*")),
+			rest.Unary("POST /v1/conversations/{conversation_id}/streams/{stream_id}:finish", client.FinishStream, rest.Body("*")),
+			rest.Unary("POST /v1/conversations/{conversation_id}/streams/{stream_id}:abort", client.AbortStream, rest.Body("*")),
+			rest.Unary("GET /v1/conversations/{conversation_id}/streams", client.ListStreams),
+			rest.Unary("GET /v1/conversations/{conversation_id}/streams/{stream_id}", client.GetStream),
 		},
 	})
 }

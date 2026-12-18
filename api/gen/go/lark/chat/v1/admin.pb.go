@@ -436,6 +436,213 @@ func (x *AdminServiceAddMembersRequest) GetUserIds() []string {
 	return nil
 }
 
+type SetConversationAttributesRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId int64                  `protobuf:"varint,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	// Attributes to add or replace. Keys are 1 to attributes.max_key_bytes
+	// of letters, digits, '_', '-', '.' and ':'; values are 1 to
+	// attributes.max_value_bytes of UTF-8 without control characters. A
+	// conversation has at most attributes.max_count attributes.
+	Set map[string]string `protobuf:"bytes,2,rep,name=set,proto3" json:"set,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Keys to remove.
+	Remove        []string `protobuf:"bytes,3,rep,name=remove,proto3" json:"remove,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetConversationAttributesRequest) Reset() {
+	*x = SetConversationAttributesRequest{}
+	mi := &file_lark_chat_v1_admin_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetConversationAttributesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetConversationAttributesRequest) ProtoMessage() {}
+
+func (x *SetConversationAttributesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_chat_v1_admin_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetConversationAttributesRequest.ProtoReflect.Descriptor instead.
+func (*SetConversationAttributesRequest) Descriptor() ([]byte, []int) {
+	return file_lark_chat_v1_admin_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *SetConversationAttributesRequest) GetConversationId() int64 {
+	if x != nil {
+		return x.ConversationId
+	}
+	return 0
+}
+
+func (x *SetConversationAttributesRequest) GetSet() map[string]string {
+	if x != nil {
+		return x.Set
+	}
+	return nil
+}
+
+func (x *SetConversationAttributesRequest) GetRemove() []string {
+	if x != nil {
+		return x.Remove
+	}
+	return nil
+}
+
+type SetConversationAttributesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Every attribute of the conversation after the call.
+	Attributes map[string]string `protobuf:"bytes,1,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// The seq of the ATTRIBUTES_CHANGED message, 0 when nothing changed.
+	Seq           int64 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetConversationAttributesResponse) Reset() {
+	*x = SetConversationAttributesResponse{}
+	mi := &file_lark_chat_v1_admin_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetConversationAttributesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetConversationAttributesResponse) ProtoMessage() {}
+
+func (x *SetConversationAttributesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_chat_v1_admin_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetConversationAttributesResponse.ProtoReflect.Descriptor instead.
+func (*SetConversationAttributesResponse) Descriptor() ([]byte, []int) {
+	return file_lark_chat_v1_admin_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SetConversationAttributesResponse) GetAttributes() map[string]string {
+	if x != nil {
+		return x.Attributes
+	}
+	return nil
+}
+
+func (x *SetConversationAttributesResponse) GetSeq() int64 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+type GetConversationAttributesRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId int64                  `protobuf:"varint,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetConversationAttributesRequest) Reset() {
+	*x = GetConversationAttributesRequest{}
+	mi := &file_lark_chat_v1_admin_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetConversationAttributesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetConversationAttributesRequest) ProtoMessage() {}
+
+func (x *GetConversationAttributesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_chat_v1_admin_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetConversationAttributesRequest.ProtoReflect.Descriptor instead.
+func (*GetConversationAttributesRequest) Descriptor() ([]byte, []int) {
+	return file_lark_chat_v1_admin_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GetConversationAttributesRequest) GetConversationId() int64 {
+	if x != nil {
+		return x.ConversationId
+	}
+	return 0
+}
+
+type GetConversationAttributesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Attributes    map[string]string      `protobuf:"bytes,1,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetConversationAttributesResponse) Reset() {
+	*x = GetConversationAttributesResponse{}
+	mi := &file_lark_chat_v1_admin_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetConversationAttributesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetConversationAttributesResponse) ProtoMessage() {}
+
+func (x *GetConversationAttributesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_chat_v1_admin_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetConversationAttributesResponse.ProtoReflect.Descriptor instead.
+func (*GetConversationAttributesResponse) Descriptor() ([]byte, []int) {
+	return file_lark_chat_v1_admin_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *GetConversationAttributesResponse) GetAttributes() map[string]string {
+	if x != nil {
+		return x.Attributes
+	}
+	return nil
+}
+
 var File_lark_chat_v1_admin_proto protoreflect.FileDescriptor
 
 const file_lark_chat_v1_admin_proto_rawDesc = "" +
@@ -461,7 +668,31 @@ const file_lark_chat_v1_admin_proto_rawDesc = "" +
 	"updateTime\"c\n" +
 	"\x1dAdminServiceAddMembersRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x12\x19\n" +
-	"\buser_ids\x18\x02 \x03(\tR\auserIds*\x81\x01\n" +
+	"\buser_ids\x18\x02 \x03(\tR\auserIds\"\xe6\x01\n" +
+	" SetConversationAttributesRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x12I\n" +
+	"\x03set\x18\x02 \x03(\v27.lark.chat.v1.SetConversationAttributesRequest.SetEntryR\x03set\x12\x16\n" +
+	"\x06remove\x18\x03 \x03(\tR\x06remove\x1a6\n" +
+	"\bSetEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd5\x01\n" +
+	"!SetConversationAttributesResponse\x12_\n" +
+	"\n" +
+	"attributes\x18\x01 \x03(\v2?.lark.chat.v1.SetConversationAttributesResponse.AttributesEntryR\n" +
+	"attributes\x12\x10\n" +
+	"\x03seq\x18\x02 \x01(\x03R\x03seq\x1a=\n" +
+	"\x0fAttributesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"K\n" +
+	" GetConversationAttributesRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\"\xc3\x01\n" +
+	"!GetConversationAttributesResponse\x12_\n" +
+	"\n" +
+	"attributes\x18\x01 \x03(\v2?.lark.chat.v1.GetConversationAttributesResponse.AttributesEntryR\n" +
+	"attributes\x1a=\n" +
+	"\x0fAttributesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01*\x81\x01\n" +
 	"\x14DirectAccessDecision\x12&\n" +
 	"\"DIRECT_ACCESS_DECISION_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cDIRECT_ACCESS_DECISION_ALLOW\x10\x01\x12\x1f\n" +
@@ -469,7 +700,7 @@ const file_lark_chat_v1_admin_proto_rawDesc = "" +
 	"\x10DirectAccessMode\x12\"\n" +
 	"\x1eDIRECT_ACCESS_MODE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dDIRECT_ACCESS_MODE_RESTRICTED\x10\x01\x12\x1b\n" +
-	"\x17DIRECT_ACCESS_MODE_OPEN\x10\x022\xd6\x02\n" +
+	"\x17DIRECT_ACCESS_MODE_OPEN\x10\x022\xf8\x04\n" +
 	"\fAdminService\x12p\n" +
 	"\x0fSetDirectAccess\x12$.lark.chat.v1.SetDirectAccessRequest\x1a%.lark.chat.v1.SetDirectAccessResponse\"\x10\x9a\xff\x1a\f\x12\n" +
 	"lark.admin\x12e\n" +
@@ -477,6 +708,10 @@ const file_lark_chat_v1_admin_proto_rawDesc = "" +
 	"lark.admin\x12m\n" +
 	"\n" +
 	"AddMembers\x12+.lark.chat.v1.AdminServiceAddMembersRequest\x1a .lark.chat.v1.AddMembersResponse\"\x10\x9a\xff\x1a\f\x12\n" +
+	"lark.admin\x12\x8e\x01\n" +
+	"\x19SetConversationAttributes\x12..lark.chat.v1.SetConversationAttributesRequest\x1a/.lark.chat.v1.SetConversationAttributesResponse\"\x10\x9a\xff\x1a\f\x12\n" +
+	"lark.admin\x12\x8e\x01\n" +
+	"\x19GetConversationAttributes\x12..lark.chat.v1.GetConversationAttributesRequest\x1a/.lark.chat.v1.GetConversationAttributesResponse\"\x10\x9a\xff\x1a\f\x12\n" +
 	"lark.adminB9Z7github.com/luminyra/lark/api/gen/go/lark/chat/v1;chatv1b\x06proto3"
 
 var (
@@ -492,35 +727,49 @@ func file_lark_chat_v1_admin_proto_rawDescGZIP() []byte {
 }
 
 var file_lark_chat_v1_admin_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_lark_chat_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_lark_chat_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_lark_chat_v1_admin_proto_goTypes = []any{
-	(DirectAccessDecision)(0),             // 0: lark.chat.v1.DirectAccessDecision
-	(DirectAccessMode)(0),                 // 1: lark.chat.v1.DirectAccessMode
-	(*SetDirectAccessRequest)(nil),        // 2: lark.chat.v1.SetDirectAccessRequest
-	(*SetDirectAccessResponse)(nil),       // 3: lark.chat.v1.SetDirectAccessResponse
-	(*GetDirectAccessRequest)(nil),        // 4: lark.chat.v1.GetDirectAccessRequest
-	(*DirectAccess)(nil),                  // 5: lark.chat.v1.DirectAccess
-	(*AdminServiceAddMembersRequest)(nil), // 6: lark.chat.v1.AdminServiceAddMembersRequest
-	(*timestamppb.Timestamp)(nil),         // 7: google.protobuf.Timestamp
-	(*AddMembersResponse)(nil),            // 8: lark.chat.v1.AddMembersResponse
+	(DirectAccessDecision)(0),                 // 0: lark.chat.v1.DirectAccessDecision
+	(DirectAccessMode)(0),                     // 1: lark.chat.v1.DirectAccessMode
+	(*SetDirectAccessRequest)(nil),            // 2: lark.chat.v1.SetDirectAccessRequest
+	(*SetDirectAccessResponse)(nil),           // 3: lark.chat.v1.SetDirectAccessResponse
+	(*GetDirectAccessRequest)(nil),            // 4: lark.chat.v1.GetDirectAccessRequest
+	(*DirectAccess)(nil),                      // 5: lark.chat.v1.DirectAccess
+	(*AdminServiceAddMembersRequest)(nil),     // 6: lark.chat.v1.AdminServiceAddMembersRequest
+	(*SetConversationAttributesRequest)(nil),  // 7: lark.chat.v1.SetConversationAttributesRequest
+	(*SetConversationAttributesResponse)(nil), // 8: lark.chat.v1.SetConversationAttributesResponse
+	(*GetConversationAttributesRequest)(nil),  // 9: lark.chat.v1.GetConversationAttributesRequest
+	(*GetConversationAttributesResponse)(nil), // 10: lark.chat.v1.GetConversationAttributesResponse
+	nil,                           // 11: lark.chat.v1.SetConversationAttributesRequest.SetEntry
+	nil,                           // 12: lark.chat.v1.SetConversationAttributesResponse.AttributesEntry
+	nil,                           // 13: lark.chat.v1.GetConversationAttributesResponse.AttributesEntry
+	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
+	(*AddMembersResponse)(nil),    // 15: lark.chat.v1.AddMembersResponse
 }
 var file_lark_chat_v1_admin_proto_depIdxs = []int32{
-	0, // 0: lark.chat.v1.SetDirectAccessRequest.decision:type_name -> lark.chat.v1.DirectAccessDecision
-	5, // 1: lark.chat.v1.SetDirectAccessResponse.access:type_name -> lark.chat.v1.DirectAccess
-	1, // 2: lark.chat.v1.DirectAccess.mode:type_name -> lark.chat.v1.DirectAccessMode
-	0, // 3: lark.chat.v1.DirectAccess.decision:type_name -> lark.chat.v1.DirectAccessDecision
-	7, // 4: lark.chat.v1.DirectAccess.update_time:type_name -> google.protobuf.Timestamp
-	2, // 5: lark.chat.v1.AdminService.SetDirectAccess:input_type -> lark.chat.v1.SetDirectAccessRequest
-	4, // 6: lark.chat.v1.AdminService.GetDirectAccess:input_type -> lark.chat.v1.GetDirectAccessRequest
-	6, // 7: lark.chat.v1.AdminService.AddMembers:input_type -> lark.chat.v1.AdminServiceAddMembersRequest
-	3, // 8: lark.chat.v1.AdminService.SetDirectAccess:output_type -> lark.chat.v1.SetDirectAccessResponse
-	5, // 9: lark.chat.v1.AdminService.GetDirectAccess:output_type -> lark.chat.v1.DirectAccess
-	8, // 10: lark.chat.v1.AdminService.AddMembers:output_type -> lark.chat.v1.AddMembersResponse
-	8, // [8:11] is the sub-list for method output_type
-	5, // [5:8] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	0,  // 0: lark.chat.v1.SetDirectAccessRequest.decision:type_name -> lark.chat.v1.DirectAccessDecision
+	5,  // 1: lark.chat.v1.SetDirectAccessResponse.access:type_name -> lark.chat.v1.DirectAccess
+	1,  // 2: lark.chat.v1.DirectAccess.mode:type_name -> lark.chat.v1.DirectAccessMode
+	0,  // 3: lark.chat.v1.DirectAccess.decision:type_name -> lark.chat.v1.DirectAccessDecision
+	14, // 4: lark.chat.v1.DirectAccess.update_time:type_name -> google.protobuf.Timestamp
+	11, // 5: lark.chat.v1.SetConversationAttributesRequest.set:type_name -> lark.chat.v1.SetConversationAttributesRequest.SetEntry
+	12, // 6: lark.chat.v1.SetConversationAttributesResponse.attributes:type_name -> lark.chat.v1.SetConversationAttributesResponse.AttributesEntry
+	13, // 7: lark.chat.v1.GetConversationAttributesResponse.attributes:type_name -> lark.chat.v1.GetConversationAttributesResponse.AttributesEntry
+	2,  // 8: lark.chat.v1.AdminService.SetDirectAccess:input_type -> lark.chat.v1.SetDirectAccessRequest
+	4,  // 9: lark.chat.v1.AdminService.GetDirectAccess:input_type -> lark.chat.v1.GetDirectAccessRequest
+	6,  // 10: lark.chat.v1.AdminService.AddMembers:input_type -> lark.chat.v1.AdminServiceAddMembersRequest
+	7,  // 11: lark.chat.v1.AdminService.SetConversationAttributes:input_type -> lark.chat.v1.SetConversationAttributesRequest
+	9,  // 12: lark.chat.v1.AdminService.GetConversationAttributes:input_type -> lark.chat.v1.GetConversationAttributesRequest
+	3,  // 13: lark.chat.v1.AdminService.SetDirectAccess:output_type -> lark.chat.v1.SetDirectAccessResponse
+	5,  // 14: lark.chat.v1.AdminService.GetDirectAccess:output_type -> lark.chat.v1.DirectAccess
+	15, // 15: lark.chat.v1.AdminService.AddMembers:output_type -> lark.chat.v1.AddMembersResponse
+	8,  // 16: lark.chat.v1.AdminService.SetConversationAttributes:output_type -> lark.chat.v1.SetConversationAttributesResponse
+	10, // 17: lark.chat.v1.AdminService.GetConversationAttributes:output_type -> lark.chat.v1.GetConversationAttributesResponse
+	13, // [13:18] is the sub-list for method output_type
+	8,  // [8:13] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_lark_chat_v1_admin_proto_init() }
@@ -535,7 +784,7 @@ func file_lark_chat_v1_admin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lark_chat_v1_admin_proto_rawDesc), len(file_lark_chat_v1_admin_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   5,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

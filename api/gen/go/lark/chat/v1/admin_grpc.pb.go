@@ -19,9 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AdminService_SetDirectAccess_FullMethodName = "/lark.chat.v1.AdminService/SetDirectAccess"
-	AdminService_GetDirectAccess_FullMethodName = "/lark.chat.v1.AdminService/GetDirectAccess"
-	AdminService_AddMembers_FullMethodName      = "/lark.chat.v1.AdminService/AddMembers"
+	AdminService_SetDirectAccess_FullMethodName           = "/lark.chat.v1.AdminService/SetDirectAccess"
+	AdminService_GetDirectAccess_FullMethodName           = "/lark.chat.v1.AdminService/GetDirectAccess"
+	AdminService_AddMembers_FullMethodName                = "/lark.chat.v1.AdminService/AddMembers"
+	AdminService_SetConversationAttributes_FullMethodName = "/lark.chat.v1.AdminService/SetConversationAttributes"
+	AdminService_GetConversationAttributes_FullMethodName = "/lark.chat.v1.AdminService/GetConversationAttributes"
 )
 
 // AdminServiceClient is the client API for AdminService service.
@@ -49,6 +51,17 @@ type AdminServiceClient interface {
 	// app's group_additions = "admin" requires. The group's size limit still
 	// applies; the SYSTEM message that tells the members has no actor.
 	AddMembers(ctx context.Context, in *AdminServiceAddMembersRequest, opts ...grpc.CallOption) (*AddMembersResponse, error)
+	// SetConversationAttributes sets and removes attributes of a
+	// conversation, the backend's own small key/value metadata of it, such as
+	// agent=helper. Keys in remove that it does not have are ignored, and a
+	// key both set and removed is refused. A call that changes something
+	// posts an ATTRIBUTES_CHANGED system message, with every attribute after
+	// it, so the members' devices see the change in order with the messages;
+	// one that changes nothing posts none and answers seq 0.
+	SetConversationAttributes(ctx context.Context, in *SetConversationAttributesRequest, opts ...grpc.CallOption) (*SetConversationAttributesResponse, error)
+	// GetConversationAttributes reads the attributes of a conversation of the
+	// key's app, such as after a SetConversationAttributes timed out.
+	GetConversationAttributes(ctx context.Context, in *GetConversationAttributesRequest, opts ...grpc.CallOption) (*GetConversationAttributesResponse, error)
 }
 
 type adminServiceClient struct {
@@ -89,6 +102,26 @@ func (c *adminServiceClient) AddMembers(ctx context.Context, in *AdminServiceAdd
 	return out, nil
 }
 
+func (c *adminServiceClient) SetConversationAttributes(ctx context.Context, in *SetConversationAttributesRequest, opts ...grpc.CallOption) (*SetConversationAttributesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetConversationAttributesResponse)
+	err := c.cc.Invoke(ctx, AdminService_SetConversationAttributes_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) GetConversationAttributes(ctx context.Context, in *GetConversationAttributesRequest, opts ...grpc.CallOption) (*GetConversationAttributesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetConversationAttributesResponse)
+	err := c.cc.Invoke(ctx, AdminService_GetConversationAttributes_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AdminServiceServer is the server API for AdminService service.
 // All implementations must embed UnimplementedAdminServiceServer
 // for forward compatibility.
@@ -114,6 +147,17 @@ type AdminServiceServer interface {
 	// app's group_additions = "admin" requires. The group's size limit still
 	// applies; the SYSTEM message that tells the members has no actor.
 	AddMembers(context.Context, *AdminServiceAddMembersRequest) (*AddMembersResponse, error)
+	// SetConversationAttributes sets and removes attributes of a
+	// conversation, the backend's own small key/value metadata of it, such as
+	// agent=helper. Keys in remove that it does not have are ignored, and a
+	// key both set and removed is refused. A call that changes something
+	// posts an ATTRIBUTES_CHANGED system message, with every attribute after
+	// it, so the members' devices see the change in order with the messages;
+	// one that changes nothing posts none and answers seq 0.
+	SetConversationAttributes(context.Context, *SetConversationAttributesRequest) (*SetConversationAttributesResponse, error)
+	// GetConversationAttributes reads the attributes of a conversation of the
+	// key's app, such as after a SetConversationAttributes timed out.
+	GetConversationAttributes(context.Context, *GetConversationAttributesRequest) (*GetConversationAttributesResponse, error)
 	mustEmbedUnimplementedAdminServiceServer()
 }
 
@@ -132,6 +176,12 @@ func (UnimplementedAdminServiceServer) GetDirectAccess(context.Context, *GetDire
 }
 func (UnimplementedAdminServiceServer) AddMembers(context.Context, *AdminServiceAddMembersRequest) (*AddMembersResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AddMembers not implemented")
+}
+func (UnimplementedAdminServiceServer) SetConversationAttributes(context.Context, *SetConversationAttributesRequest) (*SetConversationAttributesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetConversationAttributes not implemented")
+}
+func (UnimplementedAdminServiceServer) GetConversationAttributes(context.Context, *GetConversationAttributesRequest) (*GetConversationAttributesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetConversationAttributes not implemented")
 }
 func (UnimplementedAdminServiceServer) mustEmbedUnimplementedAdminServiceServer() {}
 func (UnimplementedAdminServiceServer) testEmbeddedByValue()                      {}
@@ -208,6 +258,42 @@ func _AdminService_AddMembers_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AdminService_SetConversationAttributes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetConversationAttributesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).SetConversationAttributes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_SetConversationAttributes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).SetConversationAttributes(ctx, req.(*SetConversationAttributesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_GetConversationAttributes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetConversationAttributesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).GetConversationAttributes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_GetConversationAttributes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).GetConversationAttributes(ctx, req.(*GetConversationAttributesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AdminService_ServiceDesc is the grpc.ServiceDesc for AdminService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -226,6 +312,14 @@ var AdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AddMembers",
 			Handler:    _AdminService_AddMembers_Handler,
+		},
+		{
+			MethodName: "SetConversationAttributes",
+			Handler:    _AdminService_SetConversationAttributes_Handler,
+		},
+		{
+			MethodName: "GetConversationAttributes",
+			Handler:    _AdminService_GetConversationAttributes_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

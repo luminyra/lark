@@ -70,6 +70,18 @@ enum Command {
   COMMAND_CLEAR_HISTORY = 65562; // 0x0001001a
   // SetPinnedRequest, answered with SetPinnedResponse.
   COMMAND_SET_PINNED = 65563; // 0x0001001b
+  // StartStreamRequest, answered with StartStreamResponse.
+  COMMAND_START_STREAM = 65564; // 0x0001001c
+  // AppendStreamRequest, answered with AppendStreamResponse.
+  COMMAND_APPEND_STREAM = 65565; // 0x0001001d
+  // FinishStreamRequest, answered with FinishStreamResponse.
+  COMMAND_FINISH_STREAM = 65566; // 0x0001001e
+  // AbortStreamRequest, answered with Stream.
+  COMMAND_ABORT_STREAM = 65567; // 0x0001001f
+  // ListStreamsRequest, answered with ListStreamsResponse.
+  COMMAND_LIST_STREAMS = 65568; // 0x00010020
+  // GetStreamRequest, answered with Stream.
+  COMMAND_GET_STREAM = 65569; // 0x00010021
 
   // Pushes, 0x00018xxx.
 
@@ -83,6 +95,10 @@ enum Command {
   COMMAND_TYPING_NOTICE = 98308; // 0x00018004
   // ChangeNotice: the user's change log grew; call Sync.
   COMMAND_CHANGE_NOTICE = 98309; // 0x00018005
+  // StreamDelta: a stream's text grew, or the word filter rewrote it.
+  COMMAND_STREAM_DELTA = 98310; // 0x00018006
+  // StreamNotice: a stream started or ended.
+  COMMAND_STREAM_NOTICE = 98311; // 0x00018007
 }
 
 // MessagePush is the payload of COMMAND_MESSAGE_PUSH.
@@ -127,4 +143,31 @@ message ChangeNotice {
   // The conversation the newest change is about, as a hint.
   int64 conversation_id = 1;
   ChangeType type = 2;
+}
+
+// StreamDelta is the payload of COMMAND_STREAM_DELTA, sent to the members'
+// connected devices, but the appending session, in groups up to
+// delivery.full_push_limit members. It is not stored: a device that sees
+// index skip, or that connects mid-stream, reads the stream with GetStream
+// or ListStreams.
+message StreamDelta {
+  int64 conversation_id = 1;
+  int64 stream_id = 2;
+  string sender_id = 3;
+  // The index of the append; the stream's next_index is index + 1.
+  int32 index = 4;
+  // The piece appended, to add to the end of the text the device has, or,
+  // with replace, the whole text, which the word filter rewrote.
+  string text = 5;
+  bool replace = 6;
+  // When lark ends the stream unless the sender appends again.
+  google.protobuf.Timestamp expire_time = 7;
+}
+
+// StreamNotice is the payload of COMMAND_STREAM_NOTICE: a stream started,
+// with state ACTIVE and no text yet, or ended, FINISHED with the seq of
+// its message, which follows as a MessagePush or ConversationNotice, or
+// ABORTED, EXPIRED or REJECTED, when the device drops it.
+message StreamNotice {
+  Stream stream = 1;
 }

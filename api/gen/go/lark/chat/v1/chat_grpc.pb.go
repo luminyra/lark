@@ -46,6 +46,12 @@ const (
 	ChatService_SetGroupSilence_FullMethodName          = "/lark.chat.v1.ChatService/SetGroupSilence"
 	ChatService_CreateUpload_FullMethodName             = "/lark.chat.v1.ChatService/CreateUpload"
 	ChatService_GetDownloadURL_FullMethodName           = "/lark.chat.v1.ChatService/GetDownloadURL"
+	ChatService_StartStream_FullMethodName              = "/lark.chat.v1.ChatService/StartStream"
+	ChatService_AppendStream_FullMethodName             = "/lark.chat.v1.ChatService/AppendStream"
+	ChatService_FinishStream_FullMethodName             = "/lark.chat.v1.ChatService/FinishStream"
+	ChatService_AbortStream_FullMethodName              = "/lark.chat.v1.ChatService/AbortStream"
+	ChatService_ListStreams_FullMethodName              = "/lark.chat.v1.ChatService/ListStreams"
+	ChatService_GetStream_FullMethodName                = "/lark.chat.v1.ChatService/GetStream"
 )
 
 // ChatServiceClient is the client API for ChatService service.
@@ -136,6 +142,33 @@ type ChatServiceClient interface {
 	// GetDownloadURL presigns a download of an attachment of a conversation
 	// the caller is in.
 	GetDownloadURL(ctx context.Context, in *GetDownloadURLRequest, opts ...grpc.CallOption) (*GetDownloadURLResponse, error)
+	// StartStream starts a text message that the caller writes a piece at a
+	// time, such as an agent's answer, which the members' connected devices
+	// watch grow. It takes no seq until FinishStream posts it. Starting again
+	// with the same client_msg_id returns the same stream. It is a send: the
+	// caller must be a member who may speak, and it counts against the send
+	// rate. Also over pier.
+	StartStream(ctx context.Context, in *StartStreamRequest, opts ...grpc.CallOption) (*StartStreamResponse, error)
+	// AppendStream adds a piece to the end of the caller's stream. Pieces are
+	// numbered 0, 1, 2, ...: an index below the stream's next_index is a
+	// retry, which changes nothing, and one above it fails with
+	// LARK_STREAM_OUT_OF_ORDER, so pieces are kept in order once each. Also
+	// over pier.
+	AppendStream(ctx context.Context, in *AppendStreamRequest, opts ...grpc.CallOption) (*AppendStreamResponse, error)
+	// FinishStream posts the stream's text as an ordinary TEXT message, with
+	// the client_msg_id, mentions and reply it started with, and ends it.
+	// Finishing again returns the message. Also over pier.
+	FinishStream(ctx context.Context, in *FinishStreamRequest, opts ...grpc.CallOption) (*FinishStreamResponse, error)
+	// AbortStream ends the caller's stream without a message. Also over pier.
+	AbortStream(ctx context.Context, in *AbortStreamRequest, opts ...grpc.CallOption) (*Stream, error)
+	// ListStreams returns the streams of a conversation that are being
+	// written, with their text so far, for a device that connects or comes
+	// back mid-stream. Also over pier.
+	ListStreams(ctx context.Context, in *ListStreamsRequest, opts ...grpc.CallOption) (*ListStreamsResponse, error)
+	// GetStream returns a stream of a conversation, active or ended for up
+	// to streams.retention, such as to fill a gap in its deltas. Also over
+	// pier.
+	GetStream(ctx context.Context, in *GetStreamRequest, opts ...grpc.CallOption) (*Stream, error)
 }
 
 type chatServiceClient struct {
@@ -416,6 +449,66 @@ func (c *chatServiceClient) GetDownloadURL(ctx context.Context, in *GetDownloadU
 	return out, nil
 }
 
+func (c *chatServiceClient) StartStream(ctx context.Context, in *StartStreamRequest, opts ...grpc.CallOption) (*StartStreamResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StartStreamResponse)
+	err := c.cc.Invoke(ctx, ChatService_StartStream_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) AppendStream(ctx context.Context, in *AppendStreamRequest, opts ...grpc.CallOption) (*AppendStreamResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AppendStreamResponse)
+	err := c.cc.Invoke(ctx, ChatService_AppendStream_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) FinishStream(ctx context.Context, in *FinishStreamRequest, opts ...grpc.CallOption) (*FinishStreamResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FinishStreamResponse)
+	err := c.cc.Invoke(ctx, ChatService_FinishStream_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) AbortStream(ctx context.Context, in *AbortStreamRequest, opts ...grpc.CallOption) (*Stream, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Stream)
+	err := c.cc.Invoke(ctx, ChatService_AbortStream_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) ListStreams(ctx context.Context, in *ListStreamsRequest, opts ...grpc.CallOption) (*ListStreamsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListStreamsResponse)
+	err := c.cc.Invoke(ctx, ChatService_ListStreams_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) GetStream(ctx context.Context, in *GetStreamRequest, opts ...grpc.CallOption) (*Stream, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Stream)
+	err := c.cc.Invoke(ctx, ChatService_GetStream_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ChatServiceServer is the server API for ChatService service.
 // All implementations must embed UnimplementedChatServiceServer
 // for forward compatibility.
@@ -504,6 +597,33 @@ type ChatServiceServer interface {
 	// GetDownloadURL presigns a download of an attachment of a conversation
 	// the caller is in.
 	GetDownloadURL(context.Context, *GetDownloadURLRequest) (*GetDownloadURLResponse, error)
+	// StartStream starts a text message that the caller writes a piece at a
+	// time, such as an agent's answer, which the members' connected devices
+	// watch grow. It takes no seq until FinishStream posts it. Starting again
+	// with the same client_msg_id returns the same stream. It is a send: the
+	// caller must be a member who may speak, and it counts against the send
+	// rate. Also over pier.
+	StartStream(context.Context, *StartStreamRequest) (*StartStreamResponse, error)
+	// AppendStream adds a piece to the end of the caller's stream. Pieces are
+	// numbered 0, 1, 2, ...: an index below the stream's next_index is a
+	// retry, which changes nothing, and one above it fails with
+	// LARK_STREAM_OUT_OF_ORDER, so pieces are kept in order once each. Also
+	// over pier.
+	AppendStream(context.Context, *AppendStreamRequest) (*AppendStreamResponse, error)
+	// FinishStream posts the stream's text as an ordinary TEXT message, with
+	// the client_msg_id, mentions and reply it started with, and ends it.
+	// Finishing again returns the message. Also over pier.
+	FinishStream(context.Context, *FinishStreamRequest) (*FinishStreamResponse, error)
+	// AbortStream ends the caller's stream without a message. Also over pier.
+	AbortStream(context.Context, *AbortStreamRequest) (*Stream, error)
+	// ListStreams returns the streams of a conversation that are being
+	// written, with their text so far, for a device that connects or comes
+	// back mid-stream. Also over pier.
+	ListStreams(context.Context, *ListStreamsRequest) (*ListStreamsResponse, error)
+	// GetStream returns a stream of a conversation, active or ended for up
+	// to streams.retention, such as to fill a gap in its deltas. Also over
+	// pier.
+	GetStream(context.Context, *GetStreamRequest) (*Stream, error)
 	mustEmbedUnimplementedChatServiceServer()
 }
 
@@ -594,6 +714,24 @@ func (UnimplementedChatServiceServer) CreateUpload(context.Context, *CreateUploa
 }
 func (UnimplementedChatServiceServer) GetDownloadURL(context.Context, *GetDownloadURLRequest) (*GetDownloadURLResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetDownloadURL not implemented")
+}
+func (UnimplementedChatServiceServer) StartStream(context.Context, *StartStreamRequest) (*StartStreamResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StartStream not implemented")
+}
+func (UnimplementedChatServiceServer) AppendStream(context.Context, *AppendStreamRequest) (*AppendStreamResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AppendStream not implemented")
+}
+func (UnimplementedChatServiceServer) FinishStream(context.Context, *FinishStreamRequest) (*FinishStreamResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method FinishStream not implemented")
+}
+func (UnimplementedChatServiceServer) AbortStream(context.Context, *AbortStreamRequest) (*Stream, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AbortStream not implemented")
+}
+func (UnimplementedChatServiceServer) ListStreams(context.Context, *ListStreamsRequest) (*ListStreamsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListStreams not implemented")
+}
+func (UnimplementedChatServiceServer) GetStream(context.Context, *GetStreamRequest) (*Stream, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetStream not implemented")
 }
 func (UnimplementedChatServiceServer) mustEmbedUnimplementedChatServiceServer() {}
 func (UnimplementedChatServiceServer) testEmbeddedByValue()                     {}
@@ -1102,6 +1240,114 @@ func _ChatService_GetDownloadURL_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ChatService_StartStream_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartStreamRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).StartStream(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_StartStream_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).StartStream(ctx, req.(*StartStreamRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_AppendStream_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AppendStreamRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).AppendStream(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_AppendStream_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).AppendStream(ctx, req.(*AppendStreamRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_FinishStream_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FinishStreamRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).FinishStream(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_FinishStream_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).FinishStream(ctx, req.(*FinishStreamRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_AbortStream_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AbortStreamRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).AbortStream(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_AbortStream_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).AbortStream(ctx, req.(*AbortStreamRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_ListStreams_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListStreamsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).ListStreams(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_ListStreams_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).ListStreams(ctx, req.(*ListStreamsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_GetStream_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetStreamRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).GetStream(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_GetStream_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).GetStream(ctx, req.(*GetStreamRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ChatService_ServiceDesc is the grpc.ServiceDesc for ChatService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1216,6 +1462,30 @@ var ChatService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetDownloadURL",
 			Handler:    _ChatService_GetDownloadURL_Handler,
+		},
+		{
+			MethodName: "StartStream",
+			Handler:    _ChatService_StartStream_Handler,
+		},
+		{
+			MethodName: "AppendStream",
+			Handler:    _ChatService_AppendStream_Handler,
+		},
+		{
+			MethodName: "FinishStream",
+			Handler:    _ChatService_FinishStream_Handler,
+		},
+		{
+			MethodName: "AbortStream",
+			Handler:    _ChatService_AbortStream_Handler,
+		},
+		{
+			MethodName: "ListStreams",
+			Handler:    _ChatService_ListStreams_Handler,
+		},
+		{
+			MethodName: "GetStream",
+			Handler:    _ChatService_GetStream_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

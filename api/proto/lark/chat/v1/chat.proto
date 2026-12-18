@@ -270,6 +270,69 @@ service ChatService {
     option (google.api.http) = {get: "/v1/conversations/{conversation_id}/downloads"};
     option (trans.v1.access) = {};
   }
+
+  // StartStream starts a text message that the caller writes a piece at a
+  // time, such as an agent's answer, which the members' connected devices
+  // watch grow. It takes no seq until FinishStream posts it. Starting again
+  // with the same client_msg_id returns the same stream. It is a send: the
+  // caller must be a member who may speak, and it counts against the send
+  // rate. Also over pier.
+  rpc StartStream(StartStreamRequest) returns (StartStreamResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}/streams"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // AppendStream adds a piece to the end of the caller's stream. Pieces are
+  // numbered 0, 1, 2, ...: an index below the stream's next_index is a
+  // retry, which changes nothing, and one above it fails with
+  // LARK_STREAM_OUT_OF_ORDER, so pieces are kept in order once each. Also
+  // over pier.
+  rpc AppendStream(AppendStreamRequest) returns (AppendStreamResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}/streams/{stream_id}:append"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // FinishStream posts the stream's text as an ordinary TEXT message, with
+  // the client_msg_id, mentions and reply it started with, and ends it.
+  // Finishing again returns the message. Also over pier.
+  rpc FinishStream(FinishStreamRequest) returns (FinishStreamResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}/streams/{stream_id}:finish"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // AbortStream ends the caller's stream without a message. Also over pier.
+  rpc AbortStream(AbortStreamRequest) returns (Stream) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}/streams/{stream_id}:abort"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // ListStreams returns the streams of a conversation that are being
+  // written, with their text so far, for a device that connects or comes
+  // back mid-stream. Also over pier.
+  rpc ListStreams(ListStreamsRequest) returns (ListStreamsResponse) {
+    option (google.api.http) = {get: "/v1/conversations/{conversation_id}/streams"};
+    option (trans.v1.access) = {};
+  }
+
+  // GetStream returns a stream of a conversation, active or ended for up
+  // to streams.retention, such as to fill a gap in its deltas. Also over
+  // pier.
+  rpc GetStream(GetStreamRequest) returns (Stream) {
+    option (google.api.http) = {get: "/v1/conversations/{conversation_id}/streams/{stream_id}"};
+    option (trans.v1.access) = {};
+  }
 }
 
 message SendMessageRequest {
@@ -442,6 +505,11 @@ message ListConversationsRequest {
   ConversationOrder order = 3;
   // Add each conversation's summary, read for the page at once.
   bool include_summary = 4;
+  // List only the conversations with this attribute, set with
+  // attribute_value: such as attribute_key "agent" and attribute_value
+  // "helper". Page tokens hold no filter: pass the same one on each page.
+  string attribute_key = 5;
+  string attribute_value = 6;
 }
 
 message ListConversationsResponse {
@@ -594,4 +662,73 @@ message GetDownloadURLRequest {
 message GetDownloadURLResponse {
   string url = 1;
   google.protobuf.Timestamp expire_time = 2;
+}
+
+message StartStreamRequest {
+  int64 conversation_id = 1;
+  // The client_msg_id of the message that finishing the stream posts, as
+  // in SendMessageRequest. Starting again with it returns the stream.
+  string client_msg_id = 2;
+  // The final message's mentions and reply, as in SendMessageRequest.
+  repeated string mentions = 3;
+  bool mention_all = 4;
+  int64 reply_to_seq = 5;
+}
+
+message StartStreamResponse {
+  Stream stream = 1;
+  // The stream was started before with the same client_msg_id.
+  bool duplicate = 2;
+}
+
+message AppendStreamRequest {
+  int64 conversation_id = 1;
+  int64 stream_id = 2;
+  // The piece's number: the stream's next_index for a new piece.
+  int32 index = 3;
+  // The piece, not empty. The whole text stays within
+  // messages.max_text_bytes.
+  string text = 4;
+}
+
+message AppendStreamResponse {
+  // The index of the next piece.
+  int32 next_index = 1;
+  // index was below next_index: a retry, which changed nothing.
+  bool duplicate = 2;
+  google.protobuf.Timestamp expire_time = 3;
+}
+
+message FinishStreamRequest {
+  int64 conversation_id = 1;
+  int64 stream_id = 2;
+  // The number of pieces the caller appended: the stream's next_index. A
+  // stream that lacks a piece fails with LARK_STREAM_OUT_OF_ORDER.
+  int32 next_index = 3;
+}
+
+message FinishStreamResponse {
+  // The TEXT message, with stream_id set.
+  Message message = 1;
+  // The stream was finished before.
+  bool duplicate = 2;
+}
+
+message AbortStreamRequest {
+  int64 conversation_id = 1;
+  int64 stream_id = 2;
+}
+
+message ListStreamsRequest {
+  int64 conversation_id = 1;
+}
+
+message ListStreamsResponse {
+  // The ACTIVE streams, the oldest first.
+  repeated Stream streams = 1;
+}
+
+message GetStreamRequest {
+  int64 conversation_id = 1;
+  int64 stream_id = 2;
 }

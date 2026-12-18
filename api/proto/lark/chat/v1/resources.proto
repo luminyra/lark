@@ -78,6 +78,10 @@ message Conversation {
   // What the caller's list shows of it; set only when asked for with
   // include_summary.
   ConversationSummary summary = 13;
+  // The app backend's metadata of the conversation, such as agent=helper,
+  // which AdminService.SetConversationAttributes sets. Members read them;
+  // an ATTRIBUTES_CHANGED system message tells of each change.
+  map<string, string> attributes = 14;
 }
 
 // ConversationSummary is what a list of conversations shows of one, as
@@ -191,6 +195,10 @@ enum SystemEventType {
   // actor_id, the owner, silenced the group, or let everyone speak again,
   // as silence_all says.
   SYSTEM_EVENT_TYPE_SILENCE_CHANGED = 8;
+  // The app's backend changed the conversation's attributes, which are
+  // attributes after it. Sent in direct conversations too; it does not
+  // count as unread.
+  SYSTEM_EVENT_TYPE_ATTRIBUTES_CHANGED = 9;
 }
 
 // SystemEvent is the content of a SYSTEM message.
@@ -203,6 +211,9 @@ message SystemEvent {
   Role role = 6;
   // SILENCE_CHANGED: the group's setting after it.
   bool silence_all = 7;
+  // ATTRIBUTES_CHANGED: every attribute of the conversation after the
+  // change, which replace those the client has; empty when none is left.
+  map<string, string> attributes = 8;
 }
 
 // Message is one entry of a conversation: a user's message or an event.
@@ -241,6 +252,9 @@ message Message {
   // The earlier message of the conversation that this one answers, 0 for
   // none. It may since have been recalled.
   int64 reply_to_seq = 17;
+  // The stream that this message finished, 0 for a message sent at once.
+  // A client that showed the stream replaces it with this message.
+  int64 stream_id = 18;
 }
 
 // ChangeType says what happened to the user, as opposed to the
@@ -313,4 +327,48 @@ message ConversationActivity {
   int32 member_count = 7;
   google.protobuf.Timestamp update_time = 8;
   bool silence_all = 9;
+  map<string, string> attributes = 10;
+}
+
+// StreamState says where a stream stands.
+enum StreamState {
+  STREAM_STATE_UNSPECIFIED = 0;
+  // The sender is still appending to it.
+  STREAM_STATE_ACTIVE = 1;
+  // The sender finished it: the message at seq holds its text.
+  STREAM_STATE_FINISHED = 2;
+  // The sender aborted it; no message holds its text.
+  STREAM_STATE_ABORTED = 3;
+  // The sender appended nothing for streams.idle_timeout, and lark ended
+  // it without a message.
+  STREAM_STATE_EXPIRED = 4;
+  // The word filter refused its text, and lark ended it without a message.
+  STREAM_STATE_REJECTED = 5;
+}
+
+// Stream is a message that its sender writes a piece at a time, such as an
+// agent's answer. It takes no seq and counts as nothing until the sender
+// finishes it, which posts it as an ordinary TEXT message.
+message Stream {
+  int64 stream_id = 1;
+  int64 conversation_id = 2;
+  string sender_id = 3;
+  // The client_msg_id of the message that finishing it posts.
+  string client_msg_id = 4;
+  // The text so far, through the append before next_index, as the word
+  // filter masks it.
+  string text = 5;
+  // The index of the next append: how many appends the text holds.
+  int32 next_index = 6;
+  StreamState state = 7;
+  // FINISHED: the seq of the message.
+  int64 seq = 8;
+  // The message the final message answers, and whom it mentions, as given
+  // when the stream started.
+  int64 reply_to_seq = 9;
+  repeated string mentions = 10;
+  bool mention_all = 11;
+  google.protobuf.Timestamp create_time = 12;
+  // ACTIVE: when lark ends it as EXPIRED unless the sender appends.
+  google.protobuf.Timestamp expire_time = 13;
 }

@@ -84,6 +84,18 @@ const (
 	Command_COMMAND_CLEAR_HISTORY Command = 65562 // 0x0001001a
 	// SetPinnedRequest, answered with SetPinnedResponse.
 	Command_COMMAND_SET_PINNED Command = 65563 // 0x0001001b
+	// StartStreamRequest, answered with StartStreamResponse.
+	Command_COMMAND_START_STREAM Command = 65564 // 0x0001001c
+	// AppendStreamRequest, answered with AppendStreamResponse.
+	Command_COMMAND_APPEND_STREAM Command = 65565 // 0x0001001d
+	// FinishStreamRequest, answered with FinishStreamResponse.
+	Command_COMMAND_FINISH_STREAM Command = 65566 // 0x0001001e
+	// AbortStreamRequest, answered with Stream.
+	Command_COMMAND_ABORT_STREAM Command = 65567 // 0x0001001f
+	// ListStreamsRequest, answered with ListStreamsResponse.
+	Command_COMMAND_LIST_STREAMS Command = 65568 // 0x00010020
+	// GetStreamRequest, answered with Stream.
+	Command_COMMAND_GET_STREAM Command = 65569 // 0x00010021
 	// MessagePush: a message or event of a conversation, with its seq.
 	Command_COMMAND_MESSAGE_PUSH Command = 98305 // 0x00018001
 	// ConversationNotice: a large group has new messages up to max_seq.
@@ -94,6 +106,10 @@ const (
 	Command_COMMAND_TYPING_NOTICE Command = 98308 // 0x00018004
 	// ChangeNotice: the user's change log grew; call Sync.
 	Command_COMMAND_CHANGE_NOTICE Command = 98309 // 0x00018005
+	// StreamDelta: a stream's text grew, or the word filter rewrote it.
+	Command_COMMAND_STREAM_DELTA Command = 98310 // 0x00018006
+	// StreamNotice: a stream started or ended.
+	Command_COMMAND_STREAM_NOTICE Command = 98311 // 0x00018007
 )
 
 // Enum value maps for Command.
@@ -127,11 +143,19 @@ var (
 		65561: "COMMAND_SET_GROUP_SILENCE",
 		65562: "COMMAND_CLEAR_HISTORY",
 		65563: "COMMAND_SET_PINNED",
+		65564: "COMMAND_START_STREAM",
+		65565: "COMMAND_APPEND_STREAM",
+		65566: "COMMAND_FINISH_STREAM",
+		65567: "COMMAND_ABORT_STREAM",
+		65568: "COMMAND_LIST_STREAMS",
+		65569: "COMMAND_GET_STREAM",
 		98305: "COMMAND_MESSAGE_PUSH",
 		98306: "COMMAND_CONVERSATION_NOTICE",
 		98307: "COMMAND_READ_RECEIPT",
 		98308: "COMMAND_TYPING_NOTICE",
 		98309: "COMMAND_CHANGE_NOTICE",
+		98310: "COMMAND_STREAM_DELTA",
+		98311: "COMMAND_STREAM_NOTICE",
 	}
 	Command_value = map[string]int32{
 		"COMMAND_UNSPECIFIED":                0,
@@ -162,11 +186,19 @@ var (
 		"COMMAND_SET_GROUP_SILENCE":          65561,
 		"COMMAND_CLEAR_HISTORY":              65562,
 		"COMMAND_SET_PINNED":                 65563,
+		"COMMAND_START_STREAM":               65564,
+		"COMMAND_APPEND_STREAM":              65565,
+		"COMMAND_FINISH_STREAM":              65566,
+		"COMMAND_ABORT_STREAM":               65567,
+		"COMMAND_LIST_STREAMS":               65568,
+		"COMMAND_GET_STREAM":                 65569,
 		"COMMAND_MESSAGE_PUSH":               98305,
 		"COMMAND_CONVERSATION_NOTICE":        98306,
 		"COMMAND_READ_RECEIPT":               98307,
 		"COMMAND_TYPING_NOTICE":              98308,
 		"COMMAND_CHANGE_NOTICE":              98309,
+		"COMMAND_STREAM_DELTA":               98310,
+		"COMMAND_STREAM_NOTICE":              98311,
 	}
 )
 
@@ -511,6 +543,155 @@ func (x *ChangeNotice) GetType() ChangeType {
 	return ChangeType_CHANGE_TYPE_UNSPECIFIED
 }
 
+// StreamDelta is the payload of COMMAND_STREAM_DELTA, sent to the members'
+// connected devices, but the appending session, in groups up to
+// delivery.full_push_limit members. It is not stored: a device that sees
+// index skip, or that connects mid-stream, reads the stream with GetStream
+// or ListStreams.
+type StreamDelta struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId int64                  `protobuf:"varint,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	StreamId       int64                  `protobuf:"varint,2,opt,name=stream_id,json=streamId,proto3" json:"stream_id,omitempty"`
+	SenderId       string                 `protobuf:"bytes,3,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"`
+	// The index of the append; the stream's next_index is index + 1.
+	Index int32 `protobuf:"varint,4,opt,name=index,proto3" json:"index,omitempty"`
+	// The piece appended, to add to the end of the text the device has, or,
+	// with replace, the whole text, which the word filter rewrote.
+	Text    string `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`
+	Replace bool   `protobuf:"varint,6,opt,name=replace,proto3" json:"replace,omitempty"`
+	// When lark ends the stream unless the sender appends again.
+	ExpireTime    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=expire_time,json=expireTime,proto3" json:"expire_time,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StreamDelta) Reset() {
+	*x = StreamDelta{}
+	mi := &file_lark_chat_v1_socket_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StreamDelta) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StreamDelta) ProtoMessage() {}
+
+func (x *StreamDelta) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_chat_v1_socket_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StreamDelta.ProtoReflect.Descriptor instead.
+func (*StreamDelta) Descriptor() ([]byte, []int) {
+	return file_lark_chat_v1_socket_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *StreamDelta) GetConversationId() int64 {
+	if x != nil {
+		return x.ConversationId
+	}
+	return 0
+}
+
+func (x *StreamDelta) GetStreamId() int64 {
+	if x != nil {
+		return x.StreamId
+	}
+	return 0
+}
+
+func (x *StreamDelta) GetSenderId() string {
+	if x != nil {
+		return x.SenderId
+	}
+	return ""
+}
+
+func (x *StreamDelta) GetIndex() int32 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
+}
+
+func (x *StreamDelta) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *StreamDelta) GetReplace() bool {
+	if x != nil {
+		return x.Replace
+	}
+	return false
+}
+
+func (x *StreamDelta) GetExpireTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpireTime
+	}
+	return nil
+}
+
+// StreamNotice is the payload of COMMAND_STREAM_NOTICE: a stream started,
+// with state ACTIVE and no text yet, or ended, FINISHED with the seq of
+// its message, which follows as a MessagePush or ConversationNotice, or
+// ABORTED, EXPIRED or REJECTED, when the device drops it.
+type StreamNotice struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Stream        *Stream                `protobuf:"bytes,1,opt,name=stream,proto3" json:"stream,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StreamNotice) Reset() {
+	*x = StreamNotice{}
+	mi := &file_lark_chat_v1_socket_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StreamNotice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StreamNotice) ProtoMessage() {}
+
+func (x *StreamNotice) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_chat_v1_socket_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StreamNotice.ProtoReflect.Descriptor instead.
+func (*StreamNotice) Descriptor() ([]byte, []int) {
+	return file_lark_chat_v1_socket_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *StreamNotice) GetStream() *Stream {
+	if x != nil {
+		return x.Stream
+	}
+	return nil
+}
+
 var File_lark_chat_v1_socket_proto protoreflect.FileDescriptor
 
 const file_lark_chat_v1_socket_proto_rawDesc = "" +
@@ -536,7 +717,18 @@ const file_lark_chat_v1_socket_proto_rawDesc = "" +
 	"expireTime\"e\n" +
 	"\fChangeNotice\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x12,\n" +
-	"\x04type\x18\x02 \x01(\x0e2\x18.lark.chat.v1.ChangeTypeR\x04type*\xd6\a\n" +
+	"\x04type\x18\x02 \x01(\x0e2\x18.lark.chat.v1.ChangeTypeR\x04type\"\xf1\x01\n" +
+	"\vStreamDelta\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x12\x1b\n" +
+	"\tstream_id\x18\x02 \x01(\x03R\bstreamId\x12\x1b\n" +
+	"\tsender_id\x18\x03 \x01(\tR\bsenderId\x12\x14\n" +
+	"\x05index\x18\x04 \x01(\x05R\x05index\x12\x12\n" +
+	"\x04text\x18\x05 \x01(\tR\x04text\x12\x18\n" +
+	"\areplace\x18\x06 \x01(\bR\areplace\x12;\n" +
+	"\vexpire_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"expireTime\"<\n" +
+	"\fStreamNotice\x12,\n" +
+	"\x06stream\x18\x01 \x01(\v2\x14.lark.chat.v1.StreamR\x06stream*\xb7\t\n" +
 	"\aCommand\x12\x17\n" +
 	"\x13COMMAND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x14COMMAND_SEND_MESSAGE\x10\x81\x80\x04\x12\x17\n" +
@@ -566,11 +758,19 @@ const file_lark_chat_v1_socket_proto_rawDesc = "" +
 	"\x19COMMAND_SET_GROUP_SILENCE\x10\x99\x80\x04\x12\x1b\n" +
 	"\x15COMMAND_CLEAR_HISTORY\x10\x9a\x80\x04\x12\x18\n" +
 	"\x12COMMAND_SET_PINNED\x10\x9b\x80\x04\x12\x1a\n" +
+	"\x14COMMAND_START_STREAM\x10\x9c\x80\x04\x12\x1b\n" +
+	"\x15COMMAND_APPEND_STREAM\x10\x9d\x80\x04\x12\x1b\n" +
+	"\x15COMMAND_FINISH_STREAM\x10\x9e\x80\x04\x12\x1a\n" +
+	"\x14COMMAND_ABORT_STREAM\x10\x9f\x80\x04\x12\x1a\n" +
+	"\x14COMMAND_LIST_STREAMS\x10\xa0\x80\x04\x12\x18\n" +
+	"\x12COMMAND_GET_STREAM\x10\xa1\x80\x04\x12\x1a\n" +
 	"\x14COMMAND_MESSAGE_PUSH\x10\x81\x80\x06\x12!\n" +
 	"\x1bCOMMAND_CONVERSATION_NOTICE\x10\x82\x80\x06\x12\x1a\n" +
 	"\x14COMMAND_READ_RECEIPT\x10\x83\x80\x06\x12\x1b\n" +
 	"\x15COMMAND_TYPING_NOTICE\x10\x84\x80\x06\x12\x1b\n" +
-	"\x15COMMAND_CHANGE_NOTICE\x10\x85\x80\x06B9Z7github.com/luminyra/lark/api/gen/go/lark/chat/v1;chatv1b\x06proto3"
+	"\x15COMMAND_CHANGE_NOTICE\x10\x85\x80\x06\x12\x1a\n" +
+	"\x14COMMAND_STREAM_DELTA\x10\x86\x80\x06\x12\x1b\n" +
+	"\x15COMMAND_STREAM_NOTICE\x10\x87\x80\x06B9Z7github.com/luminyra/lark/api/gen/go/lark/chat/v1;chatv1b\x06proto3"
 
 var (
 	file_lark_chat_v1_socket_proto_rawDescOnce sync.Once
@@ -585,7 +785,7 @@ func file_lark_chat_v1_socket_proto_rawDescGZIP() []byte {
 }
 
 var file_lark_chat_v1_socket_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_lark_chat_v1_socket_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_lark_chat_v1_socket_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_lark_chat_v1_socket_proto_goTypes = []any{
 	(Command)(0),                  // 0: lark.chat.v1.Command
 	(*MessagePush)(nil),           // 1: lark.chat.v1.MessagePush
@@ -593,22 +793,27 @@ var file_lark_chat_v1_socket_proto_goTypes = []any{
 	(*ReadReceipt)(nil),           // 3: lark.chat.v1.ReadReceipt
 	(*TypingNotice)(nil),          // 4: lark.chat.v1.TypingNotice
 	(*ChangeNotice)(nil),          // 5: lark.chat.v1.ChangeNotice
-	(*Message)(nil),               // 6: lark.chat.v1.Message
-	(ConversationType)(0),         // 7: lark.chat.v1.ConversationType
-	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
-	(ChangeType)(0),               // 9: lark.chat.v1.ChangeType
+	(*StreamDelta)(nil),           // 6: lark.chat.v1.StreamDelta
+	(*StreamNotice)(nil),          // 7: lark.chat.v1.StreamNotice
+	(*Message)(nil),               // 8: lark.chat.v1.Message
+	(ConversationType)(0),         // 9: lark.chat.v1.ConversationType
+	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
+	(ChangeType)(0),               // 11: lark.chat.v1.ChangeType
+	(*Stream)(nil),                // 12: lark.chat.v1.Stream
 }
 var file_lark_chat_v1_socket_proto_depIdxs = []int32{
-	6, // 0: lark.chat.v1.MessagePush.message:type_name -> lark.chat.v1.Message
-	7, // 1: lark.chat.v1.MessagePush.conversation_type:type_name -> lark.chat.v1.ConversationType
-	8, // 2: lark.chat.v1.ReadReceipt.read_time:type_name -> google.protobuf.Timestamp
-	8, // 3: lark.chat.v1.TypingNotice.expire_time:type_name -> google.protobuf.Timestamp
-	9, // 4: lark.chat.v1.ChangeNotice.type:type_name -> lark.chat.v1.ChangeType
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	8,  // 0: lark.chat.v1.MessagePush.message:type_name -> lark.chat.v1.Message
+	9,  // 1: lark.chat.v1.MessagePush.conversation_type:type_name -> lark.chat.v1.ConversationType
+	10, // 2: lark.chat.v1.ReadReceipt.read_time:type_name -> google.protobuf.Timestamp
+	10, // 3: lark.chat.v1.TypingNotice.expire_time:type_name -> google.protobuf.Timestamp
+	11, // 4: lark.chat.v1.ChangeNotice.type:type_name -> lark.chat.v1.ChangeType
+	10, // 5: lark.chat.v1.StreamDelta.expire_time:type_name -> google.protobuf.Timestamp
+	12, // 6: lark.chat.v1.StreamNotice.stream:type_name -> lark.chat.v1.Stream
+	7,  // [7:7] is the sub-list for method output_type
+	7,  // [7:7] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_lark_chat_v1_socket_proto_init() }
@@ -623,7 +828,7 @@ func file_lark_chat_v1_socket_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lark_chat_v1_socket_proto_rawDesc), len(file_lark_chat_v1_socket_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   5,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
