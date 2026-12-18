@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-18
+
+Released as `v0.13.1`.
+
 ### Changed
 
 - `lark version` reports the module version, else the commit with `+dirty` for a modified tree, else `devel`, through `srv.Version`.
