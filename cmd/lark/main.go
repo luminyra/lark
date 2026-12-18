@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"runtime/debug"
 	"strings"
 
 	"github.com/luminyra/lark/internal/lark"
@@ -38,10 +37,10 @@ func run(ctx context.Context, args []string, stdout io.Writer, lookup func(strin
 	case "admin-key":
 		return adminKey(args[1:], stdout)
 	case "version":
-		_, err := fmt.Fprintln(stdout, version())
+		_, err := fmt.Fprintln(stdout, srv.Version())
 		return err
 	}
-	return lark.Run(ctx, args, lark.Options{Version: version(), Lookup: lookup})
+	return lark.Run(ctx, args, lark.Options{Version: srv.Version(), Lookup: lookup})
 }
 
 func check(args []string, stdout io.Writer, lookup func(string) (string, bool)) error {
@@ -79,11 +78,4 @@ func adminKey(args []string, stdout io.Writer) error {
 admin_keys = [{ name = %q, id = %q, hash = %q }]
 `, key, *name, record.ID, hex.EncodeToString(record.Hash[:]))
 	return err
-}
-
-func version() string {
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
-		return info.Main.Version
-	}
-	return "devel"
 }
