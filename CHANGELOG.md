@@ -17,7 +17,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Conversation attributes: string keys and values that the app's backend keeps on a conversation with `AdminService.SetConversationAttributes` and `GetConversationAttributes`, within `attributes.max_count`, `.max_key_bytes` and `.max_value_bytes`. `Conversation.attributes` shows them to members, `ListConversations` filters by `attribute_key` and `attribute_value`, a change posts an `ATTRIBUTES_CHANGED` system message with `SystemEvent.attributes`, and other backends hear `conversation.attributes_changed` with `ConversationData.attributes`.
 - Streaming messages: `StartStream`, `AppendStream`, `FinishStream`, `AbortStream`, `ListStreams` and `GetStream`, over HTTP, gRPC and pier (`0x0001001c` to `0x00010021`). Pieces are numbered so retried appends land once, devices get `StreamDelta` (`0x00018006`) and `StreamNotice` (`0x00018007`) frames, and finishing posts an ordinary `TEXT` message with `Message.stream_id`, which `message.created` events carry as `streamId`. Idle streams expire. New errors `LARK_STREAM_NOT_FOUND`, `LARK_STREAM_ENDED`, `LARK_STREAM_OUT_OF_ORDER` and `LARK_TOO_MANY_STREAMS`; new settings `streams.idle_timeout`, `.sweep`, `.retention`, `.max_active`, `.append_rate` and `.append_window`.
 - `users.machine_prefixes`, `["machine_"]` by default, names the IDs of members that are machines, such as ward's `machine_<UUID>` subjects and a backend's own `agent:` IDs: they get no push notifications, lark asks ward for no tokens of theirs, and `lark_push_skipped_total` counts them as `machine`.
-- event: `ConversationAttributesChanged`, `ConversationData.Attributes` and `MessageData.StreamID`.
 - sdk: `ClientConfig.AdminKey`, `Client.Admin` and `Client.SetDirectAccess`; `Client.SetAttributes` and `Client.ConversationsWith`; `Client.StartStream` and `Stream`, whose `Append` numbers the pieces, `Finish` and `Abort`.
 
 ### Changed
@@ -28,6 +27,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A first message to a peer that failed, such as one the word filter rejected, left an empty direct conversation behind; the conversation is now made in the send's transaction.
 - `PullMessages` and deliveries sent an `EDIT` event's new text to members who joined after the edited message; they get the event without its text.
+
+## [event 0.3.0, api 0.4.0] - 2026-12-18
+
+Released as `event/v0.3.0`, `api/v0.4.0`.
+
+### Added
+
+- event: `ConversationAttributesChanged`, `ConversationData.Attributes` and `MessageData.StreamID`.
+- api: conversation attributes, with `AdminService.SetConversationAttributes` and `GetConversationAttributes`, `Conversation.attributes`, the `attribute_key` and `attribute_value` filters of `ListConversations`, the `ATTRIBUTES_CHANGED` system message and `SystemEvent.attributes`; streaming messages, with `StartStream`, `AppendStream`, `FinishStream`, `AbortStream`, `ListStreams` and `GetStream`, the `StreamDelta` and `StreamNotice` frames and `Message.stream_id`.
+- api requires trans/rest v0.6.0 and trans/proto v0.3.4.
 
 ## [0.12.0] - 2026-12-16
 
