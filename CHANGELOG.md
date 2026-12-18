@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-18
+
+Released as `v0.13.0`.
+
 ### Added
 
 - `AdminService`, over gRPC alone, for the apps' trusted backends, called with admin keys that `lark admin-key` makes and `apps[].admin_keys` lists by hash: `SetDirectAccess` and `GetDirectAccess` decide, with a revision, whether two users may talk directly, and `AddMembers` adds members without a user.
@@ -21,6 +25,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - **Breaking:** `0001_init` gains the `direct_access` and `streams` tables, `conversations.silence_all` and `attributes`, `messages.stream_id` and the members' `silenced_until`, `cleared_through` and `pinned_at`: drop and recreate the database.
+- Requires api v0.4.0, event v0.3.0, sdk v0.4.0, ward api/v0.4.0, event/v0.2.0 and sdk/v0.8.0, srv v0.8.1, memo v0.9.1 (with memo nats/v0.3.0), ioc v0.3.1, seal v0.9.0, hail v0.8.1, cask v0.6.0, beam v0.3.0, comb v0.2.0, trans v0.7.0, trans/rpc v0.7.0, trans/rest v0.6.0 and obs/telemetry v0.8.0.
 
 ### Fixed
 
