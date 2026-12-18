@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"maps"
 	"net"
 	"slices"
 	"strconv"
@@ -100,6 +101,9 @@ func (c *chat) PullMessages(ctx context.Context, req *chatv1.PullMessagesRequest
 }
 
 func (c *chat) ListConversations(_ context.Context, req *chatv1.ListConversationsRequest) (*chatv1.ListConversationsResponse, error) {
+	if req.GetAttributeKey() != "" {
+		return &chatv1.ListConversationsResponse{Conversations: []*chatv1.Conversation{{ConversationId: 9, Attributes: map[string]string{req.GetAttributeKey(): req.GetAttributeValue()}}}}, nil
+	}
 	if req.GetPageToken() == "" {
 		return &chatv1.ListConversationsResponse{Conversations: []*chatv1.Conversation{{ConversationId: 1}, {ConversationId: 2}}, NextPageToken: "p2"}, nil
 	}
@@ -119,6 +123,18 @@ type admin struct {
 	chatv1.UnimplementedAdminServiceServer
 	mu    sync.Mutex
 	calls []string
+}
+
+func (a *admin) SetConversationAttributes(_ context.Context, req *chatv1.SetConversationAttributesRequest) (*chatv1.SetConversationAttributesResponse, error) {
+	if req.GetConversationId() == 404 {
+		return nil, errors.New("no such conversation")
+	}
+	attrs := map[string]string{"kept": "1"}
+	maps.Copy(attrs, req.GetSet())
+	for _, k := range req.GetRemove() {
+		delete(attrs, k)
+	}
+	return &chatv1.SetConversationAttributesResponse{Attributes: attrs, Seq: 4}, nil
 }
 
 func (a *admin) SetDirectAccess(ctx context.Context, req *chatv1.SetDirectAccessRequest) (*chatv1.SetDirectAccessResponse, error) {

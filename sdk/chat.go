@@ -115,6 +115,31 @@ func (c *Client) SetDirectAccess(ctx context.Context, user, peer string, allow b
 	return resp.GetAccess(), resp.GetApplied(), nil
 }
 
+// ConversationsWith yields the caller's conversations whose attribute key
+// is value, as Conversations yields them.
+func (c *Client) ConversationsWith(ctx context.Context, key, value string, pageSize int32) iter.Seq2[*chatv1.Conversation, error] {
+	return pages(func(token string) ([]*chatv1.Conversation, string, error) {
+		resp, err := c.Chat.ListConversations(ctx, &chatv1.ListConversationsRequest{
+			PageSize: pageSize, PageToken: token, AttributeKey: key, AttributeValue: value,
+		})
+		return resp.GetConversations(), resp.GetNextPageToken(), err
+	})
+}
+
+// SetAttributes sets and removes, with the client's admin key, attributes
+// of a conversation of the key's app: the backend's own metadata of it,
+// such as which agent answers there, that its users cannot change. It
+// returns every attribute afterwards and the seq of the ATTRIBUTES_CHANGED
+// system message that tells the members' devices, 0 when nothing changed,
+// so a retry is harmless.
+func (c *Client) SetAttributes(ctx context.Context, conversationID int64, set map[string]string, remove ...string) (map[string]string, int64, error) {
+	resp, err := c.Admin.SetConversationAttributes(ctx, &chatv1.SetConversationAttributesRequest{ConversationId: conversationID, Set: set, Remove: remove})
+	if err != nil {
+		return nil, 0, err
+	}
+	return resp.GetAttributes(), resp.GetSeq(), nil
+}
+
 func pages[T any](list func(token string) ([]T, string, error)) iter.Seq2[T, error] {
 	return func(yield func(T, error) bool) {
 		token := ""

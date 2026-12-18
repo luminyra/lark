@@ -6,10 +6,14 @@
 //     ClientConfig.IdentitySecret, as any user or agent of an app that the
 //     backend names with As, in Identity-* headers it signs as a gateway
 //     does.
-//   - SendText sends a text message; History, Conversations and Members
-//     walk lark's paged lists.
+//   - SendText sends a text message; History, Conversations,
+//     ConversationsWith and Members walk lark's paged lists.
+//   - StartStream writes a text a piece at a time, such as an agent's
+//     answer, which members' devices watch grow: Stream numbers the pieces,
+//     so retried appends land once, and Finish posts the message.
 //   - With ClientConfig.AdminKey, Admin calls AdminService as the app's
-//     backend, and SetDirectAccess decides whether two users may talk.
+//     backend: SetDirectAccess decides whether two users may talk, and
+//     SetAttributes keeps the backend's metadata on a conversation.
 //   - Events, Dove and NewConsumer receive the events that lark publishes
 //     to NATS JetStream, with the types of github.com/luminyra/lark/event.
 //
