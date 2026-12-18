@@ -107,8 +107,14 @@ func NewTargets(source Source, capacity int, ttl time.Duration) (*Targets, error
 
 // SharedTargets broadcasts committed token changes to all replicas.
 func SharedTargets(source Source, capacity int, ttl time.Duration, bus memo.Broadcaster) (*Targets, error) {
+	var shared *memo.DistributedConfig[userKey, []Target]
+	if bus != nil {
+		shared = &memo.DistributedConfig[userKey, []Target]{
+			Broadcaster: bus,
+			Codec:       memo.Codec[userKey, []Target]{Key: func(k userKey) string { return k.app + "\x00" + k.user }},
+		}
+	}
 	cache, err := memo.New(memo.Config[userKey, []Target]{
-		Broadcaster: bus, Codec: memo.Codec[userKey, []Target]{Key: func(k userKey) string { return k.app + "\x00" + k.user }},
 		Capacity: capacity, TTL: ttl, Jitter: 0.1,
 		Loader: func(ctx context.Context, keys []userKey) (map[userKey][]Target, error) {
 			out := make(map[userKey][]Target, len(keys))
@@ -121,6 +127,7 @@ func SharedTargets(source Source, capacity int, ttl time.Duration, bus memo.Broa
 			}
 			return out, nil
 		},
+		Distributed: shared,
 	})
 	if err != nil {
 		return nil, err

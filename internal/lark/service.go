@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -101,7 +102,10 @@ func registerService(c *ioc.Container) {
 			// drains, within its own timeout.
 			life.WithdrawTimeout = cmp.Or(cfg.Discovery.Announce.Timeout, 5*time.Second)
 		}
-		lifecycle := srv.New(life)
+		lifecycle, err := srv.New(life)
+		if err != nil {
+			return nil, srv.UsageError(fmt.Errorf("lifecycle: %w", err))
+		}
 		lifecycle.Check("postgres", db.Ping)
 		lifecycle.Check("nats", func(context.Context) error {
 			if !nc.IsConnected() {
