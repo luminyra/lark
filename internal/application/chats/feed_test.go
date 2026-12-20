@@ -18,19 +18,19 @@ import (
 	"github.com/luminyra/lark/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/domain/chat"
+	"github.com/luminyra/writ"
+	"github.com/luminyra/writ/writsql"
 )
 
-// faultyPublisher fails the staging that its injector picks.
-type faultyPublisher struct {
-	next dove.Publisher
-	f    *injector
-}
-
-func (p faultyPublisher) Publish(ctx context.Context, msgs ...dove.Message) error {
-	if err := p.f.fail(); err != nil {
-		return err
+// faultyMapper fails the mapping that its injector picks, which fails the
+// staging of the events and the command's transaction with it.
+func faultyMapper(m feed.Mapper, f *injector) writsql.Mapper {
+	return func(e writ.Event) ([]dove.Message, error) {
+		if err := f.fail(); err != nil {
+			return nil, err
+		}
+		return m.Map(e)
 	}
-	return p.next.Publish(ctx, msgs...)
 }
 
 // published collects what a relay publishes.
@@ -52,8 +52,8 @@ func (p *published) snapshot() []dove.Message {
 	return slices.Clone(p.msgs)
 }
 
-// feedFixture is a fixture whose use cases stage their events in a real
-// events outbox, in the transactions of a real store.
+// feedFixture is a fixture whose commands stage their events in a real
+// events outbox with writsql.Commit, in the transactions of a real store.
 type feedFixture struct {
 	*fixture
 	box *outbox.Outbox
@@ -71,7 +71,7 @@ func setupFeed(t *testing.T, content bool) *feedFixture {
 	store := persistence.New(db)
 	svc, err := chats.New(chats.Options{
 		Store: faultyStore{next: store, f: f}, IDs: &ids{f: f}, Events: ev, Typing: ev, PushTargets: ev,
-		Feed:   feed.Feed{Publisher: faultyPublisher{next: box.TxPublisher(db.TxOf), f: f}, Content: content},
+		Commit: writsql.Commit(db, box, faultyMapper(feed.Mapper{Content: content}, f)),
 		Groups: chat.GroupRules{MaxMembers: 10}, ModeratorsRecall: true, RecallWindow: time.Hour, EditWindow: time.Hour,
 	})
 	if err != nil {
@@ -181,6 +181,11 @@ func TestFeedCommitsWithTheChange(t *testing.T) {
 		byConversation[m.Key] = append(byConversation[m.Key], event.Type(m.Headers[event.HeaderType]))
 		if m.ID == "" || ids[m.ID] {
 			t.Errorf("event ID %q missing or repeated", m.ID)
+		}
+		// writsql.Commit names the domain event and its conversation; the
+		// relay of the events leaves these headers out.
+		if m.Headers[writsql.HeaderEvent] == "" || "c:"+m.Headers[writsql.HeaderAggregate] != m.Key {
+			t.Errorf("event %s: writ headers %v", m.ID, m.Headers)
 		}
 		ids[m.ID] = true
 	}

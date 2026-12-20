@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -82,6 +83,12 @@ func (e *env) backend(group string) *backend {
 		b.mu.Unlock()
 		if m.Headers[event.HeaderApp] != appID || m.Headers[event.HeaderType] == "" || m.Key == "" {
 			b.t.Errorf("headers %v, key %q", m.Headers, m.Key)
+		}
+		// What writsql.Commit staged with the event stays in the outbox.
+		for k := range m.Headers {
+			if strings.HasPrefix(strings.ToLower(k), "writ-") {
+				b.t.Errorf("header %s published: %v", k, m.Headers)
+			}
 		}
 		err := handlers.Handle(ctx, m.ID, m.Payload)
 		if errors.Is(err, event.ErrMalformed) {

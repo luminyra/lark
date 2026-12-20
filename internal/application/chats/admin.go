@@ -43,42 +43,6 @@ func pairKey(user, peer string) (string, error) {
 	return chat.DirectKey(user, peer), nil
 }
 
-// SetDirectAccess records the decision of the admin's app on whether user
-// and peer may talk directly, in either direction, and returns the state
-// in force afterwards and whether the decision took effect, as
-// chat.Decide rules. It takes the pair's lock, so a message of the pair
-// commits either before the decision, under the old one, or after it.
-// Revoking access withdraws nothing already sent.
-func (s *Service) SetDirectAccess(ctx context.Context, admin Admin, user, peer string, allowed bool, revision int64) (DirectAccessState, bool, error) {
-	key, err := pairKey(user, peer)
-	if err != nil {
-		return DirectAccessState{}, false, err
-	}
-	if revision <= 0 {
-		return DirectAccessState{}, false, chat.Invalid("revision", "revision must be positive")
-	}
-	var state DirectAccessState
-	var applied bool
-	err = s.o.Store.Tx(ctx, func(ctx context.Context) error {
-		current, err := s.o.Store.LockPair(ctx, admin.App, key)
-		if err != nil {
-			return err
-		}
-		decision, changed, err := chat.Decide(current, chat.DirectAccess{App: admin.App, Key: key, Allowed: allowed, Revision: revision})
-		if err != nil {
-			return err
-		}
-		if changed {
-			if decision, err = s.o.Store.PutDirectAccess(ctx, decision); err != nil {
-				return err
-			}
-		}
-		state, applied = s.accessState(admin.App, &decision), changed
-		return nil
-	})
-	return state, applied, err
-}
-
 // GetDirectAccess returns whether user and peer may talk directly in the
 // admin's app, and the decision behind it, for a backend that lost the
 // answer of SetDirectAccess.

@@ -28,10 +28,14 @@ import (
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/moor"
 	"github.com/luminyra/obs/otelresil"
+	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/ordo"
 	"github.com/luminyra/resil"
 	resilnats "github.com/luminyra/resil/nats"
 	"github.com/luminyra/silo"
+	"github.com/luminyra/writ"
+	"github.com/luminyra/writ/otelwrit"
+	"github.com/luminyra/writ/writsql"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
@@ -80,10 +84,14 @@ func registerUseCases(c *ioc.Container) {
 			AnonymizeDeleted: cfg.Users.OnDelete == "anonymize",
 			SyncMargin:       cfg.Sync.Margin, SyncRetention: cfg.Sync.Retention, TypingTTL: cfg.Messages.TypingTTL,
 			Uploads: uploadRules(cfg.Uploads), Logger: logger,
+			Layers: []writ.Layer{otelwrit.Middleware(c.Need[*telemetry.Instruments]()), writ.Log(logger)},
+			Commit: writ.Transaction(db),
 		}
 		if e := cfg.Events; e.Enabled {
-			box := c.Need[eventOutbox]()
-			options.Feed = feed.Feed{Publisher: box.TxPublisher(db.TxOf), Prefix: e.SubjectPrefix, Content: e.IncludeContent, AfterCommit: db.AfterCommit, Wake: box.Wake}
+			// lark's events are staged in the events outbox, in the
+			// transaction of the command that raised them.
+			mapper := feed.Mapper{Prefix: e.SubjectPrefix, Content: e.IncludeContent}
+			options.Commit = writsql.Commit(db, c.Need[eventOutbox]().Outbox, mapper.Map)
 		}
 		if words := c.Need[wordList](); words.Live != nil {
 			options.Filter = filter.Filter{Live: words.Live, Mode: cfg.Filter.Mode}

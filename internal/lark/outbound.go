@@ -3,6 +3,7 @@ package lark
 import (
 	"context"
 	"errors"
+	"maps"
 	"sync"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/obs/otelresil"
 	"github.com/luminyra/resil"
+	"github.com/luminyra/writ/writsql"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
@@ -35,6 +37,9 @@ func newEventRelay(c *ioc.Container) *outbox.Relay {
 
 // streamPublisher makes sure that the stream exists before it publishes the
 // first message, and tries again on the next publication when it could not.
+// It publishes each message without the writ-* headers that writsql.Commit
+// stages with it: lark's events carry the headers of the event module
+// alone.
 type streamPublisher struct {
 	next   dove.Publisher
 	ensure func(context.Context) error
@@ -53,7 +58,22 @@ func (p *streamPublisher) Publish(ctx context.Context, msgs ...dove.Message) err
 		p.ready = true
 	}
 	p.mu.Unlock()
-	return p.next.Publish(ctx, msgs...)
+	out := make([]dove.Message, len(msgs))
+	for i, msg := range msgs {
+		out[i] = withoutWritHeaders(msg)
+	}
+	return p.next.Publish(ctx, out...)
+}
+
+// withoutWritHeaders returns msg without the headers that writsql.Commit
+// adds.
+func withoutWritHeaders(msg dove.Message) dove.Message {
+	headers := maps.Clone(msg.Headers)
+	for _, h := range []string{writsql.HeaderEvent, writsql.HeaderAggregate, writsql.HeaderVersion} {
+		delete(headers, h)
+	}
+	msg.Headers = headers
+	return msg
 }
 
 // System returns "nats", for the telemetry of the relay.

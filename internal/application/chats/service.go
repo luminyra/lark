@@ -1,7 +1,9 @@
 // Package chats holds lark's use cases: sending and reading messages,
 // managing conversations and their members, syncing devices and handing
-// out uploads. It declares what it needs from storage, delivery and other
-// adapters as interfaces, and knows nothing of transports.
+// out uploads. Each use case that writes is a command of
+// github.com/luminyra/writ, in a file of its own; commands.go tells how
+// they are built. It declares what it needs from storage, delivery and
+// other adapters as interfaces, and knows nothing of transports.
 package chats
 
 import (
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/luminyra/lark/internal/domain/chat"
+	"github.com/luminyra/writ"
 )
 
 // Options configure a Service. Store, IDs and Events are required; the rest have defaults or turn their feature off when nil.
@@ -32,9 +35,14 @@ type Options struct {
 	Storage Storage
 	// PushTargets is told when a user's push tokens may have changed.
 	PushTargets PushTargets
-	// Feed stages the events that other backends hear of; nil stages
-	// none.
-	Feed Feed
+	// Layers are the outermost layers of every command, such as otelwrit's
+	// middleware and writ.Log; nil adds none.
+	Layers []writ.Layer
+	// Commit runs each command in a transaction of the Store and stages
+	// the domain events it raised, such as writsql.Commit with the feed's
+	// mapper does in the events outbox. Nil runs commands in a transaction
+	// of the Store alone, and lark's events go nowhere.
+	Commit writ.Middleware
 
 	Limits chat.Limits
 	// Attributes bound the attributes of conversations.
@@ -114,9 +122,12 @@ type StreamRules struct {
 	MaxActive int
 }
 
-// Service runs lark's use cases.
+// Service runs lark's use cases. Its methods are what the transports
+// call: those that write run the commands of commands.go, and reads read
+// the Store.
 type Service struct {
-	o Options
+	o   Options
+	cmd commands
 }
 
 // New returns a Service.
@@ -143,7 +154,12 @@ func New(o Options) (*Service, error) {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
-	return &Service{o: o}, nil
+	if o.Commit == nil {
+		o.Commit = writ.Transaction(o.Store)
+	}
+	s := &Service{o: o}
+	s.build()
+	return s, nil
 }
 
 // policy returns the rules of app.
@@ -156,10 +172,12 @@ func (s *Service) now() time.Time { return s.o.Now().UTC().Round(time.Microsecon
 var errSkipped = errors.New("chats: sequence number out of order")
 
 // post appends m to c, which the transaction has locked or just created:
-// it numbers the message with the conversation's next seq, counts it, stores it with the conversation's new
-// counters and stages its delivery, with its push notifications when it
-// counts as unread. session is the sender's, which does not get it back;
-// also are users who should get it although they are not members.
+// it numbers the message with the conversation's next seq, counts it,
+// stores it with the conversation's new counters, stages its delivery,
+// with its push notifications when it counts as unread, and raises
+// chat.MessagePosted for lark's events. session is the sender's, which
+// does not get it back; also are users who should get it although they
+// are not members.
 func (s *Service) post(ctx context.Context, c *chat.Conversation, m chat.Message, session string, also ...string) (chat.Message, error) {
 	seq, err := s.o.Store.NextSeq(ctx, c.ID)
 	if err != nil {
@@ -202,21 +220,8 @@ func (s *Service) post(ctx context.Context, c *chat.Conversation, m chat.Message
 	if err := s.o.Events.Message(ctx, event); err != nil {
 		return chat.Message{}, err
 	}
-	if s.o.Feed != nil {
-		if err := s.o.Feed.Message(ctx, event); err != nil {
-			return chat.Message{}, err
-		}
-	}
+	writ.Raise(ctx, chat.Posted(c.App, c.Type, m))
 	return m, nil
-}
-
-// announce stages e in the feed, if there is one.
-func (s *Service) announce(ctx context.Context, e ConversationEvent) error {
-	if s.o.Feed == nil {
-		return nil
-	}
-	e.At = s.now()
-	return s.o.Feed.Conversation(ctx, e)
 }
 
 // system posts a System message by actor.

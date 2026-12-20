@@ -1,56 +1,63 @@
-// Package feed tells other backends what happens in conversations. The use
-// cases hand it their events in the transaction that commits them; it
-// stages each as a github.com/luminyra/lark/event body in the events
-// outbox, whose relay publishes them to NATS JetStream once the
-// transaction commits.
+// Package feed tells other backends what happens in conversations. It maps
+// the domain events that a command raises to the bodies of
+// github.com/luminyra/lark/event, which writsql.Commit stages in the events
+// outbox, in the command's transaction; the outbox's relay publishes them
+// to NATS JetStream once the transaction commits.
 package feed
 
 import (
-	"context"
 	"encoding/json"
 	"strconv"
 	"time"
 
 	"github.com/luminyra/dove"
 	"github.com/luminyra/lark/event"
-	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/domain/chat"
+	"github.com/luminyra/writ"
 )
 
-// Feed implements chats.Feed by staging each event in an outbox, in the
-// transaction of its context. Every event is keyed by its conversation, as
-// the delivery outbox keys frames, so that the relay publishes a
-// conversation's events in the order they were staged, which, since the use
-// cases lock the conversation while they stage, is the order they
-// committed in.
+// Mapper maps domain events to lark's events, the writsql.Mapper of the
+// events outbox. Every event is keyed by its conversation, as the delivery
+// outbox keys frames, so that the relay publishes a conversation's events
+// in the order they were staged, which, since the use cases lock the
+// conversation while they change it, is the order they committed in.
 //
 // The outbox stamps each message with an ID when it stages it, which the
 // relay publishes as Dove-Id, and JetStream deduplicates on, however often
 // the relay retries: the event's ID.
-type Feed struct {
-	// Publisher stages messages, such as an outbox.Outbox's TxPublisher.
-	Publisher dove.Publisher
+type Mapper struct {
 	// Prefix comes before the app and the type in each subject; empty is
 	// event.DefaultSubjectPrefix.
 	Prefix string
 	// Content puts what messages say in message.created and the new text in
 	// message.edited.
 	Content bool
-	// AfterCommit runs fn once the transaction of ctx commits, as cask's
-	// DB.AfterCommit does. Nil wakes no relay.
-	AfterCommit func(ctx context.Context, fn func(context.Context))
-	// Wake wakes the relay of the outbox, as outbox.Outbox's Wake does.
-	// Nil wakes none.
-	Wake func()
 }
 
-var _ chats.Feed = Feed{}
+// Map returns the message of e: none for an event that tells nothing to
+// other backends, such as a message of a kind they do not hear of.
+func (f Mapper) Map(e writ.Event) ([]dove.Message, error) {
+	switch e := e.(type) {
+	case *chat.MessagePosted:
+		return f.message(e.App, e.Type, e.Message)
+	case *chat.DirectCreated:
+		c := e.Conversation
+		conv := conversation(c.App, c.ID, c.Type)
+		return f.encode(event.ConversationCreated, conv, e.At, event.ConversationData{Conversation: conv, ActorID: e.Actor, MemberIDs: e.Members, At: e.At})
+	case *chat.Disbanded:
+		c := e.Conversation
+		conv := conversation(c.App, c.ID, c.Type)
+		return f.encode(event.ConversationDisbanded, conv, e.At, event.ConversationData{
+			Conversation: conv, ActorID: e.Actor, Name: c.Name, AvatarKey: c.AvatarKey, At: e.At,
+		})
+	}
+	return nil, nil
+}
 
-// Message stages the event of a numbered message, unless it is of a kind
-// that tells nothing to other backends.
-func (f Feed) Message(ctx context.Context, e chats.MessageEvent) error {
-	m := e.Message
-	conv := conversation(e.App, m.ConversationID, e.Type)
+// message maps a numbered message, unless it is of a kind that tells
+// nothing to other backends.
+func (f Mapper) message(app string, t chat.ConversationType, m chat.Message) ([]dove.Message, error) {
+	conv := conversation(app, m.ConversationID, t)
 	switch {
 	case m.Kind.Counts():
 		data := event.MessageData{
@@ -61,7 +68,7 @@ func (f Feed) Message(ctx context.Context, e chats.MessageEvent) error {
 		if f.Content {
 			data.Content = content(m.Content)
 		}
-		return f.stage(ctx, event.MessageCreated, conv, m.CreatedAt, data)
+		return f.encode(event.MessageCreated, conv, m.CreatedAt, data)
 	case m.Kind == chat.Edit || m.Kind == chat.Recall:
 		data := event.MessageChangeData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: m.SenderID, TargetSeq: m.TargetSeq, At: m.CreatedAt}
 		t := event.MessageRecalled
@@ -71,15 +78,15 @@ func (f Feed) Message(ctx context.Context, e chats.MessageEvent) error {
 				data.Content = &event.Content{Text: m.Content.Text}
 			}
 		}
-		return f.stage(ctx, t, conv, m.CreatedAt, data)
+		return f.encode(t, conv, m.CreatedAt, data)
 	case m.Kind == chat.System && m.Content.System != nil:
-		return f.system(ctx, conv, m, *m.Content.System)
+		return f.system(conv, m, *m.Content.System)
 	}
-	return nil
+	return nil, nil
 }
 
-// system stages the event of a System message.
-func (f Feed) system(ctx context.Context, conv event.Conversation, m chat.Message, s chat.SystemEvent) error {
+// system maps the event of a System message.
+func (f Mapper) system(conv event.Conversation, m chat.Message, s chat.SystemEvent) ([]dove.Message, error) {
 	members := event.MembersData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: s.ActorID, UserIDs: s.UserIDs, At: m.CreatedAt}
 	var t event.Type
 	switch s.Type {
@@ -89,10 +96,10 @@ func (f Feed) system(ctx context.Context, conv event.Conversation, m chat.Messag
 		if s.Type == chat.Created {
 			t, data.MemberIDs = event.ConversationCreated, append([]string{s.ActorID}, s.UserIDs...)
 		}
-		return f.stage(ctx, t, conv, m.CreatedAt, data)
+		return f.encode(t, conv, m.CreatedAt, data)
 	case chat.AttributesChanged:
 		data := event.ConversationData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: s.ActorID, Attributes: s.Attributes, At: m.CreatedAt}
-		return f.stage(ctx, event.ConversationAttributesChanged, conv, m.CreatedAt, data)
+		return f.encode(event.ConversationAttributesChanged, conv, m.CreatedAt, data)
 	case chat.Joined:
 		t = event.MembersAdded
 	case chat.Left:
@@ -104,44 +111,24 @@ func (f Feed) system(ctx context.Context, conv event.Conversation, m chat.Messag
 	case chat.RoleChanged:
 		t, members.Role = event.MembersRoleChanged, roles[s.Role]
 	default:
-		return nil
+		return nil, nil
 	}
-	return f.stage(ctx, t, conv, m.CreatedAt, members)
+	return f.encode(t, conv, m.CreatedAt, members)
 }
 
-// Conversation stages conversation.created of a direct conversation, or
-// conversation.disbanded.
-func (f Feed) Conversation(ctx context.Context, e chats.ConversationEvent) error {
-	c := e.Conversation
-	conv := conversation(c.App, c.ID, c.Type)
-	data := event.ConversationData{Conversation: conv, ActorID: e.Actor, MemberIDs: e.Members, At: e.At}
-	t := event.ConversationCreated
-	if e.Disbanded {
-		t, data.Name, data.AvatarKey = event.ConversationDisbanded, c.Name, c.AvatarKey
-	}
-	return f.stage(ctx, t, conv, e.At, data)
-}
-
-func (f Feed) stage(ctx context.Context, t event.Type, conv event.Conversation, at time.Time, data any) error {
+func (f Mapper) encode(t event.Type, conv event.Conversation, at time.Time, data any) ([]dove.Message, error) {
 	payload, err := json.Marshal(event.Message[any]{Type: t, Timestamp: at, Data: data})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	id := strconv.FormatInt(conv.ConversationID, 10)
-	err = f.Publisher.Publish(ctx, dove.Message{
+	return []dove.Message{{
 		Topic: event.Subject(f.Prefix, conv.AppID, t), Key: "c:" + id, Payload: payload,
 		Headers: map[string]string{
 			dove.HeaderContentType: "application/json", event.HeaderType: string(t),
 			event.HeaderApp: conv.AppID, event.HeaderConversation: id,
 		},
-	})
-	if err != nil {
-		return err
-	}
-	if f.AfterCommit != nil && f.Wake != nil {
-		f.AfterCommit(ctx, func(context.Context) { f.Wake() })
-	}
-	return nil
+	}}, nil
 }
 
 func conversation(app string, id int64, t chat.ConversationType) event.Conversation {

@@ -78,17 +78,6 @@ func (e NotifyEvent) Mentioned(user string) bool {
 	return e.MentionAll || slices.Contains(e.Mentions, user)
 }
 
-// ConversationEvent tells other backends of a direct conversation created,
-// with Members, or of a group disbanded by Actor, its owner or its last
-// member.
-type ConversationEvent struct {
-	Conversation chat.Conversation
-	Disbanded    bool
-	Actor        string
-	Members      []string
-	At           time.Time
-}
-
 // TypingEvent tells Users that a member is typing, or stopped.
 type TypingEvent struct {
 	App            string
