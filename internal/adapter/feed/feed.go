@@ -6,6 +6,7 @@
 package feed
 
 import (
+	"context"
 	"encoding/json"
 	"strconv"
 	"time"
@@ -36,7 +37,7 @@ type Mapper struct {
 
 // Map returns the message of e: none for an event that tells nothing to
 // other backends, such as a message of a kind they do not hear of.
-func (f Mapper) Map(e writ.Event) ([]dove.Message, error) {
+func (f Mapper) Map(_ context.Context, e writ.Event) ([]dove.Message, error) {
 	switch e := e.(type) {
 	case *chat.MessagePosted:
 		return f.message(e.App, e.Type, e.Message)

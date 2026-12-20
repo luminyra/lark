@@ -100,7 +100,7 @@ func staged(t *testing.T, fn func(ctx context.Context) error) []dove.Message {
 	}
 	var out []dove.Message
 	for _, e := range c.Take() {
-		msgs, err := Map(e)
+		msgs, err := Map(t.Context(), e)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -133,7 +133,7 @@ func TestEventsStageByConversation(t *testing.T) {
 	if err := e.Message(t.Context(), message); !errors.Is(err, ErrNoCommand) {
 		t.Errorf("outside a command: %v", err)
 	}
-	if msgs, err := Map(&writ.EventMeta{Name: "other"}); err != nil || msgs != nil {
+	if msgs, err := Map(t.Context(), &writ.EventMeta{Name: "other"}); err != nil || msgs != nil {
 		t.Errorf("another event: %v, %v", msgs, err)
 	}
 }

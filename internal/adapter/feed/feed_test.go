@@ -39,7 +39,7 @@ func TestGolden(t *testing.T) {
 		default:
 			e = chat.DirectOpened(*c.Conversation, c.Actor, c.Members, c.At)
 		}
-		msgs, err := m.Map(e)
+		msgs, err := m.Map(t.Context(), e)
 		if err != nil {
 			t.Fatalf("%s: %v", c.Name, err)
 		}
@@ -65,7 +65,7 @@ func TestGolden(t *testing.T) {
 // module.
 func TestDecodes(t *testing.T) {
 	at := time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
-	msgs, err := feed.Mapper{Content: true}.Map(chat.Posted("app-1", chat.Group, chat.Message{
+	msgs, err := feed.Mapper{Content: true}.Map(t.Context(), chat.Posted("app-1", chat.Group, chat.Message{
 		ID: 9, ConversationID: 42, Seq: 7, SenderID: "ada", Kind: chat.Text, ClientMsgID: "c", CreatedAt: at,
 		Content: chat.Content{Text: "hi", Mentions: []string{"bob"}},
 	}))
@@ -89,7 +89,7 @@ func TestOtherEvents(t *testing.T) {
 		&otherEvent{writ.EventMeta{Name: "other"}},
 		chat.Posted("app-1", chat.Group, chat.Message{Kind: chat.System, Content: chat.Content{System: &chat.SystemEvent{Type: chat.SilenceChanged}}}),
 	} {
-		if msgs, err := (feed.Mapper{}).Map(e); err != nil || msgs != nil {
+		if msgs, err := (feed.Mapper{}).Map(t.Context(), e); err != nil || msgs != nil {
 			t.Errorf("%s: %v, %v", e.EventName(), msgs, err)
 		}
 	}

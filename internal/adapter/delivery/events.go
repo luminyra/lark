@@ -65,7 +65,7 @@ type Staged struct {
 
 // Map is the writsql.Mapper of the delivery outbox: the message of a
 // Staged event, and none for any other event.
-func Map(e writ.Event) ([]dove.Message, error) {
+func Map(_ context.Context, e writ.Event) ([]dove.Message, error) {
 	if f, ok := e.(*Staged); ok {
 		return []dove.Message{f.Message}, nil
 	}

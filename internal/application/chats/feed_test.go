@@ -25,11 +25,11 @@ import (
 // faultyMapper fails the mapping that its injector picks, which fails the
 // staging of the events and the command's transaction with it.
 func faultyMapper(m feed.Mapper, f *injector) writsql.Mapper {
-	return func(e writ.Event) ([]dove.Message, error) {
+	return func(ctx context.Context, e writ.Event) ([]dove.Message, error) {
 		if err := f.fail(); err != nil {
 			return nil, err
 		}
-		return m.Map(e)
+		return m.Map(ctx, e)
 	}
 }
 
