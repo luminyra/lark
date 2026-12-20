@@ -18,8 +18,9 @@ import (
 //
 //	Options.Layers   trace and log each call (otelwrit, and writ.Log,
 //	                 which takes Refused for the domain's refusals)
-//	limit            the send or append rate of the caller, where it applies
 //	writ.Validate    the input's Validate, before any I/O
+//	limit            the send or append rate of the caller, where it
+//	                 applies: an invalid input costs the caller nothing
 //	before           the handler's checks that need the options, such as the
 //	                 word filter, once and outside the transaction
 //	settled          an outcome that commits and still fails, such as a
@@ -96,14 +97,14 @@ func (s *Service) build() {
 		transfer:          writ.NewCommand("chats.Transfer", transferHandler{s}, chain(valid)...),
 		setMemberSilence:  writ.NewCommand("chats.SetMemberSilence", silence, chain(valid, before[SetMemberSilence, struct{}](silence.prepare))...),
 		setGroupSilence:   writ.NewCommand("chats.SetGroupSilence", setGroupSilenceHandler{s}, chain(valid)...),
-		send:              writ.NewCommand("chats.Send", send, chain(sends, valid, before[SendMessage, Sent](send.prepare))...),
+		send:              writ.NewCommand("chats.Send", send, chain(valid, sends, before[SendMessage, Sent](send.prepare))...),
 		markRead:          writ.NewCommand("chats.MarkRead", markReadHandler{s}, chain(valid)...),
 		recall:            writ.NewCommand("chats.Recall", recall, chain(valid, sends)...),
 		edit:              writ.NewCommand("chats.Edit", edit, chain(valid, sends, before[Edit, chat.Message](edit.prepare))...),
 		clearHistory:      writ.NewCommand("chats.ClearHistory", clearHistoryHandler{s}, chain(valid)...),
 		setAttributes:     writ.NewCommand("chats.SetAttributes", setAttributes, chain(valid, before[SetAttributes, AttributesSet](setAttributes.prepare))...),
 		setDirectAccess:   writ.NewCommand("chats.SetDirectAccess", setDirectAccessHandler{s}, chain(valid)...),
-		startStream:       writ.NewCommand("chats.StartStream", startStream, chain(valid, before[StartStream, Started](startStream.prepare), sends)...),
+		startStream:       writ.NewCommand("chats.StartStream", startStream, chain(valid, sends, before[StartStream, Started](startStream.prepare))...),
 		appendStream:      writ.NewCommand("chats.AppendStream", appendStreamHandler{s}, chain(valid, appends, settled[AppendStream, Appended]())...),
 		finishStream:      writ.NewCommand("chats.FinishStream", finishStreamHandler{s}, chain(valid, settled[FinishStream, Finished]())...),
 		abortStream:       writ.NewCommand("chats.AbortStream", abortStreamHandler{s}, chain(valid)...),

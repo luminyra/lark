@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/luminyra/beam"
@@ -107,7 +108,15 @@ type notice struct {
 // did not mute. A token that its service reports as Unregistered is
 // dropped from the cache and reported to ward, which clears it; a
 // Retryable failure is staged again, keyed by the token, to be delivered
-// after a growing delay, up to MaxAttempts times.
+// after a growing delay, up to MaxAttempts times. Before a retry goes
+// out, the recipient's membership is read again: one who left the
+// conversation, or muted it, meanwhile gets nothing, and the others get
+// their badge as it is then.
+//
+// A notification that reached some recipients is never sent again as a
+// whole: a recipient whose push tokens cannot be looked up is retried
+// alone, and a retry that cannot be staged is logged and given up. Only a
+// notification that reached nobody fails, for the relay to retry.
 type Push struct {
 	Store   PushStore
 	Targets TargetCache
@@ -137,14 +146,19 @@ type Push struct {
 
 var _ dove.Publisher = (*Push)(nil)
 
-// retry is a notification to send to one token again.
+// retry is a notification to send to one token again, or, with Member,
+// a member whose push tokens could not be looked up.
 type retry struct {
-	Member       *notice           `json:"member,omitempty"`
-	App          string            `json:"app"`
-	User         string            `json:"user"`
-	Target       beam.Target       `json:"target"`
-	Notification beam.Notification `json:"notification"`
-	Attempt      int               `json:"attempt"`
+	Member *notice `json:"member,omitempty"`
+	// Event is the message of a retry to a token, whose recipient is
+	// checked again before it goes out. Retries staged before it was
+	// added have none, and go out unchecked.
+	Event        *chats.NotifyEvent `json:"event,omitempty"`
+	App          string             `json:"app"`
+	User         string             `json:"user"`
+	Target       beam.Target        `json:"target"`
+	Notification beam.Notification  `json:"notification"`
+	Attempt      int                `json:"attempt"`
 }
 
 func (p *Push) now() time.Time {
@@ -232,17 +246,30 @@ func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) 
 	// All common lookups are complete before the first send. Each failed
 	// lookup below can now be retried without repeating other recipients.
 	var wg sync.WaitGroup
+	var delivered atomic.Bool
 	slots := make(chan struct{}, 8)
 	failures := make([]error, len(users))
 	for i, user := range users {
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			failures[i] = p.send(ctx, e, user, n, sender, foreground, badges[user], attempt)
+			sent, err := p.send(ctx, e, user, n, sender, foreground, badges[user], attempt)
+			if sent {
+				delivered.Store(true)
+			}
+			failures[i] = err
 		})
 	}
 	wg.Wait()
-	return errors.Join(failures...)
+	err = errors.Join(failures...)
+	if err != nil && delivered.Load() {
+		// Retrying the whole notification would notify again those who
+		// got it: the failed recipients are given up instead.
+		p.logger().WarnContext(ctx, "push notification not delivered to every recipient",
+			slog.Int64("conversation_id", e.ConversationID), slog.Int64("seq", e.Seq), slog.Any("error", err))
+		return nil
+	}
+	return err
 }
 
 // notification is what the members of c see of e: for a direct
@@ -282,19 +309,21 @@ func senderName(t ward.Target) string {
 	return t.Provider
 }
 
-func (p *Push) send(ctx context.Context, e notice, user string, n beam.Notification, sender Sender, foreground map[Session]bool, badge int64, attempt int) error {
+// send sends n to the devices of user, and reports whether any of them
+// got it.
+func (p *Push) send(ctx context.Context, e notice, user string, n beam.Notification, sender Sender, foreground map[Session]bool, badge int64, attempt int) (bool, error) {
 	app := e.App
 	all, err := p.Targets.Get(ctx, app, user)
 	if err != nil {
 		if attempt >= cmp.Or(p.MaxAttempts, 5) {
 			p.logger().WarnContext(ctx, "push recipient lookup given up", slog.Any("error", err))
-			return nil
+			return false, nil
 		}
 		if p.Stage == nil {
-			return err
+			return false, err
 		}
 		e.Foreground = slices.DeleteFunc(slices.Clone(e.Foreground), func(s Session) bool { return s.User != user })
-		return p.stageRetry(ctx, retry{App: app, User: user, Member: &e, Attempt: attempt + 1}, p.now().Add(retryDelay(attempt)))
+		return false, p.stageRetry(ctx, retry{App: app, User: user, Member: &e, Attempt: attempt + 1}, p.now().Add(retryDelay(attempt)))
 	}
 	var targets []beam.Target
 	online := false
@@ -313,19 +342,25 @@ func (p *Push) send(ctx context.Context, e notice, user string, n beam.Notificat
 			reason = "online"
 		}
 		p.Metrics.Skipped(ctx, reason, 1)
-		return nil
+		return false, nil
 	}
 	n.Badge = new(int(badge))
-	return p.handle(ctx, app, user, n, attempt, sender.Send(ctx, n, targets...))
+	return p.handle(ctx, &e.NotifyEvent, user, n, attempt, sender.Send(ctx, n, targets...))
 }
 
-// handle acts on the results of a send: it forgets refused tokens and
-// stages retries.
-func (p *Push) handle(ctx context.Context, app, user string, n beam.Notification, attempt int, results beam.Results) error {
-	forgot := false
+// handle acts on the results of a send of e's notification n: it forgets
+// refused tokens and stages retries. It reports whether any device got n,
+// and acts on every result before it returns the failures to stage
+// retries.
+func (p *Push) handle(ctx context.Context, e *chats.NotifyEvent, user string, n beam.Notification, attempt int, results beam.Results) (bool, error) {
+	app := e.App
+	forgot, delivered := false, false
+	var failures []error
 	for _, r := range results {
 		p.Metrics.Push(ctx, r.Provider, r.Status.String(), 1)
 		switch r.Status {
+		case beam.Sent:
+			delivered = true
 		case beam.Unregistered:
 			if !forgot {
 				if err := p.Targets.Forget(ctx, app, user); err != nil {
@@ -346,14 +381,14 @@ func (p *Push) handle(ctx context.Context, app, user string, n beam.Notification
 				continue
 			}
 			wait := max(r.RetryAfter, retryDelay(attempt))
-			if err := p.stageRetry(ctx, retry{App: app, User: user, Target: r.Target, Notification: n, Attempt: attempt + 1}, p.now().Add(wait)); err != nil {
-				return err
+			if err := p.stageRetry(ctx, retry{App: app, User: user, Event: e, Target: r.Target, Notification: n, Attempt: attempt + 1}, p.now().Add(wait)); err != nil {
+				failures = append(failures, err)
 			}
 		case beam.Failed:
 			p.logger().WarnContext(ctx, "push notification failed", slog.String("provider", r.Provider), slog.Any("error", r.Err))
 		}
 	}
-	return nil
+	return delivered, errors.Join(failures...)
 }
 
 func retryDelay(attempt int) time.Duration { return time.Second << min(max(attempt, 1), 12) }
@@ -390,5 +425,40 @@ func (p *Push) retry(ctx context.Context, payload []byte) error {
 	if sender == nil {
 		return nil
 	}
-	return p.handle(ctx, r.App, r.User, r.Notification, r.Attempt, sender.Send(ctx, r.Notification, r.Target))
+	e := r.Event
+	if e == nil {
+		e = &chats.NotifyEvent{App: r.App}
+	} else {
+		if e.App != r.App {
+			return dove.Permanent(errors.New("invalid token retry"))
+		}
+		badge, ok, err := p.recipient(ctx, *e, r.User)
+		if err != nil || !ok {
+			return err
+		}
+		r.Notification.Badge = new(int(badge))
+	}
+	// A retry goes to one token: if staging its next one fails, the relay
+	// sends this one again, and nobody else.
+	_, err = p.handle(ctx, e, r.User, r.Notification, r.Attempt, sender.Send(ctx, r.Notification, r.Target))
+	return err
+}
+
+// recipient reads again whether user is to hear of e, as deliver decides,
+// and their badge if so.
+func (p *Push) recipient(ctx context.Context, e chats.NotifyEvent, user string) (badge int64, ok bool, err error) {
+	members, err := p.Store.Members(ctx, e.ConversationID)
+	if err != nil {
+		return 0, false, err
+	}
+	i := slices.IndexFunc(members, func(m chat.Membership) bool { return m.UserID == user })
+	if i < 0 || members[i].Floor() > e.Seq || members[i].Muted && !e.Mentioned(user) {
+		p.Metrics.Skipped(ctx, "stale", 1)
+		return 0, false, nil
+	}
+	badges, err := p.Store.Badges(ctx, e.App, []string{user})
+	if err != nil {
+		return 0, false, err
+	}
+	return badges[user], true, nil
 }

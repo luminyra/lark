@@ -196,7 +196,7 @@ func setup(t *testing.T, change func(*chats.Options)) *fixture {
 	store := persistence.New(dbtest.DB(t))
 	o := chats.Options{
 		Store: faultyStore{next: store, f: f},
-		IDs:   &ids{f: f}, Events: ev, Typing: ev, PushTargets: ev, Filter: wordFilter{}, SendLimit: limit,
+		IDs:   &ids{f: f}, Events: ev, Typing: ev, PushTargets: ev, Filter: wordFilter{}, SendLimit: limit, TypingLimit: limit,
 		Storage: bucket{f: f}, Groups: chat.GroupRules{MaxMembers: 5},
 		Uploads:          chats.UploadRules{chat.Image: {MaxSize: 100, ContentTypes: []string{"image/*"}}, chat.File: {MaxSize: 100}},
 		ModeratorsRecall: true, GroupReceipts: true, LargeGroup: 4, AnonymizeDeleted: true,
@@ -313,7 +313,7 @@ func TestUseCasesSurviveFailures(t *testing.T) {
 		return err
 	})
 	key := fmt.Sprintf("app/%d/x", id)
-	if _, _, err := fx.svc.Send(ctx, bob, chats.SendInput{ConversationID: id, Draft: chat.Draft{ClientMsgID: "image", Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: key}}}}); err != nil {
+	if _, _, err := fx.svc.Send(ctx, bob, chats.SendInput{ConversationID: id, ClientMsgID: "image", Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: key}}}); err != nil {
 		t.Fatal(err)
 	}
 	fx.faults(t, "DownloadURL", func() error {
@@ -444,6 +444,16 @@ func TestRefusals(t *testing.T) {
 	wantErr(t, "negative read", err, chat.ErrInvalid)
 	err = fx.svc.Typing(ctx, carol, d, true)
 	wantErr(t, "stranger types", err, chat.ErrNotMember)
+	// Beyond the typing limit, notices are dropped before any lookup.
+	fx.limit.allow = false
+	typed := len(fx.events.typing)
+	if err := fx.svc.Typing(ctx, carol, d, true); err != nil {
+		t.Errorf("limited stranger types: %v", err)
+	}
+	if err := fx.svc.Typing(ctx, bob, d, true); err != nil || len(fx.events.typing) != typed {
+		t.Errorf("limited typing told %d, %v", len(fx.events.typing)-typed, err)
+	}
+	fx.limit.allow = true
 
 	// Group refusals.
 	_, err = fx.svc.CreateGroup(ctx, alice, chats.GroupInput{Name: " "})
@@ -658,7 +668,7 @@ func TestRecallErasesHistoryAndDownloads(t *testing.T) {
 		}
 	}
 	key := fmt.Sprintf("app/%d/photo", id)
-	image, _, err := s.Send(ctx, a, chats.SendInput{ConversationID: id, Draft: chat.Draft{ClientMsgID: "photo", Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: key, ThumbnailKey: key + "-thumb"}}}})
+	image, _, err := s.Send(ctx, a, chats.SendInput{ConversationID: id, ClientMsgID: "photo", Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: key, ThumbnailKey: key + "-thumb"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -759,7 +769,7 @@ func TestMemberCannotDownloadEarlierAttachments(t *testing.T) {
 	}
 	id := group.Conversation.ID
 	key := fmt.Sprintf("app/%d/early", id)
-	_, _, err = s.Send(ctx, owner, chats.SendInput{ConversationID: id, Draft: chat.Draft{ClientMsgID: "early", Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: key, ThumbnailKey: key + "-thumb"}}}})
+	_, _, err = s.Send(ctx, owner, chats.SendInput{ConversationID: id, ClientMsgID: "early", Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: key, ThumbnailKey: key + "-thumb"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

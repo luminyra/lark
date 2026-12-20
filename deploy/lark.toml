@@ -128,6 +128,8 @@ mode = "off"
 [limits]
 send_rate = 20
 send_window = "10s"
+typing_rate = 30  # typing notices per user per typing_window, across replicas; the rest are dropped; 0 is off
+typing_window = "10s"
 
 # [storage]
 # endpoint = "http://minio:9000"

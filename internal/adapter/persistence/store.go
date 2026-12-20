@@ -6,6 +6,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -248,13 +250,40 @@ func (s *Store) MemberPage(ctx context.Context, conversation int64, after chats.
 }
 
 func (s *Store) InsertMembers(ctx context.Context, list []chat.Membership) error {
-	for _, m := range list {
-		if _, err := s.db.Exec(ctx, `
-			INSERT INTO members (conversation_id, user_id, app_id, role, read_seq, read_count, join_seq, muted, hidden, joined_at)
-			VALUES (@c, @u, @app, @role, @read_seq, @read_count, @join_seq, @muted, @hidden, @joined_at)`, cask.Args{
-			"c": m.ConversationID, "u": m.UserID, "app": m.App, "role": int16(m.Role), "read_seq": m.ReadSeq,
-			"read_count": m.ReadCount, "join_seq": m.JoinSeq, "muted": m.Muted, "hidden": m.Hidden, "joined_at": m.JoinedAt,
-		}); err != nil {
+	return insertRows(ctx, s.db, "members (conversation_id, user_id, app_id, role, read_seq, read_count, join_seq, muted, hidden, joined_at)", list,
+		func(m chat.Membership) []any {
+			return []any{m.ConversationID, m.UserID, m.App, int16(m.Role), m.ReadSeq, m.ReadCount, m.JoinSeq, m.Muted, m.Hidden, m.JoinedAt}
+		})
+}
+
+// rowsPerInsert bounds the rows of one INSERT, well within PostgreSQL's
+// 65,535 parameters of a statement.
+const rowsPerInsert = 500
+
+// insertRows inserts the rows of list into table, a table and its
+// columns, with one multi-row INSERT per rowsPerInsert rows: each row's
+// values are in the order of the columns.
+func insertRows[T any](ctx context.Context, db *cask.DB, table string, list []T, row func(T) []any) error {
+	for chunk := range slices.Chunk(list, rowsPerInsert) {
+		var b strings.Builder
+		b.WriteString("INSERT INTO " + table + " VALUES ")
+		args := cask.Args{}
+		for i, item := range chunk {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteByte('(')
+			for j, v := range row(item) {
+				if j > 0 {
+					b.WriteString(", ")
+				}
+				name := "r" + strconv.Itoa(i) + "_" + strconv.Itoa(j)
+				b.WriteString("@" + name)
+				args[name] = v
+			}
+			b.WriteByte(')')
+		}
+		if _, err := db.Exec(ctx, b.String(), args); err != nil {
 			return err
 		}
 	}

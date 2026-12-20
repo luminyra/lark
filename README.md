@@ -231,7 +231,7 @@ Each recipient's sessions get a notification unless they have a connection with 
 - **Tokens** come from ward's push targets, read with the app's secret key and cached for `ward.targets_ttl`, a minute by default. ward's `session.ended` and `session.push_tokens_changed` events drop the user's cached tokens on every replica.
 - **Content** is the sender's name and the text, or a word from `push.texts` for attachments, with the group's name as the title in groups. Set `push.hide_previews` to send `push.texts.hidden` instead.
 - **Collapsing.** Notifications of one conversation share a collapse key and a thread, so each replaces the last on the device, and the badge is the user's unread count over the conversations they did not mute.
-- **Failures.** A token that its service reports as unregistered is dropped and reported to ward, which deletes it. A retryable failure is staged again for that token, to be sent after a growing delay, or the delay the service asked for, up to `push.max_attempts` times. The push outbox holds it until then.
+- **Failures.** A token that its service reports as unregistered is dropped and reported to ward, which deletes it. A retryable failure is staged again for that token, to be sent after a growing delay, or the delay the service asked for, up to `push.max_attempts` times. The push outbox holds it until then. Before a retry goes out, lark reads the recipient's membership again: one who left or muted the conversation meanwhile gets nothing, and the others get their badge as it is then.
 
 Each app configures its own APNs, APNs sandbox, FCM and WNS credentials. A token of a provider the app does not configure gets nothing.
 
@@ -546,6 +546,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `streams.append_rate`, `streams.append_window` | `100`, `10s` | Appends per user, across replicas; 0 turns it off. Starting a stream counts against `limits.send_rate` |
 | `filter.mode`, `filter.words`, `filter.reload` | `off`, none, `1m` | `mask` or `reject`, and globs of [comb](https://github.com/luminyra/comb) word list files |
 | `limits.send_rate`, `limits.send_window` | `20`, `10s` | Sends, edits and recalls per user, across replicas |
+| `limits.typing_rate`, `limits.typing_window` | `30`, `10s` | Typing notices per user, across replicas; lark drops the rest before any lookup, and the call still succeeds. 0 turns it off |
 | `uploads.<kind>.max_size`, `.content_types` | per kind | 20 MiB for images and audio, 100 MiB for files, 200 MiB for videos |
 | `storage` | none | A [silo](https://github.com/luminyra/silo) bucket. Without one, uploads are off |
 | `sync.margin`, `sync.retention` | `1m`, `720h` | See [Syncing](#syncing) |
@@ -582,7 +583,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 
 Member page tokens retain the join time and user ID, so paging can continue after the member leaves. Anonymizing a sender also removes their client message IDs. Attachment and avatar keys must be relative paths without empty or dot segments.
 
-Push delivery fetches unread counts in batches of up to 1,000 users and runs up to eight recipient lookups and sends per notice. A failed target lookup is retried for that recipient only. The retry rechecks membership and mute settings. If the outbox itself cannot persist a retry, the relay may redeliver the original notice.
+Push delivery fetches unread counts in batches of up to 1,000 users and runs up to eight recipient lookups and sends per notice. A failed target lookup is retried for that recipient only. The retry rechecks membership and mute settings. A notice that reached some recipients is never sent again as a whole: if the outbox cannot persist a retry, that retry is logged and given up. Only a notice that reached nobody is redelivered by the relay.
 
 **Probes.** `/livez` and `/readyz` on `internal.addr`. Readiness needs PostgreSQL and NATS. The internal `GET /status` reports `identity_verification`. Missing gateway secrets produce a warning at startup and on every successful reload. Public Quay routes leave the client address unsigned, so the bearer token is used.
 
@@ -594,7 +595,7 @@ Push delivery fetches unread counts in batches of up to 1,000 users and runs up 
 | `lark_delivery_fanout` | `frame` | Users one delivery addressed; streams' frames are `delta` and `stream` |
 | `lark_delivery_frames_total` | `frame`, `result` | Deliveries handed to the router |
 | `lark_push_results_total` | `provider`, `status` | `sent`, `unregistered`, `retryable` or `failed` |
-| `lark_push_skipped_total` | `reason` | `online`, `muted`, `machine` or `no_targets` |
+| `lark_push_skipped_total` | `reason` | `online`, `muted`, `machine`, `no_targets`, or `stale` for a retry whose recipient left or muted the conversation meanwhile |
 | `lark_sync_duration_seconds` | `transport`, `result` | Syncs |
 | `cache_requests_total` | `cache_name="push_targets"`, `cache_result` | Push token lookups, `hit` or `miss`; with `cache_loads_total`, `cache_evictions_total` and `cache_entries` ([otelmemo](https://github.com/luminyra/obs/tree/main/otelmemo)) |
 | `resil_calls_total` | `resil_policy="send"` or `"append"`, `resil_outcome`, `resil_reason` | Send and stream append limit decisions, `success` or `rejected` with `limited` ([otelresil](https://github.com/luminyra/obs/tree/main/otelresil)) |

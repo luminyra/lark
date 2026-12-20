@@ -147,17 +147,10 @@ func (s *Store) NextChanges(ctx context.Context, app, user string, n int) (int64
 }
 
 func (s *Store) InsertChanges(ctx context.Context, changes []chat.Change) error {
-	for _, c := range changes {
-		if _, err := s.db.Exec(ctx, `
-			INSERT INTO user_changes (app_id, user_id, seq, type, conversation_id, data, created_at)
-			VALUES (@app, @u, @seq, @type, @c, @data, @at)`, cask.Args{
-			"app": c.App, "u": c.UserID, "seq": c.Seq, "type": int16(c.Type), "c": c.ConversationID,
-			"data": cask.JSON[chat.ChangeData]{V: c.Data}, "at": c.At,
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
+	return insertRows(ctx, s.db, "user_changes (app_id, user_id, seq, type, conversation_id, data, created_at)", changes,
+		func(c chat.Change) []any {
+			return []any{c.App, c.UserID, c.Seq, int16(c.Type), c.ConversationID, cask.JSON[chat.ChangeData]{V: c.Data}, c.At}
+		})
 }
 
 func (s *Store) Changes(ctx context.Context, app, user string, after int64, limit int) ([]chat.Change, error) {

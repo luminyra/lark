@@ -138,12 +138,6 @@ func TestEventsStageByConversation(t *testing.T) {
 	}
 }
 
-type publisherFunc func(ctx context.Context, msgs ...dove.Message) error
-
-func (f publisherFunc) Publish(ctx context.Context, msgs ...dove.Message) error {
-	return f(ctx, msgs...)
-}
-
 func TestFrames(t *testing.T) {
 	r := &router{}
 	s := &store{members: members("a", "b", "c")}
@@ -450,8 +444,10 @@ func TestPush(t *testing.T) {
 	s.convErr, s.err, s.nameErr, c.err, s.badgeEr = nil, nil, nil, nil, nil
 	p.Stage = func(context.Context, dove.Message) error { return errDown }
 	p.MaxAttempts = 0
-	if err := p.Publish(ctx, msg(t, TopicNotify, event)); !errors.Is(err, errDown) {
-		t.Errorf("stage failure: %v", err)
+	// t2 got it: the retry of flaky that cannot be staged is given up
+	// rather than sending the whole notification again.
+	if err := p.Publish(ctx, msg(t, TopicNotify, event)); err != nil {
+		t.Errorf("stage failure after a send: %v", err)
 	}
 	if err := p.Publish(ctx, dove.Message{Topic: "x"}); err == nil {
 		t.Error("unknown topic")
@@ -464,6 +460,88 @@ func TestPush(t *testing.T) {
 	}
 	if (&Push{}).now().IsZero() || (&Push{}).logger() == nil {
 		t.Error("defaults")
+	}
+}
+
+// TestPushFailuresDoNotRepeat: a notification that reached anyone is not
+// retried as a whole when another recipient fails, and every result of a
+// send is acted on even when staging a retry fails.
+func TestPushFailuresDoNotRepeat(t *testing.T) {
+	s := &store{conv: chat.Conversation{ID: 1, Type: chat.Group}, members: members("a", "b", "c")}
+	c := &cache{failed: "c", targets: map[string][]ward.Target{"b": {
+		{Provider: "fcm", Token: "flaky"}, {Provider: "fcm", Token: "dead"}, {Provider: "fcm", Token: "ok"},
+	}}}
+	b := &sender{statuses: map[string]beam.Status{"flaky": beam.Retryable, "dead": beam.Unregistered}}
+	u := &unregisterer{}
+	var staged []dove.Message
+	p := newPush(s, c, b, u, &staged)
+	p.Stage = func(context.Context, dove.Message) error { return errDown }
+	event := notice{App: "app", ConversationID: 1, Seq: 2, SenderID: "a", Kind: chat.Image}
+	// b's ok token got it; staging c's lookup retry and flaky's retry
+	// fails. The relay must not send it to b again.
+	if err := p.Publish(t.Context(), msg(t, TopicNotify, event)); err != nil {
+		t.Fatalf("partial delivery failed the notification: %v", err)
+	}
+	if !slices.Equal(u.got, []string{"fcm:dead"}) {
+		t.Fatalf("unregistered %v after a failed stage", u.got)
+	}
+	// A notification that reached nobody fails, for the relay to retry.
+	c.targets["b"] = []ward.Target{{Provider: "fcm", Token: "flaky"}}
+	if err := p.Publish(t.Context(), msg(t, TopicNotify, event)); !errors.Is(err, errDown) {
+		t.Fatalf("undelivered notification: %v", err)
+	}
+	// So does a retry of a token whose next retry cannot be staged: it
+	// goes to that token alone.
+	if err := p.Publish(t.Context(), msg(t, TopicPushRetry, retry{App: "app", User: "b", Target: beam.Target{Provider: "fcm", Token: "flaky"}, Attempt: 2})); !errors.Is(err, errDown) {
+		t.Fatalf("token retry: %v", err)
+	}
+}
+
+// TestTokenRetryRechecks: a retry to a token reads the recipient's
+// membership again, and their badge.
+func TestTokenRetryRechecks(t *testing.T) {
+	s := &store{conv: chat.Conversation{ID: 1, Type: chat.Group}, members: members("a", "b"), badge: 1}
+	c := &cache{targets: map[string][]ward.Target{"b": {{Provider: "fcm", Token: "flaky"}}}}
+	b := &sender{statuses: map[string]beam.Status{"flaky": beam.Retryable}}
+	var staged []dove.Message
+	p := newPush(s, c, b, &unregisterer{}, &staged)
+	event := notice{App: "app", ConversationID: 1, Seq: 2, SenderID: "a", Kind: chat.Image}
+	if err := p.Publish(t.Context(), msg(t, TopicNotify, event)); err != nil || len(staged) != 1 {
+		t.Fatalf("staged %d, %v", len(staged), err)
+	}
+	retried := staged[0]
+	b.statuses, b.sent, b.targets = nil, nil, nil
+	s.badge = 7
+	if err := p.Publish(t.Context(), retried); err != nil || len(b.sent) != 1 || *b.sent[0].Badge != 7 {
+		t.Fatalf("retry sent %+v, %v", b.sent, err)
+	}
+	for name, change := range map[string]func(){
+		"left":  func() { s.members = members("a") },
+		"muted": func() { s.members = members("a", "b"); s.members[1].Muted = true },
+		"floor": func() { s.members = members("a", "b"); s.members[1].ClearedThrough = 2 },
+	} {
+		change()
+		b.sent = nil
+		if err := p.Publish(t.Context(), retried); err != nil || len(b.sent) != 0 {
+			t.Errorf("%s: sent %+v, %v", name, b.sent, err)
+		}
+	}
+	s.members = members("a", "b")
+	for name, breakIt := range map[string]func(){"members": func() { s.err = errDown }, "badge": func() { s.badgeEr = errDown }} {
+		s.err, s.badgeEr = nil, nil
+		breakIt()
+		if err := p.Publish(t.Context(), retried); !errors.Is(err, errDown) {
+			t.Errorf("%s failure: %v", name, err)
+		}
+	}
+	s.err, s.badgeEr = nil, nil
+	var r retry
+	if err := json.Unmarshal(retried.Payload, &r); err != nil {
+		t.Fatal(err)
+	}
+	r.Event.App = "other"
+	if err := p.Publish(t.Context(), msg(t, TopicPushRetry, r)); err == nil {
+		t.Error("a retry whose event is of another app")
 	}
 }
 

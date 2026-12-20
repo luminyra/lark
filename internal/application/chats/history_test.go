@@ -22,9 +22,9 @@ func TestClearHistory(t *testing.T) {
 	}
 	id := g.Conversation.ID
 	key := fmt.Sprintf("app/%d/photo", id)
-	_, _, err = fx.svc.Send(ctx, alice, chats.SendInput{ConversationID: id, Draft: chat.Draft{
-		ClientMsgID: "img", Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: key}},
-	}})
+	_, _, err = fx.svc.Send(ctx, alice, chats.SendInput{
+		ConversationID: id, ClientMsgID: "img", Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: key}},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

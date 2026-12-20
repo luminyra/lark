@@ -427,6 +427,11 @@ type Limits struct {
 	// send_window, across replicas. Zero turns the limit off.
 	SendRate   int           `toml:"send_rate" env:"SEND_RATE" default:"20"`
 	SendWindow time.Duration `toml:"send_window" env:"SEND_WINDOW" default:"10s"`
+	// TypingRate is how many typing notices a user may send per
+	// typing_window, across replicas; lark drops the rest. Zero turns the
+	// limit off.
+	TypingRate   int           `toml:"typing_rate" env:"TYPING_RATE" default:"30"`
+	TypingWindow time.Duration `toml:"typing_window" env:"TYPING_WINDOW" default:"10s"`
 	// Stream is the JetStream stream that counts sends.
 	Stream string `toml:"stream" env:"STREAM" default:"lark_limits"`
 }
@@ -717,6 +722,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Limits.SendRate < 0 || c.Limits.SendRate > 0 && c.Limits.SendWindow <= 0 {
 		p.add("limits.send_rate", "must not be negative, with a positive send_window")
+	}
+	if c.Limits.TypingRate < 0 || c.Limits.TypingRate > 0 && c.Limits.TypingWindow <= 0 {
+		p.add("limits.typing_rate", "must not be negative, with a positive typing_window")
 	}
 	if a := c.Attributes; a.MaxCount < 1 || a.MaxKeyBytes < 1 || a.MaxValueBytes < 1 {
 		p.add("attributes", "max_count, max_key_bytes and max_value_bytes must be positive")

@@ -84,7 +84,7 @@ func registerUseCases(c *ioc.Container) {
 			AnonymizeDeleted: cfg.Users.OnDelete == "anonymize",
 			SyncMargin:       cfg.Sync.Margin, SyncRetention: cfg.Sync.Retention, TypingTTL: cfg.Messages.TypingTTL,
 			Uploads: uploadRules(cfg.Uploads), Logger: logger,
-			Layers: []writ.Layer{otelwrit.Middleware(c.Need[*telemetry.Instruments]()), writ.Log(logger, writ.RefusedWhen(chats.Refused))},
+			Layers: []writ.Layer{otelwrit.Middleware(c.Need[*telemetry.Instruments](), otelwrit.RefusedWhen(chats.Refused)), writ.Log(logger, writ.RefusedWhen(chats.Refused))},
 		}
 		// A command stages its frames in the delivery outbox and, with
 		// events on, lark's events in the events outbox, in its own
@@ -99,8 +99,8 @@ func registerUseCases(c *ioc.Container) {
 		if words := c.Need[wordList](); words.Live != nil {
 			options.Filter = filter.Filter{Live: words.Live, Mode: cfg.Filter.Mode}
 		}
-		if cfg.Limits.SendRate > 0 || cfg.Streams.AppendRate > 0 {
-			window := max(cfg.Limits.SendWindow, cfg.Streams.AppendWindow)
+		if cfg.Limits.SendRate > 0 || cfg.Limits.TypingRate > 0 || cfg.Streams.AppendRate > 0 {
+			window := max(cfg.Limits.SendWindow, cfg.Limits.TypingWindow, cfg.Streams.AppendWindow)
 			counters, err := resilnats.NewCounterStore(context.Background(), resilnats.CounterConfig{JetStream: c.Need[jetstream.JetStream](), Stream: cfg.Limits.Stream, MaxWindow: window})
 			if err != nil {
 				return nil, fmt.Errorf("limits: %w", err)
@@ -108,6 +108,11 @@ func registerUseCases(c *ioc.Container) {
 			metrics := c.Need[*otelresil.Metrics]()
 			if cfg.Limits.SendRate > 0 {
 				if options.SendLimit, err = sharedLimit(counters, "send", cfg.Limits.SendRate, cfg.Limits.SendWindow, metrics, logger); err != nil {
+					return nil, err
+				}
+			}
+			if cfg.Limits.TypingRate > 0 {
+				if options.TypingLimit, err = sharedLimit(counters, "typing", cfg.Limits.TypingRate, cfg.Limits.TypingWindow, metrics, logger); err != nil {
 					return nil, err
 				}
 			}

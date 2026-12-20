@@ -189,18 +189,28 @@ func TestStreamsOverEveryTransport(t *testing.T) {
 	}
 
 	// Other backends hear the finished message, with its stream, and
-	// nothing of the pieces.
-	heard := b.wait(2)
-	time.Sleep(200 * time.Millisecond)
-	heard = b.wait(2)
+	// nothing of the pieces. The conversation's events arrive in order,
+	// so once a later message is heard, nothing else of the streams is to
+	// come.
+	var last chatv1.SendMessageResponse
+	e.must("alice", "a1", chatv1.Command_COMMAND_SEND_MESSAGE, &chatv1.SendMessageRequest{
+		ConversationId: id, ClientMsgId: "after", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "done",
+	}, &last)
+	var heardAll []heard
+	eventually(t, "the later message heard", func() bool {
+		heardAll = b.wait(3)
+		return slices.ContainsFunc(heardAll, func(h heard) bool {
+			return h.t == event.MessageCreated && h.message.Seq == last.GetMessage().GetSeq()
+		})
+	})
 	var created []*event.MessageData
-	for _, h := range heard {
+	for _, h := range heardAll {
 		if h.t == event.MessageCreated && h.message.StreamID != 0 {
 			created = append(created, h.message)
 		}
 	}
-	if !slices.Equal(types(heard, id), []event.Type{event.ConversationCreated, event.MessageCreated}) || len(created) != 1 || created[0].StreamID != st.GetStreamId() || created[0].Seq != m.GetSeq() {
-		t.Fatalf("heard %+v", heard)
+	if !slices.Equal(types(heardAll, id), []event.Type{event.ConversationCreated, event.MessageCreated, event.MessageCreated}) || len(created) != 1 || created[0].StreamID != st.GetStreamId() || created[0].Seq != m.GetSeq() {
+		t.Fatalf("heard %+v", heardAll)
 	}
 }
 

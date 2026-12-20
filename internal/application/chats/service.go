@@ -31,6 +31,9 @@ type Options struct {
 	// SendLimit bounds how often a user sends, edits and recalls; nil
 	// does not.
 	SendLimit Limiter
+	// TypingLimit bounds how often a user sends typing notices, which
+	// are dropped beyond it; nil does not.
+	TypingLimit Limiter
 	// Storage presigns attachments; nil turns uploads off.
 	Storage Storage
 	// PushTargets is told when a user's push tokens may have changed.

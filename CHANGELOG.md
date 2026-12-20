@@ -6,6 +6,28 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-20
+
+Released as `v0.15.0`.
+
+### Added
+
+- `limits.typing_rate` and `limits.typing_window`, `30` per `10s` by default: typing notices per user, counted across replicas like sends. lark drops the notices beyond it before any database lookup, and the call still succeeds. Each notice used to cost three queries and a fan-out to up to `full_push_limit` members, unbounded.
+- `lark_push_skipped_total` counts `stale`: a push retry whose recipient left or muted the conversation, or cleared past the message, before it went out.
+
+### Changed
+
+- A push retry to a token reads the recipient's membership again before it goes out, and sends their badge as it is then. Retries staged by an earlier version go out as before.
+- `SendMessage` and `StartStream` validate their input before counting it against `limits.send_rate`, as edits and recalls do: an invalid request no longer costs the caller a send.
+- Spans of the use cases keep their status Unset for `LARK_` refusals, and a failed one's status describes its error type, not its message. Requires writ v0.5.0, writ/otelwrit v0.3.0 and writ/writsql v0.4.1.
+- Group creation and member additions insert the members, and their change log entries, with one statement per 500 rows instead of one per row, while the conversation is locked.
+- The logs of the background tasks carry their context.
+
+### Fixed
+
+- A push notification that reached some recipients is no longer sent again to all of them when another recipient fails: a recipient whose tokens cannot be looked up is retried alone, as before, and a retry that cannot be staged is logged and given up. Only a notification that reached nobody fails, for the relay to retry.
+- When staging a token's retry failed, the rest of that send's results were skipped, so refused tokens after it were never unregistered at ward.
+
 ## [0.14.2] - 2026-12-20
 
 Released as `v0.14.2`.

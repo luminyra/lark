@@ -195,6 +195,7 @@ func TestValidate(t *testing.T) {
 		"filter words":     func(c *Config) { c.Filter.Mode = "mask" },
 		"filter mode":      func(c *Config) { c.Filter.Mode = "loud" },
 		"send rate":        func(c *Config) { c.Limits.SendRate = 1 },
+		"typing rate":      func(c *Config) { c.Limits.TypingRate = -1 },
 		"sync":             func(c *Config) { c.Sync.Retention = 1 },
 		"on delete":        func(c *Config) { c.Users.OnDelete = "keep" },
 		"attributes":       func(c *Config) { c.Attributes.MaxKeyBytes = 0 },

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -148,14 +149,14 @@ func (s *Service) Housekeep(ctx context.Context) error {
 	}
 	n, err := s.o.Store.DeleteChangesBefore(ctx, now.Add(-s.o.SyncRetention))
 	if n > 0 {
-		s.o.Logger.Info("deleted old changes", "count", n)
+		s.o.Logger.InfoContext(ctx, "deleted old changes", slog.Int64("count", n))
 	}
 	if err != nil {
 		return err
 	}
 	n, err = s.o.Store.DeleteStreamsBefore(ctx, now.Add(-s.o.Streams.Retention))
 	if n > 0 {
-		s.o.Logger.Info("deleted ended streams", "count", n)
+		s.o.Logger.InfoContext(ctx, "deleted ended streams", slog.Int64("count", n))
 	}
 	return err
 }

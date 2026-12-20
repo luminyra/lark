@@ -123,15 +123,15 @@ func (l Leases) renew(ctx context.Context, node int64, owner string, ttl time.Du
 			deadline = started.Add(ttl - ttl/10)
 			timer.Reset(time.Until(deadline))
 		case err == nil:
-			l.logger().Error("node ID lease taken over", slog.Int64("node", node))
+			l.logger().ErrorContext(ctx, "node ID lease taken over", slog.Int64("node", node))
 			close(done)
 			return
 		case time.Now().Add(ttl / 3).After(deadline):
-			l.logger().Error("node ID lease not renewed in time", slog.Int64("node", node), slog.Any("error", err))
+			l.logger().ErrorContext(ctx, "node ID lease not renewed in time", slog.Int64("node", node), slog.Any("error", err))
 			close(done)
 			return
 		default:
-			l.logger().Warn("node ID lease not renewed", slog.Int64("node", node), slog.Any("error", err))
+			l.logger().WarnContext(ctx, "node ID lease not renewed", slog.Int64("node", node), slog.Any("error", err))
 		}
 	}
 }

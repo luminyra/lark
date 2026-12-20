@@ -112,7 +112,7 @@ func TestSilencedMembers(t *testing.T) {
 
 	_, _, err = fx.svc.Send(ctx, carol, chats.SendInput{ConversationID: id, Draft: text("c2", "hello?")})
 	wantErr(t, "send", err, chat.ErrMemberSilenced)
-	_, _, err = fx.svc.Send(ctx, carol, chats.SendInput{ConversationID: id, Draft: chat.Draft{ClientMsgID: "c3", Kind: chat.Custom, Content: chat.Content{Custom: &chat.CustomContent{Type: "card"}}}})
+	_, _, err = fx.svc.Send(ctx, carol, chats.SendInput{ConversationID: id, ClientMsgID: "c3", Kind: chat.Custom, Content: chat.Content{Custom: &chat.CustomContent{Type: "card"}}})
 	wantErr(t, "custom", err, chat.ErrMemberSilenced)
 	_, err = fx.svc.Edit(ctx, carol, id, m.Seq, chats.EditInput{Text: "edited"})
 	wantErr(t, "edit", err, chat.ErrMemberSilenced)

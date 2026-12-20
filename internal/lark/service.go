@@ -281,7 +281,7 @@ func sweepStreams(ctx context.Context, service *chats.Service, every time.Durati
 			for {
 				n, err := service.ExpireStreams(ctx, batch)
 				if err != nil {
-					logger.Warn("idle streams not ended", slog.Any("error", err))
+					logger.WarnContext(ctx, "idle streams not ended", slog.Any("error", err))
 				}
 				if err != nil || n < batch {
 					break
@@ -300,7 +300,7 @@ func housekeep(ctx context.Context, service *chats.Service, every time.Duration,
 			return nil
 		case <-ticker.C:
 			if err := service.Housekeep(ctx); err != nil {
-				logger.Warn("change logs not trimmed", slog.Any("error", err))
+				logger.WarnContext(ctx, "change logs not trimmed", slog.Any("error", err))
 			}
 		}
 	}
