@@ -22,12 +22,12 @@ import (
 	"github.com/luminyra/lark/internal/adapter/ward"
 	memonats "github.com/luminyra/memo/nats"
 	"github.com/luminyra/moor"
-	moornats "github.com/luminyra/moor/nats"
 	"github.com/luminyra/obs/otelcask"
 	"github.com/luminyra/obs/otelmemo"
 	"github.com/luminyra/obs/otelresil"
 	"github.com/luminyra/obs/oteltrans"
 	"github.com/luminyra/obs/telemetry"
+	pier "github.com/luminyra/pier/sdk"
 	"github.com/luminyra/srv"
 	wardsdk "github.com/luminyra/ward/sdk"
 	natsgo "github.com/nats-io/nats.go"
@@ -38,6 +38,39 @@ import (
 type natsConn struct{ *natsgo.Conn }
 
 func (c natsConn) Close() error { c.Conn.Close(); return nil }
+
+// devices is the delivery.Router and delivery.Locator of pier's SDK, which
+// binds them on first use.
+type devices struct{ *pier.Devices }
+
+var (
+	_ delivery.Router  = devices{}
+	_ delivery.Locator = devices{}
+)
+
+func (d devices) Deliver(ctx context.Context, f moor.Frame, targets ...moor.Target) error {
+	router, err := d.Router(ctx)
+	if err != nil {
+		return err
+	}
+	return router.Deliver(ctx, f, targets...)
+}
+
+func (d devices) DeliverRoutes(ctx context.Context, f moor.Frame, routes []moor.Route, targets ...moor.Target) error {
+	router, err := d.Router(ctx)
+	if err != nil {
+		return err
+	}
+	return router.DeliverRoutes(ctx, f, routes, targets...)
+}
+
+func (d devices) Lookup(ctx context.Context, users ...string) ([]moor.Route, error) {
+	locator, err := d.Locator(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return locator.Lookup(ctx, users...)
+}
 
 // The three outboxes: frames for connected devices, push notifications,
 // and the events other backends hear of.
@@ -103,23 +136,16 @@ func registerAdapters(c *ioc.Container) {
 		}
 		return js, nil
 	})
-	// pier's routes and node inboxes, through which frames reach devices.
-	c.Provide(func(c *ioc.Container) (*moornats.Locator, error) {
-		locator, err := moornats.NewLocator(context.Background(), moornats.Config{JetStream: c.Need[jetstream.JetStream](), Bucket: c.Need[Config]().NATS.RoutesBucket})
+	// pier's routes and node inboxes, through which frames reach devices:
+	// pier's SDK opens the route bucket read-only, once a pier node has
+	// created it, and binds again after a failure.
+	c.Provide(func(c *ioc.Container) (devices, error) {
+		cfg := c.Need[Config]().NATS
+		d, err := pier.New(pier.Config{Conn: c.Need[natsConn]().Conn, PushPrefix: cfg.PushPrefix, RoutesBucket: cfg.RoutesBucket})
 		if err != nil {
-			return nil, fmt.Errorf("routes: %w", err)
+			return devices{}, fmt.Errorf("routes: %w", err)
 		}
-		return locator, nil
-	})
-	c.Provide(func(c *ioc.Container) (*dovenats.Direct, error) {
-		direct, err := dovenats.NewDirect(dovenats.DirectConfig{Conn: c.Need[natsConn]().Conn, Prefix: c.Need[Config]().NATS.PushPrefix})
-		if err != nil {
-			return nil, fmt.Errorf("push: %w", err)
-		}
-		return direct, nil
-	})
-	c.Provide(func(c *ioc.Container) (*moor.Router, error) {
-		return &moor.Router{Locator: c.Need[*moornats.Locator](), Publisher: c.Need[*dovenats.Direct]()}, nil
+		return devices{d}, nil
 	})
 	// The requests that pier forwards.
 	c.Provide(func(c *ioc.Container) (*dovenats.Exchange, error) {

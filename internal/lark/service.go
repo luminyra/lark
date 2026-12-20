@@ -27,8 +27,6 @@ import (
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/lark/internal/port/rpc"
 	"github.com/luminyra/lark/internal/port/socket"
-	"github.com/luminyra/moor"
-	moornats "github.com/luminyra/moor/nats"
 	"github.com/luminyra/obs/oteldove"
 	"github.com/luminyra/obs/otelresil"
 	"github.com/luminyra/obs/oteltrans"
@@ -249,7 +247,7 @@ func newRelays(c *ioc.Container) (frames, pushes *outbox.Relay) {
 		})
 	}
 	frames = frameBox.Relay(&delivery.Frames{
-		Router: c.Need[*moor.Router](), Locator: c.Need[*moornats.Locator](), Members: store, Stage: stagePush,
+		Router: c.Need[devices](), Locator: c.Need[devices](), Members: store, Stage: stagePush,
 		FullPushLimit: cfg.Delivery.FullPushLimit, Metrics: metrics,
 	}, outbox.RelayConfig{
 		Interval: cfg.Delivery.Interval, BatchSize: cfg.Delivery.BatchSize, Concurrency: cfg.Delivery.Concurrency, Retention: cfg.Delivery.Retention,

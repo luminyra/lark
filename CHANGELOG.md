@@ -6,6 +6,33 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-21
+
+Released as `v0.15.1`.
+
+### Changed
+
+- Frames reach devices through pier's SDK, pier/sdk v0.2.1, which opens pier's routes bucket read-only instead of creating it with lark's own settings: lark no longer resets the replicas pier chose for the bucket, and its NATS user no longer needs to manage the bucket's stream. lark starts without the bucket; until a pier node has created it, deliveries fail and the delivery relay retries them, and typing notices are dropped.
+- Dependencies are updated to their latest releases. ward's webhook secrets must decode to at least 16 bytes (hail v0.9.1 through ward/sdk v0.8.1). NATS metrics carry `messaging.destination.template` instead of `messaging.destination.name` (obs/oteldove v0.3.0); update dashboards and alerts that filter on the old attribute.
+
+### Fixed
+
+- Updating a row with `updated` or `version` in the set is refused instead of corrupting optimistic locking (cask v0.7.0).
+- Outbox: on budget exhaustion only the first failure counts, and the publisher's timeout stays under half the lease (dove/outbox v0.5.1); invalid NATS header keys fail permanently (dove/nats v0.7.2).
+- Access tokens: a JWKS fetch that runs out of time reports the keys as unavailable (503), and a duplicate `kid` sets aside only that key (seal v0.9.1).
+- Consul configuration: at least one second passes between blocking queries, and a key over 1 MiB is rejected (conf/consul v0.5.2).
+- A panicking cache weigher or error hook is handled like a loader panic or logged (memo v0.9.2).
+- Storage buckets with dots in their names use path-style requests over HTTPS (silo v0.2.1).
+- A service component starts at most once (srv v0.8.2).
+
+## [sdk 0.4.1] - 2026-12-21
+
+Released as `sdk/v0.4.1`.
+
+### Changed
+
+- sdk requires api v0.4.1, seal v0.9.1 and trans/rpc v0.7.1.
+
 ## [api 0.4.1] - 2026-12-21
 
 Released as `api/v0.4.1`.

@@ -26,7 +26,6 @@ import (
 	"github.com/luminyra/lark/internal/adapter/ward"
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/domain/chat"
-	"github.com/luminyra/moor"
 	"github.com/luminyra/obs/otelresil"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/ordo"
@@ -65,7 +64,7 @@ func registerUseCases(c *ioc.Container) {
 		options := chats.Options{
 			Store: c.Need[*persistence.Store](), IDs: c.Need[*lazyIDs](),
 			Events:      delivery.Events{},
-			Typing:      delivery.Typing{Router: c.Need[*moor.Router](), Metrics: metrics},
+			Typing:      delivery.Typing{Router: c.Need[devices](), Metrics: metrics},
 			PushTargets: c.Need[*ward.Targets](),
 			Limits: chat.Limits{
 				MaxTextBytes: cfg.Messages.MaxTextBytes, MaxCustomBytes: cfg.Messages.MaxCustomBytes, MaxMentions: cfg.Messages.MaxMentions,

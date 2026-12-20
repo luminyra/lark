@@ -523,7 +523,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `database.url`, `database.password` | required | PostgreSQL. lark migrates its schema at start |
 | `nats.url` | `nats://127.0.0.1:4222` | pier's NATS, with JetStream |
 | `nats.rpc_prefix`, `nats.subject`, `nats.queue` | `im.rpc`, `chat`, `lark` | Where pier's requests arrive |
-| `nats.push_prefix`, `nats.routes_bucket` | `im.push`, `moor_routes` | As in pier |
+| `nats.push_prefix`, `nats.routes_bucket` | `im.push`, `moor_routes` | As in pier. lark opens the routes bucket read-only through pier's SDK and never creates it: until a pier node has created it, deliveries fail and the relay retries them |
 | `http.addr`, `grpc.addr`, `internal.addr` | `:8080`, `:9090`, `:9100` | HTTP/JSON, gRPC, and metrics, probes and ward's webhooks |
 | `events.enabled` | off | Publish events to NATS JetStream. See [Telling other backends](#telling-other-backends) |
 | `events.subject_prefix`, `events.stream`, `events.max_age` | `lark.events`, `LARK_EVENTS`, `168h` | The subjects, `<prefix>.<app>.<type>`, and the stream lark creates when it is missing. With events on, app IDs must be NATS subject tokens, without `.`, `*` or `>` |
