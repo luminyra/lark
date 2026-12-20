@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-20
+
+Released as `v0.14.2`.
+
+### Changed
+
+- Requires writ v0.3.0 and writ/writsql v0.3.0: the mappers of the delivery and events outboxes take the command's context. Frames and events are unchanged, byte for byte.
+
 ## [0.14.1] - 2026-12-20
 
 Released as `v0.14.1`.
