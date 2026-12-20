@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-20
+
+Released as `v0.14.1`.
+
 ### Changed
 
 - One `writsql.CommitTo` layer stages both the frames for devices, in `lark_delivery`, and lark's events, in `lark_events`, from the events a command raised, each through an outbox sink without writ's headers; the event relay no longer strips them. Frames, their relay and the events stay as they were, byte for byte. Delivery raised outside a command fails instead of being staged without the command's transaction.
