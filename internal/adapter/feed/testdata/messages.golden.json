@@ -1,0 +1,914 @@
+[
+  {
+    "Name": "content text",
+    "Topic": "im.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"hi @helper\"}}}"
+  },
+  {
+    "Name": "content reply",
+    "Topic": "im.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"secret\"},\"mentions\":[\"helper\",\"bob\"],\"mentionAll\":true,\"replyToSeq\":\"5\",\"streamId\":\"77\"}}"
+  },
+  {
+    "Name": "content image",
+    "Topic": "im.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"image\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+  },
+  {
+    "Name": "content file",
+    "Topic": "im.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"file\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+  },
+  {
+    "Name": "content audio",
+    "Topic": "im.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"audio\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+  },
+  {
+    "Name": "content video",
+    "Topic": "im.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"video\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+  },
+  {
+    "Name": "content custom",
+    "Topic": "im.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"custom\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"custom\":{\"type\":\"card\",\"data\":\"AQI=\",\"fallbackText\":\"a card\"}}}}"
+  },
+  {
+    "Name": "content edit",
+    "Topic": "im.events.app-1.message.edited",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.edited",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.edited\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"hello @helper\"},\"mentions\":[\"helper\"],\"mentionAll\":true}}"
+  },
+  {
+    "Name": "content recall",
+    "Topic": "im.events.app-1.message.recalled",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.recalled",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.recalled\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content created",
+    "Topic": "im.events.app-1.conversation.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "conversation.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"app-1/avatars/a\",\"memberIds\":[\"ada\",\"bob\",\"eve\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content updated",
+    "Topic": "im.events.app-1.conversation.updated",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "conversation.updated",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.updated\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"crew\",\"avatarKey\":\"app-1/avatars/x\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content attributes",
+    "Topic": "im.events.app-1.conversation.attributes_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "conversation.attributes_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.attributes_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"attributes\":{\"agent\":\"helper\",\"topic\":\"billing\"},\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content joined",
+    "Topic": "im.events.app-1.members.added",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.added",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.added\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content left",
+    "Topic": "im.events.app-1.members.removed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.removed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"ada\"],\"reason\":\"left\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content removed",
+    "Topic": "im.events.app-1.members.removed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.removed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"reason\":\"removed\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content owner",
+    "Topic": "im.events.app-1.members.role_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.role_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"bob\"],\"role\":\"owner\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content role",
+    "Topic": "im.events.app-1.members.role_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.role_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"admin\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content member role",
+    "Topic": "im.events.app-1.members.role_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.role_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"member\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content text",
+    "Topic": "im.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"hi @helper\"}}}"
+  },
+  {
+    "Name": "content reply",
+    "Topic": "im.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"secret\"},\"mentions\":[\"helper\",\"bob\"],\"mentionAll\":true,\"replyToSeq\":\"5\",\"streamId\":\"77\"}}"
+  },
+  {
+    "Name": "content image",
+    "Topic": "im.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"image\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+  },
+  {
+    "Name": "content file",
+    "Topic": "im.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"file\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+  },
+  {
+    "Name": "content audio",
+    "Topic": "im.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"audio\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+  },
+  {
+    "Name": "content video",
+    "Topic": "im.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"video\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+  },
+  {
+    "Name": "content custom",
+    "Topic": "im.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"custom\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"custom\":{\"type\":\"card\",\"data\":\"AQI=\",\"fallbackText\":\"a card\"}}}}"
+  },
+  {
+    "Name": "content edit",
+    "Topic": "im.events.app-1.message.edited",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.edited",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.edited\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"hello @helper\"},\"mentions\":[\"helper\"],\"mentionAll\":true}}"
+  },
+  {
+    "Name": "content recall",
+    "Topic": "im.events.app-1.message.recalled",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.recalled",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.recalled\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content created",
+    "Topic": "im.events.app-1.conversation.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "conversation.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"app-1/avatars/a\",\"memberIds\":[\"ada\",\"bob\",\"eve\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content updated",
+    "Topic": "im.events.app-1.conversation.updated",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "conversation.updated",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.updated\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"crew\",\"avatarKey\":\"app-1/avatars/x\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content attributes",
+    "Topic": "im.events.app-1.conversation.attributes_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "conversation.attributes_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.attributes_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"attributes\":{\"agent\":\"helper\",\"topic\":\"billing\"},\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content joined",
+    "Topic": "im.events.app-1.members.added",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.added",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.added\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content left",
+    "Topic": "im.events.app-1.members.removed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.removed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"ada\"],\"reason\":\"left\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content removed",
+    "Topic": "im.events.app-1.members.removed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.removed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"reason\":\"removed\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content owner",
+    "Topic": "im.events.app-1.members.role_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.role_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"bob\"],\"role\":\"owner\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content role",
+    "Topic": "im.events.app-1.members.role_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.role_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"admin\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content member role",
+    "Topic": "im.events.app-1.members.role_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.role_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"member\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content direct created",
+    "Topic": "im.events.app-1.conversation.created",
+    "Key": "c:5",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "5",
+      "Lark-Event-Type": "conversation.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"5\",\"conversationType\":\"direct\",\"actorId\":\"ada\",\"memberIds\":[\"ada\",\"bob\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "content disbanded",
+    "Topic": "im.events.app-1.conversation.disbanded",
+    "Key": "c:6",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "6",
+      "Lark-Event-Type": "conversation.disbanded",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.disbanded\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"6\",\"conversationType\":\"group\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"k\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content text",
+    "Topic": "lark.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content reply",
+    "Topic": "lark.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"mentions\":[\"helper\",\"bob\"],\"mentionAll\":true,\"replyToSeq\":\"5\",\"streamId\":\"77\"}}"
+  },
+  {
+    "Name": "no content image",
+    "Topic": "lark.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"image\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content file",
+    "Topic": "lark.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"file\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content audio",
+    "Topic": "lark.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"audio\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content video",
+    "Topic": "lark.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"video\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content custom",
+    "Topic": "lark.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"custom\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content edit",
+    "Topic": "lark.events.app-1.message.edited",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.edited",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.edited\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\",\"mentions\":[\"helper\"],\"mentionAll\":true}}"
+  },
+  {
+    "Name": "no content recall",
+    "Topic": "lark.events.app-1.message.recalled",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.recalled",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.recalled\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content created",
+    "Topic": "lark.events.app-1.conversation.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "conversation.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"app-1/avatars/a\",\"memberIds\":[\"ada\",\"bob\",\"eve\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content updated",
+    "Topic": "lark.events.app-1.conversation.updated",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "conversation.updated",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.updated\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"crew\",\"avatarKey\":\"app-1/avatars/x\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content attributes",
+    "Topic": "lark.events.app-1.conversation.attributes_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "conversation.attributes_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.attributes_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"attributes\":{\"agent\":\"helper\",\"topic\":\"billing\"},\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content joined",
+    "Topic": "lark.events.app-1.members.added",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.added",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.added\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content left",
+    "Topic": "lark.events.app-1.members.removed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.removed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"ada\"],\"reason\":\"left\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content removed",
+    "Topic": "lark.events.app-1.members.removed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.removed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"reason\":\"removed\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content owner",
+    "Topic": "lark.events.app-1.members.role_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.role_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"bob\"],\"role\":\"owner\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content role",
+    "Topic": "lark.events.app-1.members.role_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.role_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"admin\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content member role",
+    "Topic": "lark.events.app-1.members.role_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.role_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"member\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content text",
+    "Topic": "lark.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content reply",
+    "Topic": "lark.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"mentions\":[\"helper\",\"bob\"],\"mentionAll\":true,\"replyToSeq\":\"5\",\"streamId\":\"77\"}}"
+  },
+  {
+    "Name": "no content image",
+    "Topic": "lark.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"image\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content file",
+    "Topic": "lark.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"file\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content audio",
+    "Topic": "lark.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"audio\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content video",
+    "Topic": "lark.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"video\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content custom",
+    "Topic": "lark.events.app-1.message.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"custom\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content edit",
+    "Topic": "lark.events.app-1.message.edited",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.edited",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.edited\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\",\"mentions\":[\"helper\"],\"mentionAll\":true}}"
+  },
+  {
+    "Name": "no content recall",
+    "Topic": "lark.events.app-1.message.recalled",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "message.recalled",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"message.recalled\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content created",
+    "Topic": "lark.events.app-1.conversation.created",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "conversation.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"app-1/avatars/a\",\"memberIds\":[\"ada\",\"bob\",\"eve\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content updated",
+    "Topic": "lark.events.app-1.conversation.updated",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "conversation.updated",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.updated\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"crew\",\"avatarKey\":\"app-1/avatars/x\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content attributes",
+    "Topic": "lark.events.app-1.conversation.attributes_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "conversation.attributes_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.attributes_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"attributes\":{\"agent\":\"helper\",\"topic\":\"billing\"},\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content joined",
+    "Topic": "lark.events.app-1.members.added",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.added",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.added\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content left",
+    "Topic": "lark.events.app-1.members.removed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.removed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"ada\"],\"reason\":\"left\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content removed",
+    "Topic": "lark.events.app-1.members.removed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.removed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"reason\":\"removed\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content owner",
+    "Topic": "lark.events.app-1.members.role_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.role_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"bob\"],\"role\":\"owner\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content role",
+    "Topic": "lark.events.app-1.members.role_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.role_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"admin\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content member role",
+    "Topic": "lark.events.app-1.members.role_changed",
+    "Key": "c:42",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "42",
+      "Lark-Event-Type": "members.role_changed",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"member\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content direct created",
+    "Topic": "lark.events.app-1.conversation.created",
+    "Key": "c:5",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "5",
+      "Lark-Event-Type": "conversation.created",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"5\",\"conversationType\":\"direct\",\"actorId\":\"ada\",\"memberIds\":[\"ada\",\"bob\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+  },
+  {
+    "Name": "no content disbanded",
+    "Topic": "lark.events.app-1.conversation.disbanded",
+    "Key": "c:6",
+    "Headers": {
+      "Lark-App-Id": "app-1",
+      "Lark-Conversation-Id": "6",
+      "Lark-Event-Type": "conversation.disbanded",
+      "content-type": "application/json"
+    },
+    "Payload": "{\"type\":\"conversation.disbanded\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"6\",\"conversationType\":\"group\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"k\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+  }
+]
