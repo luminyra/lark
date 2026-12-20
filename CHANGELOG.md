@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [api 0.4.1] - 2026-12-21
+
+Released as `api/v0.4.1`.
+
+### Changed
+
+- api requires trans/rest v0.6.1.
+
 ## [0.15.0] - 2026-12-20
 
 Released as `v0.15.0`.
