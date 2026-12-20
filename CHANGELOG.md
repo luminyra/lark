@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-20
+
+Released as `v0.14.0`.
+
 ### Changed
 
 - The use cases that write run as [writ](https://github.com/luminyra/writ) commands, one per file, behind one chain of layers: a span and the `writ_call_duration_seconds` histogram per command (`writ_operation`, such as `chats.Send`), a log record per command, at debug level on success and info level for `LARK_` refusals, validation before any transaction, and the transaction itself. The API, the frames, the push notifications and the errors are unchanged.
