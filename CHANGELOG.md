@@ -6,6 +6,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The use cases that write run as [writ](https://github.com/luminyra/writ) commands, one per file, behind one chain of layers: a span and the `writ_call_duration_seconds` histogram per command (`writ_operation`, such as `chats.Send`), a log record per command, at debug level on success and info level for `LARK_` refusals, validation before any transaction, and the transaction itself. The API, the frames, the push notifications and the errors are unchanged.
+- lark's events are staged by `writsql.Commit` from the commands' domain events, in the command's transaction, in the same `lark_events` outbox: the subjects, keys, headers and bodies stay byte for byte, a golden test holds them, and the relay leaves out the `writ-*` headers that Commit stores with them. `Dove-Time` is now the time of the change, the event's `timestamp`, rather than the moment it was staged in the same transaction.
+- Requires writ v0.1.0, writ/writsql v0.1.0 and writ/otelwrit v0.1.0.
+
+### Fixed
+
+- `make image` failed when `go.work` listed no module missing from the build context.
+
 ## [0.13.1] - 2026-12-18
 
 Released as `v0.13.1`.
