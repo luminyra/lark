@@ -1,13 +1,15 @@
 package chats
 
 import (
+	"bytes"
 	"context"
 	"errors"
-	"net/http"
+	"fmt"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/luminyra/errs"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/writ"
 )
@@ -101,43 +103,30 @@ func TestSettled(t *testing.T) {
 	}
 }
 
-func TestRefusals(t *testing.T) {
-	other := errors.New("database down")
+// The domain's refusals log at info level, as the caller's doing, and
+// other failures at error level.
+func TestRefused(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	for _, c := range []struct {
-		err    error
-		status int
+		err   error
+		level string
 	}{
-		{chat.ErrNotFound, http.StatusNotFound},
-		{chat.ErrMessageNotFound, http.StatusNotFound},
-		{chat.ErrNotMember, http.StatusForbidden},
-		{chat.ErrContactDenied, http.StatusForbidden},
-		{chat.ErrAccessConflict, http.StatusConflict},
-		{chat.ErrRateLimited, http.StatusTooManyRequests},
-		{chat.Invalid("seq", "seq is required"), http.StatusBadRequest},
-		{chat.ErrRejected, http.StatusBadRequest},
-		{chat.ErrNotGroup, http.StatusPreconditionFailed},
-		{chat.ErrStreamEnded, http.StatusPreconditionFailed},
-		{other, 0},
-		{nil, 0},
+		{chat.ErrNotFound, "INFO"},
+		{chat.Invalid("seq", "seq is required"), "INFO"},
+		{fmt.Errorf("send: %w", chat.ErrRateLimited), "INFO"},
+		{chat.ErrStreamEnded, "INFO"},
+		{errors.New("database down"), "ERROR"},
+		{nil, "DEBUG"},
 	} {
+		if Refused(c.err) != (c.level == "INFO") {
+			t.Errorf("Refused(%v)", c.err)
+		}
+		buf.Reset()
 		fail := writ.Func[Hide, struct{}](func(context.Context, Hide) (struct{}, error) { return struct{}{}, c.err })
-		_, err := writ.NewCommand("t.Hide", fail, refusals()).Handle(t.Context(), Hide{})
-		if !errors.Is(err, c.err) || (c.err == nil) != (err == nil) {
-			t.Fatalf("%v: got %v", c.err, err)
-		}
-		if err == nil {
-			continue
-		}
-		status := 0
-		if s, ok := errors.AsType[interface {
-			error
-			HTTPStatus() int
-		}](err); ok {
-			status = s.HTTPStatus()
-		}
-		want, _ := errs.Code.Outer(c.err)
-		if code, _ := errs.Code.Outer(err); status != c.status || code != want || err.Error() != c.err.Error() {
-			t.Errorf("%v: status %d, code %q", c.err, status, code)
+		_, err := writ.NewCommand("t.Hide", fail, writ.Log(logger, writ.RefusedWhen(Refused))).Handle(t.Context(), Hide{})
+		if !errors.Is(err, c.err) || !strings.Contains(buf.String(), `"level":"`+c.level+`"`) {
+			t.Errorf("%v: %v, logged %s", c.err, err, buf.String())
 		}
 	}
 }

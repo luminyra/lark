@@ -1,6 +1,7 @@
 // Package delivery carries committed messages and events to devices. The
-// use cases stage them in the delivery outbox, in the transaction that
-// commits them; its relay hands frames to the moor router, for devices
+// use cases raise them in the command that commits them, and
+// writsql's Outbox sink, with Map, stages them in the delivery outbox in
+// the command's transaction; its relay hands frames to the moor router, for devices
 // that are connected, and stages push notifications in the push outbox,
 // for those that are not, whose relay sends them.
 package delivery
@@ -8,10 +9,12 @@ package delivery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 
 	"github.com/luminyra/dove"
 	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/writ"
 )
 
 // Topics of the staged events. Message, receipt and change events go to
@@ -31,28 +34,43 @@ const (
 // colon.
 func RouteUser(app, user string) string { return app + ":" + user }
 
-// Events implements chats.Events by staging each event in the delivery
-// outbox, in the transaction of its context. Every event is keyed by its
-// conversation, so that the relay forwards a conversation's events in the
+// Events implements chats.Events by raising each event as a Staged event in the
+// command of its context, which a writsql.Outbox sink with Map stages in
+// the delivery outbox, in the command's transaction, and whose relay on
+// this replica it wakes once that commits, so that the relay forwards the
+// frames at once instead of at its next poll. Every frame is keyed by its
+// conversation, so that the relay forwards a conversation's frames in the
 // order they were staged, which, since the use cases lock the conversation
 // while they stage, is the order of their sequence numbers.
 //
-// Once the transaction commits, the outbox's relay on this replica is
-// woken, so that it forwards the events at once instead of at its next
-// poll.
-type Events struct {
-	// Frames stages frames for connected devices, such as an
-	// outbox.Outbox's TxPublisher.
-	Frames dove.Publisher
-	// AfterCommit runs fn once the transaction of ctx commits, as cask's
-	// DB.AfterCommit does. Nil wakes no relay.
-	AfterCommit func(ctx context.Context, fn func(context.Context))
-	// Wake wakes the relay of the delivery outbox, as outbox.Outbox's Wake
-	// does. Nil wakes none.
-	Wake func()
-}
+// An event raised outside a command, whose context collects no events,
+// fails with ErrNoCommand rather than being lost.
+type Events struct{}
 
 var _ chats.Events = Events{}
+
+// ErrNoCommand reports an event to deliver raised outside a command that
+// stages events.
+var ErrNoCommand = errors.New("delivery: an event to deliver raised outside a command")
+
+// EventStaged names a Staged event.
+const EventStaged = "delivery.staged"
+
+// Staged is an event to stage in the delivery outbox: the message, whose
+// ID and time the outbox stamps.
+type Staged struct {
+	writ.EventMeta
+	Message dove.Message
+}
+
+// Map is the writsql.Mapper of the delivery outbox: the message of a
+// Staged event, and none for any other event.
+func Map(e writ.Event) ([]dove.Message, error) {
+	if f, ok := e.(*Staged); ok {
+		return []dove.Message{f.Message}, nil
+	}
+	return nil, nil
+}
 
 func key(conversation int64) string { return "c:" + strconv.FormatInt(conversation, 10) }
 
@@ -68,17 +86,15 @@ func event(topic string, conversation int64, v any) (dove.Message, error) {
 	}, nil
 }
 
-func (e Events) stage(ctx context.Context, topic string, conversation int64, v any) error {
+func (Events) stage(ctx context.Context, topic string, conversation int64, v any) error {
+	if !writ.Collecting(ctx) {
+		return ErrNoCommand
+	}
 	msg, err := event(topic, conversation, v)
 	if err != nil {
 		return err
 	}
-	if err := e.Frames.Publish(ctx, msg); err != nil {
-		return err
-	}
-	if e.AfterCommit != nil && e.Wake != nil {
-		e.AfterCommit(ctx, func(context.Context) { e.Wake() })
-	}
+	writ.Raise(ctx, &Staged{Name: EventStaged, Aggregate: strconv.FormatInt(conversation, 10), Message: msg})
 	return nil
 }
 

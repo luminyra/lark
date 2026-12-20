@@ -2,7 +2,6 @@ package chats
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -17,8 +16,8 @@ import (
 // or the Admin and validates what it can by itself, and a handler. Service
 // builds each command once, in New, with these layers, outermost first:
 //
-//	Options.Layers   trace and log each call (otelwrit, writ.Log)
-//	refusals         domain errors are the caller's doing, not failures
+//	Options.Layers   trace and log each call (otelwrit, and writ.Log,
+//	                 which takes Refused for the domain's refusals)
 //	limit            the send or append rate of the caller, where it applies
 //	writ.Validate    the input's Validate, before any I/O
 //	before           the handler's checks that need the options, such as the
@@ -70,8 +69,7 @@ type commands struct {
 // build builds the commands of s.
 func (s *Service) build() {
 	chain := func(extra ...writ.Layer) []writ.Layer {
-		l := append(slices.Clone(s.o.Layers), refusals())
-		l = append(l, extra...)
+		l := append(slices.Clone(s.o.Layers), extra...)
 		return append(l, s.o.Commit)
 	}
 	valid := writ.Validate()
@@ -171,48 +169,10 @@ func settled[In any, Out outcome]() writ.Decorator[In, Out] {
 	}
 }
 
-// refusals gives the errors of the domain, those with a LARK_ code, the
-// HTTP status that writ.Log and otelwrit read, so that they are logged as
-// the caller's doing rather than as failures. The errors still match what
-// they matched, carry the same codes and read the same.
-func refusals() writ.Middleware {
-	return func(ctx context.Context, _ writ.Call, next func(context.Context) error) error {
-		err := next(ctx)
-		if err == nil {
-			return nil
-		}
-		if code, ok := errs.Code.Outer(err); ok && strings.HasPrefix(code, "LARK_") {
-			return refusal{err, status(err)}
-		}
-		return err
-	}
-}
-
-// refusal is a domain error with an HTTP status.
-type refusal struct {
-	err    error
-	status int
-}
-
-func (r refusal) Error() string   { return r.err.Error() }
-func (r refusal) Unwrap() error   { return r.err }
-func (r refusal) HTTPStatus() int { return r.status }
-
-// status is the HTTP status of a domain error, as lark's API answers it.
-func status(err error) int {
-	switch {
-	case errors.Is(err, chat.ErrNotFound), errors.Is(err, chat.ErrMessageNotFound), errors.Is(err, chat.ErrStreamNotFound):
-		return 404
-	case errors.Is(err, chat.ErrNotMember), errors.Is(err, chat.ErrForbidden), errors.Is(err, chat.ErrContactDenied),
-		errors.Is(err, chat.ErrMemberSilenced), errors.Is(err, chat.ErrGroupSilenced):
-		return 403
-	case errors.Is(err, chat.ErrAccessConflict), errors.Is(err, chat.ErrStreamOutOfOrder):
-		return 409
-	case errors.Is(err, chat.ErrRateLimited), errors.Is(err, chat.ErrTooManyStreams):
-		return 429
-	case errors.Is(err, chat.ErrInvalid), errors.Is(err, chat.ErrTooLarge), errors.Is(err, chat.ErrRejected),
-		errors.Is(err, chat.ErrInvalidCursor), errors.Is(err, chat.ErrUploadRefused):
-		return 400
-	}
-	return 412 // a failed precondition: not a group, too late, full, ended
+// Refused reports whether err is a refusal of the domain, an error with a
+// LARK_ code, which is the caller's doing rather than a failure: the
+// classifier of writ.RefusedWhen, for writ.Log.
+func Refused(err error) bool {
+	code, ok := errs.Code.Outer(err)
+	return ok && strings.HasPrefix(code, "LARK_")
 }

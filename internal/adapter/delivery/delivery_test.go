@@ -18,6 +18,7 @@ import (
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/moor"
+	"github.com/luminyra/writ"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -89,45 +90,51 @@ func members(users ...string) []chat.Membership {
 	return out
 }
 
-func TestEventsStageByConversation(t *testing.T) {
-	var staged []dove.Message
-	pub := publisherFunc(func(_ context.Context, msgs ...dove.Message) error {
-		staged = append(staged, msgs...)
-		return nil
-	})
-	var committed []func(context.Context)
-	wakes := 0
-	e := Events{
-		Frames: pub, Wake: func() { wakes++ },
-		AfterCommit: func(_ context.Context, fn func(context.Context)) { committed = append(committed, fn) },
+// staged runs fn in a command's context and maps what it raised as the
+// delivery outbox's sink does.
+func staged(t *testing.T, fn func(ctx context.Context) error) []dove.Message {
+	t.Helper()
+	var c writ.Collector
+	if err := fn(writ.Collect(t.Context(), &c)); err != nil {
+		t.Fatal(err)
 	}
-	ctx := t.Context()
-	_ = e.Message(ctx, chats.MessageEvent{Message: chat.Message{ConversationID: 7}})
-	_ = e.Receipt(ctx, chats.ReceiptEvent{ConversationID: 7})
-	_ = e.Changes(ctx, chats.ChangeEvent{ConversationID: 7})
+	var out []dove.Message
+	for _, e := range c.Take() {
+		msgs, err := Map(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, msgs...)
+	}
+	return out
+}
+
+func TestEventsStageByConversation(t *testing.T) {
+	var e Events
+	message := chats.MessageEvent{App: "app", Type: chat.Group, Message: chat.Message{ConversationID: 7, Seq: 3}, Session: "s"}
+	receipt := chats.ReceiptEvent{ConversationID: 7, UserID: "ada", ReadSeq: 3}
+	changes := chats.ChangeEvent{ConversationID: 7, Users: []string{"ada"}}
+	msgs := staged(t, func(ctx context.Context) error {
+		return errors.Join(e.Message(ctx, message), e.Receipt(ctx, receipt), e.Changes(ctx, changes))
+	})
 	var topics []string
-	for _, m := range staged {
-		if m.Key != "c:7" {
-			t.Errorf("key %q", m.Key)
+	for i, m := range msgs {
+		want, _ := json.Marshal([]any{message, receipt, changes}[i])
+		if m.Key != "c:7" || m.ID != "" || !m.Time.IsZero() || string(m.Payload) != string(want) ||
+			len(m.Headers) != 1 || m.Headers[dove.HeaderContentType] != "application/json" {
+			t.Errorf("message %d: %+v", i, m)
 		}
 		topics = append(topics, m.Topic)
 	}
 	if !slices.Equal(topics, []string{TopicMessage, TopicReceipt, TopicChange}) {
 		t.Errorf("topics %v", topics)
 	}
-	// The relay is woken once the transaction commits, not before.
-	if wakes != 0 || len(committed) != 3 {
-		t.Fatalf("%d wakes, %d callbacks before the commit", wakes, len(committed))
+	// Outside a command, an event would be lost: it fails instead.
+	if err := e.Message(t.Context(), message); !errors.Is(err, ErrNoCommand) {
+		t.Errorf("outside a command: %v", err)
 	}
-	for _, fn := range committed {
-		fn(ctx)
-	}
-	if wakes != 3 {
-		t.Errorf("%d wakes after the commit", wakes)
-	}
-	pub = func(context.Context, ...dove.Message) error { return errDown }
-	if err := (Events{Frames: pub}).Message(ctx, chats.MessageEvent{}); !errors.Is(err, errDown) {
-		t.Errorf("stage failure: %v", err)
+	if msgs, err := Map(&writ.EventMeta{Name: "other"}); err != nil || msgs != nil {
+		t.Errorf("another event: %v, %v", msgs, err)
 	}
 }
 
@@ -730,12 +737,7 @@ func TestStreamFrames(t *testing.T) {
 		t.Errorf("store failure: %v", err)
 	}
 
-	var staged []dove.Message
-	pub := publisherFunc(func(_ context.Context, msgs ...dove.Message) error {
-		staged = append(staged, msgs...)
-		return nil
-	})
-	if err := (Events{Frames: pub}).Stream(ctx, e); err != nil || len(staged) != 1 || staged[0].Topic != TopicStream || staged[0].Key != "c:1" {
-		t.Errorf("staged %+v: %v", staged, err)
+	if out := staged(t, func(ctx context.Context) error { return (Events{}).Stream(ctx, e) }); len(out) != 1 || out[0].Topic != TopicStream || out[0].Key != "c:1" {
+		t.Errorf("staged %+v", out)
 	}
 }

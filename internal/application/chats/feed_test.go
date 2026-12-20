@@ -71,7 +71,7 @@ func setupFeed(t *testing.T, content bool) *feedFixture {
 	store := persistence.New(db)
 	svc, err := chats.New(chats.Options{
 		Store: faultyStore{next: store, f: f}, IDs: &ids{f: f}, Events: ev, Typing: ev, PushTargets: ev,
-		Commit: writsql.Commit(db, box, faultyMapper(feed.Mapper{Content: content}, f)),
+		Commit: writsql.Commit(db, box, faultyMapper(feed.Mapper{Content: content}, f), writsql.WithoutHeaders()),
 		Groups: chat.GroupRules{MaxMembers: 10}, ModeratorsRecall: true, RecallWindow: time.Hour, EditWindow: time.Hour,
 	})
 	if err != nil {
@@ -182,10 +182,9 @@ func TestFeedCommitsWithTheChange(t *testing.T) {
 		if m.ID == "" || ids[m.ID] {
 			t.Errorf("event ID %q missing or repeated", m.ID)
 		}
-		// writsql.Commit names the domain event and its conversation; the
-		// relay of the events leaves these headers out.
-		if m.Headers[writsql.HeaderEvent] == "" || "c:"+m.Headers[writsql.HeaderAggregate] != m.Key {
-			t.Errorf("event %s: writ headers %v", m.ID, m.Headers)
+		// The events keep the headers of the event module alone.
+		if len(m.Headers) != 4 || m.Headers[event.HeaderConversation] == "" {
+			t.Errorf("event %s: headers %v", m.ID, m.Headers)
 		}
 		ids[m.ID] = true
 	}

@@ -64,7 +64,7 @@ func registerUseCases(c *ioc.Container) {
 		frames, metrics := c.Need[frameOutbox](), c.Need[*meter.Metrics]()
 		options := chats.Options{
 			Store: c.Need[*persistence.Store](), IDs: c.Need[*lazyIDs](),
-			Events:      delivery.Events{Frames: frames.TxPublisher(db.TxOf), AfterCommit: db.AfterCommit, Wake: frames.Wake},
+			Events:      delivery.Events{},
 			Typing:      delivery.Typing{Router: c.Need[*moor.Router](), Metrics: metrics},
 			PushTargets: c.Need[*ward.Targets](),
 			Limits: chat.Limits{
@@ -84,15 +84,18 @@ func registerUseCases(c *ioc.Container) {
 			AnonymizeDeleted: cfg.Users.OnDelete == "anonymize",
 			SyncMargin:       cfg.Sync.Margin, SyncRetention: cfg.Sync.Retention, TypingTTL: cfg.Messages.TypingTTL,
 			Uploads: uploadRules(cfg.Uploads), Logger: logger,
-			Layers: []writ.Layer{otelwrit.Middleware(c.Need[*telemetry.Instruments]()), writ.Log(logger)},
-			Commit: writ.Transaction(db),
+			Layers: []writ.Layer{otelwrit.Middleware(c.Need[*telemetry.Instruments]()), writ.Log(logger, writ.RefusedWhen(chats.Refused))},
 		}
+		// A command stages its frames in the delivery outbox and, with
+		// events on, lark's events in the events outbox, in its own
+		// transaction. Neither carries writ's headers: frames are lark's
+		// own, and events keep the headers of the event module.
+		sinks := []writsql.Sink{writsql.Outbox(db, frames.Outbox, delivery.Map, writsql.WithoutHeaders())}
 		if e := cfg.Events; e.Enabled {
-			// lark's events are staged in the events outbox, in the
-			// transaction of the command that raised them.
 			mapper := feed.Mapper{Prefix: e.SubjectPrefix, Content: e.IncludeContent}
-			options.Commit = writsql.Commit(db, c.Need[eventOutbox]().Outbox, mapper.Map)
+			sinks = append(sinks, writsql.Outbox(db, c.Need[eventOutbox]().Outbox, mapper.Map, writsql.WithoutHeaders()))
 		}
+		options.Commit = writsql.CommitTo(db, sinks...)
 		if words := c.Need[wordList](); words.Live != nil {
 			options.Filter = filter.Filter{Live: words.Live, Mode: cfg.Filter.Mode}
 		}
