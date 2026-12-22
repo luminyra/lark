@@ -14,6 +14,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - sdk: `Client.Search` walks the hits of a search. `Client.React` and `Client.Unreact` add and remove a reaction, and `Client.Reactions` walks who reacted.
 - **Breaking:** `0001_init` changes in place: `messages` gains `terms` and two indexes, and there is a new table `reactions`. A database made by an earlier version fails cask's checksum check: drop and recreate it, or dump its data, let this version create the schema in a fresh database, and restore the data into it.
 
+### Changed
+
+- A push notification counts unread messages only for the members it reaches: those without a device to notify, or with the app in the foreground, cost no count. In a group of 1,000 members with 100 conversations each, of whom a tenth are reachable, the queries and sends of a message take about 5 ms instead of 22.
+- Housekeeping and the sweep of idle streams run at multiples of `sync.housekeeping` and `streams.sweep`, such as on the hour, on every replica at the same moment, instead of counting from each start. A failure is logged as `scheduled job failed`, at error level, with the job's name.
+- The consumers of ward's events log their failures with `source`, `"ward events"`, and `subject`, in the words of dove, and stop within `lifecycle.shutdown_timeout`. They stopped after at most 10 seconds each.
+- An invalid setting under `apps[].push` or `auth.jwks` is reported on its own, by its full name, such as `apps[0].push.apns.key_id`.
+- event: the types and functions that every event package shares come from `github.com/luminyra/dove/envelope`, now the module's only dependency. The bodies, subjects and names are the same. `Type` and `Message` are aliases, so methods cannot be declared on them, and the text of `ErrMalformed` no longer starts with `lark/event: `.
+- Needs unreleased versions of beam, cask/casktest, dove, dove/envelope, dove/nats, trans, trans/rpc, veto and ward/sdk.
+
 ### Fixed
 
 - lark creates its events stream again when the stream is deleted while lark runs. Events stayed in the outbox until a restart.
