@@ -21,9 +21,13 @@ const reactionsOn = "\n[reactions]\nenabled = true\nmax_per_user = 2\n\n[events]
 func TestReactionsOverEveryTransport(t *testing.T) {
 	e := start(t, settings{extra: reactionsOn})
 	id := e.group("alice", "bob").GetConversationId()
-	m := e.send("alice", "a1", id, "m1", "tea?")
 	alice, second := e.connect("alice", "a1"), e.connect("bob", "b2")
 	bob := e.connect("bob", "b1")
+	m := e.send("alice", "a1", id, "m1", "tea?")
+	// Take the message's own push, which would pass for a reaction's below.
+	for _, c := range []*client{second, bob} {
+		c.message(m.GetSeq())
+	}
 	var boot chatv1.SyncResponse
 	e.must("alice", "a1", chatv1.Command_COMMAND_SYNC, &chatv1.SyncRequest{}, &boot)
 
