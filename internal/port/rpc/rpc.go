@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/luminyra/errs"
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/lark/internal/adapter/meter"
 	"github.com/luminyra/lark/internal/adapter/wire"
@@ -41,8 +40,10 @@ const (
 	AdminScope     = "lark.admin"
 )
 
-// statuses are the trans codes of lark's error codes.
-var statuses = map[string]trans.Code{
+// toPublic turns lark's domain errors into trans errors, whose reason is
+// the error's LARK_ code and whose message is its public one. Other errors
+// pass, and trans hides them.
+var toPublic = ErrorDomain.MapCodes(map[string]trans.Code{
 	"LARK_CONVERSATION_NOT_FOUND": trans.NotFound,
 	"LARK_NOT_MEMBER":             trans.PermissionDenied,
 	"LARK_FORBIDDEN":              trans.PermissionDenied,
@@ -74,20 +75,7 @@ var statuses = map[string]trans.Code{
 	"LARK_TOO_MANY_REACTIONS":     trans.FailedPrecondition,
 	"LARK_SEARCH_UNAVAILABLE":     trans.FailedPrecondition,
 	"LARK_SEARCH_TOO_BROAD":       trans.DeadlineExceeded,
-}
-
-// ToPublic turns lark's domain errors into trans errors, whose reason is
-// the error's LARK_ code and whose message is its public one. Other errors
-// pass, and trans hides them.
-func ToPublic(err error) error {
-	code, _ := errs.Code.Outer(err)
-	status, ok := statuses[code]
-	if !ok {
-		return err
-	}
-	message, _ := errs.Public.Outer(err)
-	return errs.Wrap(ErrorDomain.Error(status, code, message), err.Error())
-}
+})
 
 // Auth authenticates calls and finds their caller: by the Identity-*
 // headers that quay signed, when Gateway is set and a call carries a
@@ -192,7 +180,7 @@ func Middleware(auth Auth, logger *slog.Logger) []mw.Server {
 		mw.Authenticate(auth.Authenticate),
 		mw.Log(logger, mw.LogConfig{}),
 		mw.Authorize(seal.RequireScopes),
-		mw.MapErrors(ToPublic),
+		mw.MapErrors(toPublic),
 	}
 }
 

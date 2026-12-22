@@ -3,19 +3,38 @@ package rpc
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
+	"github.com/luminyra/errs"
 	"github.com/luminyra/lark/internal/domain/chat"
+	"github.com/luminyra/trans"
 )
 
+// The client reads an error's code and public message, never the text of its
+// cause.
 func TestToPublic(t *testing.T) {
 	plain := errors.New("plain")
-	if ToPublic(plain) != plain { //nolint:errorlint // the very same error must come back, not one that wraps it
+	if toPublic(plain) != plain { //nolint:errorlint // the very same error must come back, not one that wraps it
 		t.Error("an internal error changed")
 	}
-	err := ToPublic(chat.Invalid("text", "text is required"))
-	if err == nil || !errors.Is(err, chat.ErrInvalid) && err.Error() == "" {
-		t.Errorf("mapped %v", err)
+	const secret = "UPDATE members: dial tcp 10.0.0.5:5432"
+	for _, tc := range []struct {
+		err             error
+		code            trans.Code
+		reason, message string
+	}{
+		{chat.Invalid("text", "text is required"), trans.InvalidArgument, "LARK_INVALID_ARGUMENT", "text is required"},
+		{errs.Wrap(chat.ErrAccessConflict, secret), trans.Aborted, "LARK_ACCESS_CONFLICT", "Another decision has this revision."},
+		{errs.New(secret, errs.Code.Attr("LARK_NOT_MEMBER")), trans.PermissionDenied, "LARK_NOT_MEMBER", ""},
+	} {
+		p := trans.Public(toPublic(tc.err))
+		if p.Code != tc.code || p.Reason != tc.reason || tc.message != "" && p.Message != tc.message {
+			t.Errorf("answered %v %q %q, want %v %q %q", p.Code, p.Reason, p.Message, tc.code, tc.reason, tc.message)
+		}
+		if p.Message == "" || strings.Contains(p.Message, "10.0.0.5") {
+			t.Errorf("the client reads %q", p.Message)
+		}
 	}
 }
 
