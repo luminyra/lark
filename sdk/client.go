@@ -119,9 +119,14 @@ func decodeSecret(s string) ([]byte, error) {
 }
 
 // AsUser makes the calls of the context as the user of a ward access token,
-// such as one a backend received from that user's client.
+// such as one a backend received from that user's client. It replaces
+// an authorization the context already carries, such as an earlier AsUser:
+// lark refuses a call with more than one.
 func AsUser(ctx context.Context, accessToken string) context.Context {
-	return metadata.AppendToOutgoingContext(ctx, authorizationKey, "Bearer "+accessToken)
+	md, _ := metadata.FromOutgoingContext(ctx)
+	md = md.Copy()
+	md.Set(authorizationKey, "Bearer "+accessToken)
+	return metadata.NewOutgoingContext(ctx, md)
 }
 
 // Caller is who the calls of a context made with As are made as.

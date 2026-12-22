@@ -60,7 +60,7 @@ func (c *chat) record(ctx context.Context) error {
 		}
 		caller = "identity:" + id.Issuer + "|" + id.App + "|" + id.Subject + "|" + id.Device + "|" + id.AuthMethod
 	} else if auth := md.Get("authorization"); len(auth) > 0 {
-		caller = auth[0]
+		caller = strings.Join(auth, ",")
 	}
 	c.mu.Lock()
 	c.callers = append(c.callers, caller)
@@ -257,7 +257,11 @@ func TestSendAsUserAndAs(t *testing.T) {
 	if err != nil || !dup {
 		t.Fatalf("SendText as agent: dup %v, err %v", dup, err)
 	}
-	want := []string{"Bearer tok", "identity:https://ward.example|app-1|agent:helper|d1|service"}
+	// A later AsUser takes the place of an earlier one.
+	if _, _, err := c.SendText(lark.AsUser(lark.AsUser(ctx, "tok"), "other"), lark.Text{ConversationID: 9, ClientMsgID: "m-2", Text: "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Bearer tok", "identity:https://ward.example|app-1|agent:helper|d1|service", "Bearer other"}
 	if !slices.Equal(fake.callers, want) {
 		t.Errorf("callers = %q, want %q", fake.callers, want)
 	}

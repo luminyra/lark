@@ -17,6 +17,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - lark creates its events stream again when the stream is deleted while lark runs. Events stayed in the outbox until a restart.
+- sdk: `AsUser` replaces an authorization the context already carries. It added a second one, which lark refuses.
 
 ## [0.15.3] - 2026-12-22
 
