@@ -7,7 +7,7 @@ require (
 	github.com/luminyra/dove v0.5.2
 	github.com/luminyra/lark/api v0.4.1
 	github.com/luminyra/lark/event v0.3.0
-	github.com/luminyra/seal v0.9.1
+	github.com/luminyra/seal v0.9.2
 	github.com/luminyra/trans/rpc v0.7.1
 	google.golang.org/grpc v1.86.0
 )

@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [sdk 0.4.2] - 2026-12-22
+
+Released as `sdk/v0.4.2`.
+
+### Security
+
+- sdk: requires seal v0.9.2, which rejects a replayed HMAC-signed request whose body was held back past the skew window.
+
 ## [0.15.1] - 2026-12-21
 
 Released as `v0.15.1`.
