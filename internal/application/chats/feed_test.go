@@ -15,7 +15,6 @@ import (
 	"github.com/luminyra/lark/event"
 	"github.com/luminyra/lark/internal/adapter/feed"
 	"github.com/luminyra/lark/internal/adapter/persistence"
-	"github.com/luminyra/lark/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/writ"
@@ -61,7 +60,7 @@ type feedFixture struct {
 
 func setupFeed(t *testing.T, content bool) *feedFixture {
 	t.Helper()
-	db := dbtest.DB(t)
+	db := openDB(t)
 	box, err := outbox.New(db.Pool(), outbox.Config{Table: "lark_events", Dialect: outbox.Postgres})
 	if err != nil {
 		t.Fatal(err)

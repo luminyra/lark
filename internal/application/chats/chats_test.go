@@ -13,11 +13,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/luminyra/cask"
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/lark/internal/adapter/persistence"
-	"github.com/luminyra/lark/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/lark/internal/adapter/persistence/migrations"
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/domain/chat"
 )
+
+// openDB returns a database of the test's own, with lark's tables.
+func openDB(t testing.TB) *cask.DB {
+	t.Helper()
+	return casktest.Open(t, "LARK_TEST_DATABASE_URL", migrations.FS)
+}
 
 var errInjected = errors.New("injected failure")
 
@@ -193,7 +201,7 @@ func setup(t *testing.T, change func(*chats.Options)) *fixture {
 	f := &injector{}
 	ev := &events{f: f}
 	limit := &limiter{allow: true}
-	store := persistence.New(dbtest.DB(t))
+	store := persistence.New(openDB(t))
 	o := chats.Options{
 		Store: faultyStore{next: store, f: f},
 		IDs:   &ids{f: f}, Events: ev, Typing: ev, PushTargets: ev, Filter: wordFilter{}, SendLimit: limit, TypingLimit: limit,
@@ -786,7 +794,7 @@ func TestUserEventsOutOfOrder(t *testing.T) {
 }
 
 func TestHousekeepBatches(t *testing.T) {
-	db := dbtest.DB(t)
+	db := openDB(t)
 	if _, err := db.Exec(t.Context(), "INSERT INTO user_changes (app_id,user_id,seq,type,conversation_id,data,created_at) SELECT 'app','a',n,1,1,'{}',now()-interval '1 day' FROM generate_series(1,2001) n"); err != nil {
 		t.Fatal(err)
 	}

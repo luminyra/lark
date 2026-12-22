@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/luminyra/lark/internal/adapter/persistence"
-	"github.com/luminyra/lark/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/lark/internal/application/chats"
 )
 
@@ -27,7 +26,7 @@ func BenchmarkSend(b *testing.B) {
 		b.Run("search="+strconv.FormatBool(search), func(b *testing.B) {
 			ev := &events{f: &injector{}}
 			svc, err := chats.New(chats.Options{
-				Store: persistence.New(dbtest.DB(b), persistence.Indexed(search)), IDs: &ids{f: ev.f}, Events: ev,
+				Store: persistence.New(openDB(b), persistence.Indexed(search)), IDs: &ids{f: ev.f}, Events: ev,
 			})
 			if err != nil {
 				b.Fatal(err)

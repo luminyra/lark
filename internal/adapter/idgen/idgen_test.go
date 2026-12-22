@@ -9,11 +9,12 @@ import (
 	"time"
 
 	"github.com/luminyra/cask"
-	"github.com/luminyra/lark/internal/adapter/persistence/dbtest"
+	"github.com/luminyra/cask/casktest"
+	"github.com/luminyra/lark/internal/adapter/persistence/migrations"
 )
 
 func TestLeases(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "LARK_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	// Each renewal gets TTL/3 for a round trip to the Docker database.
 	// Give the race build a full second even during concurrent migrations.
@@ -71,7 +72,7 @@ func TestLeases(t *testing.T) {
 }
 
 func TestNeverReviveExpiredLease(t *testing.T) {
-	db := dbtest.DB(t)
+	db := casktest.Open(t, "LARK_TEST_DATABASE_URL", migrations.FS)
 	ctx := t.Context()
 	l, err := (Leases{DB: db, TTL: 300 * time.Millisecond}).Source(ctx)(ctx, 1)
 	if err != nil {

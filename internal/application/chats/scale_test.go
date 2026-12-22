@@ -11,7 +11,6 @@ import (
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/lark/internal/adapter/persistence"
-	"github.com/luminyra/lark/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/lark/internal/application/chats"
 )
 
@@ -25,7 +24,7 @@ func TestSearchScale(t *testing.T) {
 		t.Skip("set LARK_SCALE to a number of messages")
 	}
 	ctx := t.Context()
-	db := dbtest.DB(t)
+	db := openDB(t)
 	for _, stmt := range []string{
 		`INSERT INTO conversations (id, app_id, type, name, max_seq, msg_count, member_count, created_at, updated_at)
 			SELECT c, 'app', 2, 'g', 0, 0, 1, now(), now() FROM generate_series(1, 1000) c`,

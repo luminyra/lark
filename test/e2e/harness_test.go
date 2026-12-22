@@ -27,13 +27,13 @@ import (
 	"time"
 
 	"github.com/luminyra/beam"
+	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/dove"
 	dovenats "github.com/luminyra/dove/nats"
 	"github.com/luminyra/errs"
 	"github.com/luminyra/hail"
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/lark/internal/adapter/delivery"
-	"github.com/luminyra/lark/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/lark/internal/adapter/ward/wardtest"
 	"github.com/luminyra/lark/internal/lark"
 	"github.com/luminyra/moor"
@@ -389,7 +389,7 @@ level = "debug"
 
 [lifecycle]
 shutdown_timeout = "10s"
-`, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, dbtest.URL(t), natsURL, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
+`, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, casktest.URL(t, "LARK_TEST_DATABASE_URL"), natsURL, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
 		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers, s.messages, s.users, s.limits) + s.extra
 	path := filepath.Join(dir, "lark.toml")
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {

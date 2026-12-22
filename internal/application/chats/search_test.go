@@ -15,7 +15,6 @@ import (
 
 	"github.com/luminyra/cask"
 	"github.com/luminyra/lark/internal/adapter/persistence"
-	"github.com/luminyra/lark/internal/adapter/persistence/dbtest"
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/domain/chat"
 )
@@ -28,7 +27,7 @@ type searchFixture struct {
 
 func searching(t *testing.T, change func(*chats.Options)) searchFixture {
 	t.Helper()
-	db := dbtest.DB(t)
+	db := openDB(t)
 	store := persistence.New(db, persistence.Indexed(true))
 	fx := setup(t, func(o *chats.Options) {
 		o.Store = faultyStore{next: store, f: o.Store.(faultyStore).f}
