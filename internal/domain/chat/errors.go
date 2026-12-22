@@ -33,7 +33,11 @@ var (
 	ErrSearchOff = sentinel("LARK_SEARCH_UNAVAILABLE", "Search is not available.")
 	// ErrSearchTooBroad says that a search did not end within its time.
 	ErrSearchTooBroad = sentinel("LARK_SEARCH_TOO_BROAD", "The search took too long. Add words, or narrow it to a conversation or a time.")
-	ErrGroupSilenced  = sentinel("LARK_GROUP_SILENCED", "Only the owner and admins can speak in this group for now.")
+	// ErrReactionsOff says that the operator did not turn reactions on.
+	ErrReactionsOff     = sentinel("LARK_REACTIONS_UNAVAILABLE", "Reactions are not available.")
+	ErrNotReactable     = sentinel("LARK_NOT_REACTABLE", "You cannot react to this message.")
+	ErrTooManyReactions = sentinel("LARK_TOO_MANY_REACTIONS", "The message has as many reactions as it may.")
+	ErrGroupSilenced    = sentinel("LARK_GROUP_SILENCED", "Only the owner and admins can speak in this group for now.")
 )
 
 // Field names the request field an error is about.
@@ -47,6 +51,10 @@ func sentinel(code, public string) error {
 // for end users.
 func Invalid(field, message string) error {
 	return errs.Wrap(ErrInvalid, message, errs.Public.Attr(message), Field.Attr(field))
+}
+
+func tooManyReactions(message string) error {
+	return errs.Wrap(ErrTooManyReactions, message, errs.Public.Attr(message))
 }
 
 // TooLarge returns an error matching ErrTooLarge about field.

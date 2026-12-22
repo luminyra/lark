@@ -163,6 +163,12 @@ func (h *Handler) Reply(ctx context.Context, req dove.Message) (dove.Message, er
 		out, err = handle(ctx, req, caller, h.getStream)
 	case chatv1.Command_COMMAND_SEARCH_MESSAGES:
 		out, err = handle(ctx, req, caller, h.search)
+	case chatv1.Command_COMMAND_ADD_REACTION:
+		out, err = handle(ctx, req, caller, h.addReaction)
+	case chatv1.Command_COMMAND_REMOVE_REACTION:
+		out, err = handle(ctx, req, caller, h.removeReaction)
+	case chatv1.Command_COMMAND_LIST_REACTIONS:
+		out, err = handle(ctx, req, caller, h.listReactions)
 	default:
 		return dove.Message{}, errs.Wrap(ErrUnknownCommand, "method "+strconv.Itoa(method))
 	}
@@ -265,6 +271,32 @@ func (h *Handler) edit(ctx context.Context, caller chats.Caller, r *chatv1.EditM
 		return nil, err
 	}
 	return &chatv1.EditMessageResponse{Event: wire.Message(m)}, nil
+}
+
+func (h *Handler) addReaction(ctx context.Context, caller chats.Caller, r *chatv1.AddReactionRequest) (*chatv1.AddReactionResponse, error) {
+	res, err := h.Chats.AddReaction(ctx, caller, r.GetConversationId(), r.GetSeq(), r.GetEmoji())
+	if err != nil {
+		return nil, err
+	}
+	event, counts := wire.Reacted(res)
+	return &chatv1.AddReactionResponse{Event: event, Reactions: counts}, nil
+}
+
+func (h *Handler) removeReaction(ctx context.Context, caller chats.Caller, r *chatv1.RemoveReactionRequest) (*chatv1.RemoveReactionResponse, error) {
+	res, err := h.Chats.RemoveReaction(ctx, caller, r.GetConversationId(), r.GetSeq(), r.GetEmoji())
+	if err != nil {
+		return nil, err
+	}
+	event, counts := wire.Reacted(res)
+	return &chatv1.RemoveReactionResponse{Event: event, Reactions: counts}, nil
+}
+
+func (h *Handler) listReactions(ctx context.Context, caller chats.Caller, r *chatv1.ListReactionsRequest) (*chatv1.ListReactionsResponse, error) {
+	list, next, err := h.Chats.ListReactions(ctx, caller, r.GetConversationId(), r.GetSeq(), r.GetEmoji(), int(r.GetPageSize()), r.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	return wire.Reactions(list, next), nil
 }
 
 func (h *Handler) createDirect(ctx context.Context, caller chats.Caller, r *chatv1.CreateDirectConversationRequest) (*chatv1.Conversation, error) {

@@ -30,8 +30,8 @@ type Mapper struct {
 	// Prefix comes before the app and the type in each subject; empty is
 	// event.DefaultSubjectPrefix.
 	Prefix string
-	// Content puts what messages say in message.created and the new text in
-	// message.edited.
+	// Content puts what messages say in message.created, the new text in
+	// message.edited and the emoji in the reactions' events.
 	Content bool
 }
 
@@ -78,6 +78,17 @@ func (f Mapper) message(app string, t chat.ConversationType, m chat.Message) ([]
 			if f.Content {
 				data.Content = &event.Content{Text: m.Content.Text}
 			}
+		}
+		return f.encode(t, conv, m.CreatedAt, data)
+	case m.Kind == chat.React && m.Content.Reaction != nil:
+		r := m.Content.Reaction
+		data := event.ReactionData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: m.SenderID, TargetSeq: m.TargetSeq, Count: r.Count, At: m.CreatedAt}
+		if f.Content {
+			data.Emoji = r.Emoji
+		}
+		t := event.MessageReactionAdded
+		if r.Removed {
+			t = event.MessageReactionRemoved
 		}
 		return f.encode(t, conv, m.CreatedAt, data)
 	case m.Kind == chat.System && m.Content.System != nil:

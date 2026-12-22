@@ -118,6 +118,9 @@ func (s *Service) Search(ctx context.Context, caller Caller, in SearchInput) ([]
 			return nil, "", err
 		}
 	}
+	if err := s.addReactions(ctx, caller.User, messages); err != nil {
+		return nil, "", err
+	}
 	found := make([]chat.Found, len(messages))
 	for i, m := range messages {
 		found[i] = chat.Found{Message: m, Highlights: q.Highlights(m.Content)}

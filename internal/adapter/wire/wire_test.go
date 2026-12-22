@@ -49,6 +49,28 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+func TestReactions(t *testing.T) {
+	event := chat.Message{Kind: chat.React, TargetSeq: 3, Content: chat.Content{Reaction: &chat.ReactionChange{Emoji: "👍", Removed: true, Count: 2}}}
+	counts := []chat.ReactionCount{{Emoji: "👍", Count: 2, Mine: true}}
+	pb, list := Reacted(chats.Reacted{Event: &event, Reactions: counts})
+	if r := pb.GetReaction(); pb.GetKind() != chatv1.MessageKind_MESSAGE_KIND_REACTION || pb.GetTargetSeq() != 3 || r.GetEmoji() != "👍" || !r.GetRemoved() || r.GetCount() != 2 {
+		t.Fatalf("event %v", pb)
+	}
+	if len(list) != 1 || list[0].GetEmoji() != "👍" || list[0].GetCount() != 2 || !list[0].GetMine() {
+		t.Fatalf("counts %v", list)
+	}
+	if pb, list := Reacted(chats.Reacted{}); pb != nil || list != nil {
+		t.Fatalf("nothing: %v %v", pb, list)
+	}
+	if m := Message(chat.Message{Kind: chat.Text, Reactions: counts}); len(m.GetReactions()) != 1 || m.GetReaction() != nil {
+		t.Fatalf("message %v", m)
+	}
+	page := Reactions([]chat.Reaction{{UserID: "ada", Emoji: "👍", At: time.Unix(5, 0)}}, "next")
+	if r := page.GetReactions()[0]; page.GetNextPageToken() != "next" || r.GetUserId() != "ada" || r.GetEmoji() != "👍" || r.GetCreateTime().GetSeconds() != 5 {
+		t.Fatalf("page %v", page)
+	}
+}
+
 func TestMentionsAndReplies(t *testing.T) {
 	in := Draft(&chatv1.SendMessageRequest{
 		ConversationId: 4, ClientMsgId: "c1", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "@Ada look",

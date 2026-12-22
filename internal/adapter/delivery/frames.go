@@ -152,9 +152,9 @@ func (f *Frames) message(ctx context.Context, payload []byte) error {
 		return err
 	}
 	users := make([]string, 0, len(members)+len(e.Also))
-	// blind are the members who cannot read the message an edit changes,
-	// having joined after it or cleared it: they get the edit without its
-	// text.
+	// blind are the members who cannot read the message that an edit
+	// changes or a reaction is to, having joined after it or cleared it:
+	// they get the event without its content.
 	var blind []string
 	for _, m := range members {
 		// The members are read as the relay forwards the message: one who
@@ -162,7 +162,7 @@ func (f *Frames) message(ctx context.Context, payload []byte) error {
 		floor := m.Floor()
 		switch {
 		case floor > e.Message.Seq:
-		case e.Message.Kind == chat.Edit && e.Message.TargetSeq < floor:
+		case e.Message.Conceals(floor):
 			blind = append(blind, m.UserID)
 		default:
 			users = append(users, m.UserID)
@@ -170,7 +170,7 @@ func (f *Frames) message(ctx context.Context, payload []byte) error {
 	}
 	large := len(members) > cmp.Or(f.FullPushLimit, DefaultFullPushLimit)
 	if large {
-		// A notice tells nothing of the edit.
+		// A notice tells nothing of the content.
 		users, blind = append(users, blind...), nil
 	}
 	users = append(users, e.Also...)

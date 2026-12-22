@@ -13,6 +13,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 - **Agents as members.** Members are ward users, ward's machines or IDs your backend gives its agents. Agents send, read and are mentioned like users, but get no push notifications.
 - **Conversation attributes.** The app's backend keeps small key/value metadata on a conversation, such as which agent answers in it. Clients read it and filter their list by it, and changes reach devices in order with the messages.
 - **Recall and edit.** Senders take back a message within `messages.recall_window` and correct a text within `messages.edit_window`. Group moderators recall anything. Both are numbered events, so every device sees them in order.
+- **Reactions.** With `reactions.enabled`, members add emoji to a message and take them back. Each change is a numbered event, and reading a message gives its counts and which emoji are the caller's own.
 - **Message search.** With `search.enabled`, users search the messages they may read by their words, in all their conversations or in one, by sender, kind and time. Chinese, Japanese and Korean need no dictionary. The index is in PostgreSQL and commits with each message.
 - **Read positions and receipts.** Each member has a read position. Unread counts follow from it, and the other side of a direct conversation sees it move.
 - **Incremental sync.** A device keeps an opaque cursor. One call returns what changed for its user since then: joins, removals, mutes, reads on other devices, and the conversations with new messages up to their newest number.
@@ -180,7 +181,21 @@ The word filter checks the whole text after each append. With `mask`, devices se
 
 Devices get each change as a frame, in commit order with the conversation's messages; see [Delivery](#delivery). A `StreamNotice` carries the stream, without its text, when it starts and when it ends: `FINISHED` with the message's `seq`, after the `MessagePush` of that message, or `ABORTED`, `EXPIRED` or `REJECTED`. A `StreamDelta` carries a piece, its `index`, and `expire_time`. A device that comes in mid-stream, or sees an index skip, reads the text so far with `ListStreams`, the conversation's active streams, or `GetStream`, which also reads a stream that ended, for `streams.retention`. A device shows the finished message, which names the stream in `stream_id`, in place of the stream. A stream whose sender leaves the conversation expires; a deleted user's streams are deleted with `users.on_delete: anonymize`.
 
-`SYSTEM`, `RECALL` and `EDIT` are lark's own kinds, and clients never send them. A new recall erases the message’s content and the text of every earlier edit. Downloads require a key referenced by an unrecalled message at or after the member’s join sequence or by the current group picture. Previously issued URLs remain valid until expiry. A recall also removes the attachment reference and posts a `RECALL` event that names it. An edit replaces a text and posts an `EDIT` event. Both events are numbered like messages, so a device that pulls a range sees what happened to it.
+`SYSTEM`, `RECALL`, `EDIT` and, with [reactions](#reactions), `REACTION` are lark's own kinds, and clients never send them. A new recall erases the message’s content and the text of every earlier edit. Downloads require a key referenced by an unrecalled message at or after the member’s join sequence or by the current group picture. Previously issued URLs remain valid until expiry. A recall also removes the attachment reference and posts a `RECALL` event that names it. An edit replaces a text and posts an `EDIT` event. Both events are numbered like messages, so a device that pulls a range sees what happened to it.
+
+### Reactions
+
+With `reactions.enabled`, `AddReaction` puts an emoji of the caller's on a message, and `RemoveReaction` takes it back. A member may have up to `reactions.max_per_user` emoji on one message, each once, and a message up to `reactions.max_emojis` different ones; past either, adding fails with `LARK_TOO_MANY_REACTIONS`. With reactions off, the methods fail with `LARK_REACTIONS_UNAVAILABLE`.
+
+**What members may react to.** Text, attachment and custom messages that the member can read and that nobody recalled. Others, such as System messages, fail with `LARK_NOT_REACTABLE`. Adding needs the right to speak, as sending does; a silenced member may still take a reaction back. Both count against `limits.send_rate`.
+
+**Which emoji.** One emoji of Unicode 17.0, skin tones, flags, keycaps and joined sequences included, by the grammar of [UTS #51](https://www.unicode.org/reports/tr51/). lark adds missing variation selectors, so `❤` and `❤️` are one reaction, stored and returned as `❤️`. Anything else fails with `LARK_INVALID_ARGUMENT`.
+
+**What devices get.** A change posts a `REACTION` event, numbered like an edit, with the member in `sender_id`, the message in `target_seq` and, in `reaction`, the emoji, whether it was `removed`, and `count`, how many members have it on the message afterwards. Devices get it as a frame and through [Sync](#syncing) and `PullMessages`, as they get edits. A device shows it on the message, not as an entry of its own: it sets the emoji's count to `count`, and its own mark when `sender_id` is its user. Since `count` is the total and not a difference, applying an event twice does no harm. Adding an emoji that is there, or removing one that is not, succeeds without an event, so a retry is safe. An event is not unread, sends no push notification and does not bring back a hidden conversation.
+
+**Reading.** `PullMessages` and `SearchMessages` return each message with its `reactions` as they are at that moment: the emoji, the `count` and `mine`, whether the caller is among them, in the order of each emoji's oldest reaction. The answers of `AddReaction` and `RemoveReaction` have them too. `ListReactions` pages through who reacted, the oldest first, with `emoji` for one emoji alone.
+
+A recall deletes the message's reactions and the content of its `REACTION` events, which then come without `reaction`. So do the events of a message that the reading member joined after or cleared. Reactions stay when a member leaves the conversation, and `users.on_delete: anonymize` keeps them in the counts without the user's ID.
 
 ## Searching
 
@@ -206,7 +221,7 @@ A search that takes longer than `search.timeout` is stopped and fails with `LARK
 
 A member's unread count is the number of messages that count, posted after their read position:
 
-- Text, attachment and custom messages count. System messages, recall and edit events do not, and a recalled message still counts until it is read.
+- Text, attachment and custom messages count. System messages and recall, edit and reaction events do not, and a recalled message still counts until it is read.
 - Sending a message reads the conversation up to it for the sender, so their own messages are never unread.
 - `MarkRead` moves the read position forward to a number, or to the newest message, and never back. A read on one device reaches the user's other devices as a `READ` change and, in a direct conversation, reaches the other side as a `ReadReceipt`. In groups up to `delivery.full_push_limit` members, the other members get it too, if `groups.read_receipts` is set.
 
@@ -290,6 +305,7 @@ With `events.enabled`, lark publishes an event to NATS JetStream for each of the
 | --- | --- | --- |
 | `message.created` | A member sends text, an attachment or a custom message | `MessageData`: the conversation, `seq`, `messageId`, `senderId`, `kind`, `clientMsgId`, `createdAt`, `mentions`, `mentionAll`, `replyToSeq` and, unless `events.include_content` is off, `content` |
 | `message.edited`, `message.recalled` | A sender edits a text; a sender or moderator recalls a message | `MessageChangeData`: the conversation, the `seq` and `messageId` of the edit or recall itself, `actorId`, `targetSeq`, `at` and, for an edit, the new text in `content` and the new `mentions` and `mentionAll`, which replace the message's |
+| `message.reaction_added`, `message.reaction_removed` | A member adds a [reaction](#reactions) or takes it back; a call that changes nothing tells nothing | `ReactionData`: the conversation, the `seq` and `messageId` of the reaction event itself, `actorId`, `targetSeq`, `count`, how many members have the emoji on the message now, `at` and, unless `events.include_content` is off, `emoji` |
 | `members.added`, `members.removed`, `members.role_changed` | Users are added to a group; members leave or are removed (`reason` `left` or `removed`); members get another role, a new owner included | `MembersData`: the conversation, the `seq` and `messageId` of the System message, `actorId`, `userIds`, `reason`, `role`, `at` |
 | `conversation.created`, `conversation.updated`, `conversation.disbanded` | A direct conversation or group is created; a group is renamed or gets another picture; a group is disbanded | `ConversationData`: the conversation, `actorId`, `name`, `avatarKey`, `memberIds` of a new conversation, `at`, and the `seq` and `messageId` of the System message where there is one |
 | `conversation.attributes_changed` | The backend changes a conversation's [attributes](#attributes) | `ConversationData`: the conversation, `attributes`, all of them after the change, `at`, and the `seq` and `messageId` of the System message |
@@ -317,7 +333,7 @@ Every data starts with `appId`, `conversationId` and `conversationType`, `direct
 | Headers | `Lark-Event-Type`, the type; `Lark-App-Id`, the app; `Lark-Conversation-Id`, the conversation; `Dove-Id`, the event's ID; `Dove-Key`, `c:<conversation>` |
 | Body | `type`, `timestamp` and `data` |
 
-**Guarantees.** An event is staged in the `lark_events` outbox by writsql's outbox sink, in the transaction of the change it tells of, and the outbox's relay publishes it once that commits; a change that rolls back tells nothing. The replica that commits wakes its relay at once, and relays also poll every `events.interval`. Nothing is lost when NATS or lark is down: the relay publishes what waits when NATS is back. Each event arrives **at least once**: a relay that crashes between publishing and recording it publishes it again, with the same `Dove-Id`, which JetStream drops within its two-minute window. Consumers should drop repeats by that ID all the same. A conversation's events are staged while its row is locked and relayed in that order, so they reach the stream **in commit order per conversation**; `seq` numbers a conversation's messages, edits, recalls, member changes and renames without gaps, each of which has an event, so a receiver of every type that sees a seq skip knows it missed one, such as an event published before it subscribed, or older than the stream keeps. Events of different conversations have no order between them. A NATS outage holds up only events, never frames or push notifications, which have outboxes of their own.
+**Guarantees.** An event is staged in the `lark_events` outbox by writsql's outbox sink, in the transaction of the change it tells of, and the outbox's relay publishes it once that commits; a change that rolls back tells nothing. The replica that commits wakes its relay at once, and relays also poll every `events.interval`. Nothing is lost when NATS or lark is down: the relay publishes what waits when NATS is back. Each event arrives **at least once**: a relay that crashes between publishing and recording it publishes it again, with the same `Dove-Id`, which JetStream drops within its two-minute window. Consumers should drop repeats by that ID all the same. A conversation's events are staged while its row is locked and relayed in that order, so they reach the stream **in commit order per conversation**; `seq` numbers a conversation's messages, edits, recalls, reactions, member changes and renames without gaps, each of which has an event, so a receiver of every type that sees a seq skip knows it missed one, such as an event published before it subscribed, or older than the stream keeps. Events of different conversations have no order between them. A NATS outage holds up only events, never frames or push notifications, which have outboxes of their own.
 
 **Consuming in Go.** `event.Handlers` gives each event to a function of its type, with dove reading the stream and `dove.Dedup` dropping repeats:
 
@@ -406,6 +422,9 @@ The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1)
 | `0x00010020` | ListStreams | `ListStreamsRequest` → `ListStreamsResponse` |
 | `0x00010021` | GetStream | `GetStreamRequest` → `Stream` |
 | `0x00010022` | SearchMessages | `SearchMessagesRequest` → `SearchMessagesResponse` |
+| `0x00010023` | AddReaction | `AddReactionRequest` → `AddReactionResponse` |
+| `0x00010024` | RemoveReaction | `RemoveReactionRequest` → `RemoveReactionResponse` |
+| `0x00010025` | ListReactions | `ListReactionsRequest` → `ListReactionsResponse` |
 
 `AdminService` is not among them: see [AdminService](#adminservice).
 
@@ -440,7 +459,7 @@ msg, err = st.Finish(ctx)
 for m, err := range client.History(lark.AsUser(ctx, token), 7340, 0, true, 50) { … }
 ```
 
-- `Dial` connects over TLS unless `Insecure` is set. `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead: with a discoverer, `Address` may be `disc:///lark`, and [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds tracing, a default deadline, retries of idempotent methods and a breaker. `client.Chat` is the whole `ChatService`; `SendText` sends a text, `StartStream` writes one a piece at a time, and `History`, `Conversations`, `ConversationsWith`, which filters by an attribute, `Members` and `Search` walk the paged lists as iterators.
+- `Dial` connects over TLS unless `Insecure` is set. `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead: with a discoverer, `Address` may be `disc:///lark`, and [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds tracing, a default deadline, retries of idempotent methods and a breaker. `client.Chat` is the whole `ChatService`; `SendText` sends a text, `StartStream` writes one a piece at a time, and `History`, `Conversations`, `ConversationsWith`, which filters by an attribute, `Members`, `Search` and `Reactions` walk the paged lists as iterators. `React` and `Unreact` add and remove a reaction.
 - `AsUser` sends a ward access token. `As` names an app and a user or agent, and the client signs the identity with `IdentitySecret`, the way pier and quay do, so lark must list that secret in `auth.gateway_secrets`. Whoever holds it can act as any user of lark's apps: keep it to trusted backends.
 - `ClientConfig.AdminKey` sets the app's admin key, and `client.Admin` is `AdminService` called with it; `SetDirectAccess` and `SetAttributes` are its shortcuts. Without a key, `Admin` fails with `ErrNoAdminKey`.
 - `Events`, `Dove`, `NewConsumer` and `Subjects` receive lark's [events](#telling-other-backends) from NATS with the types of `lark/event`: subscribe with dove/nats to `lark.Subjects("", app)` and run `lark.NewConsumer`.
@@ -462,6 +481,7 @@ The whole service, `lark.chat.v1.ChatService`, is also served over gRPC on `grpc
 | `POST /v1/conversations/{id}:markRead`, `:typing` | MarkRead, Typing |
 | `POST /v1/sync` | Sync |
 | `POST /v1/conversations/{id}/messages/{seq}:recall`, `:edit` | RecallMessage, EditMessage |
+| `POST /v1/conversations/{id}/messages/{seq}:addReaction`, `:removeReaction`, `GET /v1/conversations/{id}/messages/{seq}/reactions?emoji=` | AddReaction, RemoveReaction, ListReactions |
 | `POST /v1/conversations:direct`, `POST /v1/conversations:group` | CreateDirectConversation, CreateGroup |
 | `GET /v1/conversations`, `GET /v1/conversations/{id}` | ListConversations, GetConversation |
 | `POST /v1/conversations/{id}:update`, `:disband`, `:hide`, `:setMuted`, `:leave`, `:transferOwnership` | Group and membership changes |
@@ -516,6 +536,9 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 | `LARK_RATE_LIMITED` | 429 | Over `limits.send_rate`, or `limits.search_rate` for searches |
 | `LARK_SEARCH_UNAVAILABLE` | 400 | `search.enabled` is off |
 | `LARK_SEARCH_TOO_BROAD` | 504 | The search took longer than `search.timeout`: add words, or name a conversation |
+| `LARK_REACTIONS_UNAVAILABLE` | 400 | `reactions.enabled` is off |
+| `LARK_NOT_REACTABLE` | 400 | The message is not one that a member sent, or it was recalled |
+| `LARK_TOO_MANY_REACTIONS` | 400 | The caller has `reactions.max_per_user` emoji on the message, or the message `reactions.max_emojis` different ones |
 | `LARK_CONTACT_DENIED` | 403 | The app's backend has not allowed, or has denied, the pair to talk |
 | `LARK_MEMBER_SILENCED`, `LARK_GROUP_SILENCED` | 403 | The caller, or everyone but the owner and admins, is silenced |
 | `LARK_NOT_A_USER` | 403 | An admin key called a user's method |
@@ -552,7 +575,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `http.addr`, `grpc.addr`, `internal.addr` | `:8080`, `:9090`, `:9100` | HTTP/JSON, gRPC, and metrics, probes and ward's webhooks |
 | `events.enabled` | off | Publish events to NATS JetStream. See [Telling other backends](#telling-other-backends) |
 | `events.subject_prefix`, `events.stream`, `events.max_age` | `lark.events`, `LARK_EVENTS`, `168h` | The subjects, `<prefix>.<app>.<type>`, and the stream lark creates when it is missing. With events on, app IDs must be NATS subject tokens, without `.`, `*` or `>` |
-| `events.include_content` | on | Put what messages say in `message.created` and the new text in `message.edited` |
+| `events.include_content` | on | Put what messages say in `message.created`, the new text in `message.edited` and the emoji in `message.reaction_added` and `message.reaction_removed` |
 | `events.interval`, `events.concurrency`, `events.retention` | `1s`, `2`, `1h` | How often the events relay polls, besides being woken on commit, how many conversations' lanes it publishes at once, and how long published events stay in `lark_events` |
 | `delivery.full_push_limit` | `200` | Largest group that gets messages in full |
 | `delivery.interval`, `push.interval` | `200ms`, `500ms` | How often the relays poll the outboxes, besides being woken on commit: the delay of events another replica's relay left, and of push retries that came due |
@@ -571,8 +594,10 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `streams.append_rate`, `streams.append_window` | `100`, `10s` | Appends per user, across replicas; 0 turns it off. Starting a stream counts against `limits.send_rate` |
 | `search.enabled`, `search.timeout` | off, `3s` | [Searching](#searching), and how long one search may take |
 | `search.interval`, `search.batch_size` | `10s`, `200` | How often each replica looks for messages not indexed yet, and how many it indexes in a transaction, up to 1,000 |
+| `reactions.enabled` | off | [Reactions](#reactions). Turn them on once every client knows the kind `REACTION` |
+| `reactions.max_per_user`, `reactions.max_emojis` | `10`, `50` | Emoji of one member, and different emoji of all members, on one message |
 | `filter.mode`, `filter.words`, `filter.reload` | `off`, none, `1m` | `mask` or `reject`, and globs of [comb](https://github.com/luminyra/comb) word list files |
-| `limits.send_rate`, `limits.send_window` | `20`, `10s` | Sends, edits and recalls per user, across replicas |
+| `limits.send_rate`, `limits.send_window` | `20`, `10s` | Sends, edits, recalls and changes of reactions per user, across replicas |
 | `limits.typing_rate`, `limits.typing_window` | `30`, `10s` | Typing notices per user, across replicas; lark drops the rest before any lookup, and the call still succeeds. 0 turns it off |
 | `limits.search_rate`, `limits.search_window` | `30`, `10s` | Searches per user, across replicas. 0 turns it off |
 | `uploads.<kind>.max_size`, `.content_types` | per kind | 20 MiB for images and audio, 100 MiB for files, 200 MiB for videos |
@@ -614,6 +639,7 @@ The backlog of 500,000 messages took a minute to index without the rests: betwee
 | `members` | Role, read position (`read_seq`, `read_count`), `join_seq`, muted, hidden, `silenced_until`, `cleared_through` and `pinned_at` |
 | `direct_access` | Each app's decisions on pairs of users, by the pair's key, with the revision |
 | `messages` | Keyed by conversation and `seq`, with the snowflake `id`, `client_msg_id` (unique per sender), `reply_to_seq`, `stream_id` and the content, mentions included, as JSON. With search on, `terms` are the words of the content |
+| `reactions` | Each member's emoji on a message, keyed by conversation and `seq`; deleted when the message is recalled |
 | `streams` | Each stream's text as its sender wrote it, `next_index`, state, expiry and, once finished, its message's `seq`; ended streams are deleted after `streams.retention` |
 | `user_changes` | Each user's numbered change log, kept for `sync.retention` |
 | `user_logs` | The newest number of each user's change log |
@@ -640,7 +666,7 @@ Push delivery fetches unread counts in batches of up to 1,000 users and runs up 
 | `lark_search_duration_seconds` | `transport`, `result` | Searches |
 | `cache_requests_total` | `cache_name="push_targets"`, `cache_result` | Push token lookups, `hit` or `miss`; with `cache_loads_total`, `cache_evictions_total` and `cache_entries` ([otelmemo](https://github.com/luminyra/obs/tree/main/otelmemo)) |
 | `resil_calls_total` | `resil_policy="send"`, `"append"` or `"search"`, `resil_outcome`, `resil_reason` | Send, stream append and search limit decisions, `success` or `rejected` with `limited` ([otelresil](https://github.com/luminyra/obs/tree/main/otelresil)) |
-| `resil_store_errors_total` | `resil_policy="send"` or `"append"` | Failures of the limits' JetStream counters |
+| `resil_store_errors_total` | `resil_policy="send"`, `"append"` or `"search"` | Failures of the limits' JetStream counters |
 | `resil_retries_total` | `resil_policy` | Outbox retries, `delivery`, `push` or `events` |
 | `writ_call_duration_seconds` | `writ_operation`, `writ_kind`, `error_type` | Commands, such as `chats.Send`, `chats.CreateGroup` or `chats.SetDirectAccess`, with their own spans ([otelwrit](https://github.com/luminyra/writ/tree/main/otelwrit)) |
 | `go_*` | | Go runtime memory, allocations, goroutines, GC goal and limits |
@@ -663,6 +689,9 @@ Push delivery fetches unread counts in batches of up to 1,000 users and runs up 
 - Attributes are one level of strings, and `ListConversations` filters by one of them at a time, with an exact match.
 - Search matches whole words, not parts of words outside the CJK scripts, has no operators, typo tolerance or ranking, and orders hits by time alone. It reads the first 64 KiB of a message's texts, up to 16,383 words or CJK characters, and the first 256 places of one word in a message. Traditional and simplified Chinese are different characters to it. It does not read inside attachments, or a custom message's `data`.
 - Turning search off keeps the terms already indexed; an edit or a recall meanwhile removes them. Clear them with `UPDATE messages SET terms = NULL` to get the space back.
+- A client that does not know the kind `REACTION` shows each event as a message it cannot display, so update clients before turning reactions on. Turning them off hides the reactions and keeps them, and the events posted so far stay in the conversation.
+- Every change of a reaction takes a number and a row in `messages`, as an edit does, and its turn on the conversation's row. Reading counts the reactions of the page's messages row by row, so a message with thousands of reactions makes its page slower.
+- Reactions are Unicode emoji alone, without custom pictures. An emoji newer than Unicode 17.0 is refused until lark's table, which `scripts/emoji.sh` writes, is updated. lark checks the form of a joined sequence, not whether fonts have a picture for it.
 - There is no history beyond PostgreSQL, and no end-to-end encryption.
 - Clearing history hides it from the member's own reads; it does not delete messages, take back downloaded files or revoke presigned URLs before they expire.
 - Mention counts in summaries scan the unread range of each conversation of the page through the primary key. A member who leaves tens of thousands of messages unread in many conversations makes the page slower; there is no mention index.
@@ -684,7 +713,7 @@ make help         # Every target
 
 The use cases live in `internal/application/chats`. Each one that writes is a writ command in a file of its own, such as `send_message.go`: an input that validates itself, a handler that runs in the transaction of its context and raises domain events with `writ.Raise`, and frames through `delivery.Events`, which raises them too, and the method of `Service` that the transports call. `commands.go` builds them all with the same layers. `internal/adapter/feed` maps the domain events to the bodies of the [event](event) module; its golden test holds the subjects, headers and bodies byte for byte.
 
-The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, recall and edit, search, streams, attributes, agents and ward's machines as members, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, and lark's own events as a backend consumes them.
+The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, recall and edit, reactions, search, streams, attributes, agents and ward's machines as members, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, and lark's own events as a backend consumes them.
 
 ## License
 

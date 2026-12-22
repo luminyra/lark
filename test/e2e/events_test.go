@@ -27,6 +27,7 @@ type heard struct {
 	seq          int64
 	message      *event.MessageData
 	change       *event.MessageChangeData
+	reaction     *event.ReactionData
 	members      *event.MembersData
 	conv         *event.ConversationData
 }
@@ -65,6 +66,9 @@ func (e *env) backend(group string) *backend {
 		},
 		MessageChanged: func(_ context.Context, m event.Message[event.MessageChangeData]) error {
 			return record(heard{id: m.ID, t: m.Type, conversation: m.Data.ConversationID, seq: m.Data.Seq, change: &m.Data})
+		},
+		Reaction: func(_ context.Context, m event.Message[event.ReactionData]) error {
+			return record(heard{id: m.ID, t: m.Type, conversation: m.Data.ConversationID, seq: m.Data.Seq, reaction: &m.Data})
 		},
 		Members: func(_ context.Context, m event.Message[event.MembersData]) error {
 			return record(heard{id: m.ID, t: m.Type, conversation: m.Data.ConversationID, seq: m.Data.Seq, members: &m.Data})

@@ -98,6 +98,12 @@ const (
 	Command_COMMAND_GET_STREAM Command = 65569 // 0x00010021
 	// SearchMessagesRequest, answered with SearchMessagesResponse.
 	Command_COMMAND_SEARCH_MESSAGES Command = 65570 // 0x00010022
+	// AddReactionRequest, answered with AddReactionResponse.
+	Command_COMMAND_ADD_REACTION Command = 65571 // 0x00010023
+	// RemoveReactionRequest, answered with RemoveReactionResponse.
+	Command_COMMAND_REMOVE_REACTION Command = 65572 // 0x00010024
+	// ListReactionsRequest, answered with ListReactionsResponse.
+	Command_COMMAND_LIST_REACTIONS Command = 65573 // 0x00010025
 	// MessagePush: a message or event of a conversation, with its seq.
 	Command_COMMAND_MESSAGE_PUSH Command = 98305 // 0x00018001
 	// ConversationNotice: a large group has new messages up to max_seq.
@@ -152,6 +158,9 @@ var (
 		65568: "COMMAND_LIST_STREAMS",
 		65569: "COMMAND_GET_STREAM",
 		65570: "COMMAND_SEARCH_MESSAGES",
+		65571: "COMMAND_ADD_REACTION",
+		65572: "COMMAND_REMOVE_REACTION",
+		65573: "COMMAND_LIST_REACTIONS",
 		98305: "COMMAND_MESSAGE_PUSH",
 		98306: "COMMAND_CONVERSATION_NOTICE",
 		98307: "COMMAND_READ_RECEIPT",
@@ -196,6 +205,9 @@ var (
 		"COMMAND_LIST_STREAMS":               65568,
 		"COMMAND_GET_STREAM":                 65569,
 		"COMMAND_SEARCH_MESSAGES":            65570,
+		"COMMAND_ADD_REACTION":               65571,
+		"COMMAND_REMOVE_REACTION":            65572,
+		"COMMAND_LIST_REACTIONS":             65573,
 		"COMMAND_MESSAGE_PUSH":               98305,
 		"COMMAND_CONVERSATION_NOTICE":        98306,
 		"COMMAND_READ_RECEIPT":               98307,
@@ -732,7 +744,8 @@ const file_lark_chat_v1_socket_proto_rawDesc = "" +
 	"\vexpire_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"expireTime\"<\n" +
 	"\fStreamNotice\x12,\n" +
-	"\x06stream\x18\x01 \x01(\v2\x14.lark.chat.v1.StreamR\x06stream*\xd6\t\n" +
+	"\x06stream\x18\x01 \x01(\v2\x14.lark.chat.v1.StreamR\x06stream*\xaf\n" +
+	"\n" +
 	"\aCommand\x12\x17\n" +
 	"\x13COMMAND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x14COMMAND_SEND_MESSAGE\x10\x81\x80\x04\x12\x17\n" +
@@ -769,6 +782,9 @@ const file_lark_chat_v1_socket_proto_rawDesc = "" +
 	"\x14COMMAND_LIST_STREAMS\x10\xa0\x80\x04\x12\x18\n" +
 	"\x12COMMAND_GET_STREAM\x10\xa1\x80\x04\x12\x1d\n" +
 	"\x17COMMAND_SEARCH_MESSAGES\x10\xa2\x80\x04\x12\x1a\n" +
+	"\x14COMMAND_ADD_REACTION\x10\xa3\x80\x04\x12\x1d\n" +
+	"\x17COMMAND_REMOVE_REACTION\x10\xa4\x80\x04\x12\x1c\n" +
+	"\x16COMMAND_LIST_REACTIONS\x10\xa5\x80\x04\x12\x1a\n" +
 	"\x14COMMAND_MESSAGE_PUSH\x10\x81\x80\x06\x12!\n" +
 	"\x1bCOMMAND_CONVERSATION_NOTICE\x10\x82\x80\x06\x12\x1a\n" +
 	"\x14COMMAND_READ_RECEIPT\x10\x83\x80\x06\x12\x1b\n" +

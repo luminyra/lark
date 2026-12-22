@@ -44,6 +44,9 @@ type Handlers struct {
 	// MessageChanged is told of message.edited and message.recalled, as the
 	// event's Type says.
 	MessageChanged func(ctx context.Context, m Message[MessageChangeData]) error
+	// Reaction is told of message.reaction_added and
+	// message.reaction_removed.
+	Reaction func(ctx context.Context, m Message[ReactionData]) error
 	// Members is told of members.added, members.removed and
 	// members.role_changed.
 	Members func(ctx context.Context, m Message[MembersData]) error
@@ -65,6 +68,8 @@ func (h Handlers) Handle(ctx context.Context, id string, body []byte) error {
 		return deliver(ctx, id, body, h.Message)
 	case MessageEdited, MessageRecalled:
 		return deliver(ctx, id, body, h.MessageChanged)
+	case MessageReactionAdded, MessageReactionRemoved:
+		return deliver(ctx, id, body, h.Reaction)
 	case MembersAdded, MembersRemoved, MembersRoleChanged:
 		return deliver(ctx, id, body, h.Members)
 	case ConversationCreated, ConversationUpdated, ConversationDisbanded, ConversationAttributesChanged:

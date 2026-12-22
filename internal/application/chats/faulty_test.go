@@ -414,3 +414,31 @@ func (s faultyStore) IndexMessages(ctx context.Context, limit int) (int, error) 
 	}
 	return s.next.IndexMessages(ctx, limit)
 }
+
+func (s faultyStore) InsertReaction(ctx context.Context, r chat.Reaction) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.InsertReaction(ctx, r)
+}
+
+func (s faultyStore) DeleteReaction(ctx context.Context, conversation, seq int64, user, emoji string) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.DeleteReaction(ctx, conversation, seq, user, emoji)
+}
+
+func (s faultyStore) ReactionCounts(ctx context.Context, user string, messages []chat.Message) ([][]chat.ReactionCount, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.ReactionCounts(ctx, user, messages)
+}
+
+func (s faultyStore) Reactions(ctx context.Context, conversation, seq int64, emoji string, after int64, limit int) ([]chat.Reaction, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.Reactions(ctx, conversation, seq, emoji, after, limit)
+}

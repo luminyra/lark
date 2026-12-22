@@ -63,7 +63,8 @@ type PullResult struct {
 // Pull reads up to limit messages from seq from, inclusive, up, or down
 // when backward, where from 0 starts at the newest. A member reads nothing
 // before their floor, from before they joined or what they cleared, and
-// an edit of such a message comes without its text.
+// an edit of such a message, or a reaction to one, comes without its
+// content.
 func (s *Service) Pull(ctx context.Context, caller Caller, id, from int64, limit int, backward bool) (PullResult, error) {
 	if err := checkID(id); err != nil {
 		return PullResult{}, err
@@ -99,6 +100,9 @@ func (s *Service) Pull(ctx context.Context, caller Caller, id, from int64, limit
 	}
 	for i := range messages {
 		messages[i] = messages[i].SeenFrom(floor)
+	}
+	if err := s.addReactions(ctx, caller.User, messages); err != nil {
+		return PullResult{}, err
 	}
 	result.Messages = messages
 	return result, nil

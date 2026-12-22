@@ -99,7 +99,8 @@ type Store interface {
 	// with chat.ErrMessageNotFound.
 	MessageByClientID(ctx context.Context, conversation int64, sender, clientID string) (chat.Message, error)
 	// UpdateMessage writes the content, recalled flag and edit time of m.
-	// UpdateMessage also erases all edits of a recalled message.
+	// UpdateMessage also erases all edits of a recalled message, and the
+	// reactions to it.
 	UpdateMessage(ctx context.Context, m chat.Message) error
 	HasAttachment(ctx context.Context, conversation, floor int64, key string) (bool, error)
 	// Messages reads up to limit messages from seq from, inclusive, up, or
@@ -113,10 +114,22 @@ type Store interface {
 	// theirs, the newest first, skipping those that another transaction
 	// holds, and returns how many it did.
 	IndexMessages(ctx context.Context, limit int) (int, error)
+	// InsertReaction adds a reaction, which its member does not have on the
+	// message yet, and DeleteReaction takes one away.
+	InsertReaction(ctx context.Context, r chat.Reaction) error
+	DeleteReaction(ctx context.Context, conversation, seq int64, user, emoji string) error
+	// ReactionCounts reads the reactions to each of messages, as user sees
+	// them, in the order of each emoji's oldest, in one query whatever their
+	// number.
+	ReactionCounts(ctx context.Context, user string, messages []chat.Message) ([][]chat.ReactionCount, error)
+	// Reactions reads up to limit reactions to a message in the order they
+	// were added, after the one with ID after, and, unless emoji is empty,
+	// those with emoji alone.
+	Reactions(ctx context.Context, conversation, seq int64, emoji string, after int64, limit int) ([]chat.Reaction, error)
 	// CountAt returns the MsgCount of the newest message at or below seq.
 	CountAt(ctx context.Context, conversation, seq int64) (int64, error)
-	// Anonymize removes the user's ID from their messages in a
-	// conversation.
+	// Anonymize removes the user's ID from their messages and reactions in
+	// a conversation.
 	Anonymize(ctx context.Context, conversation int64, user string) error
 
 	// NextChanges takes the next n sequence numbers of a user's change log

@@ -81,6 +81,35 @@ func TestDecodes(t *testing.T) {
 	}
 }
 
+func TestReactions(t *testing.T) {
+	at := time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
+	for _, c := range []struct {
+		content, removed bool
+		want             event.Type
+		emoji            string
+	}{
+		{true, false, event.MessageReactionAdded, "👍"},
+		{true, true, event.MessageReactionRemoved, "👍"},
+		{false, false, event.MessageReactionAdded, ""},
+	} {
+		msgs, err := feed.Mapper{Content: c.content}.Map(t.Context(), chat.Posted("app-1", chat.Direct, chat.Message{
+			ID: 9, ConversationID: 42, Seq: 7, SenderID: "ada", Kind: chat.React, TargetSeq: 3, CreatedAt: at,
+			Content: chat.Content{Reaction: &chat.ReactionChange{Emoji: "👍", Removed: c.removed, Count: 2}},
+		}))
+		if err != nil || len(msgs) != 1 || msgs[0].Topic != event.Subject("", "app-1", c.want) || msgs[0].Key != "c:42" || msgs[0].Headers[event.HeaderType] != string(c.want) {
+			t.Fatalf("%+v, %v", msgs, err)
+		}
+		got, err := event.Decode[event.ReactionData]("id", msgs[0].Payload)
+		want := event.ReactionData{
+			AppID: "app-1", ConversationID: 42, ConversationType: event.Direct,
+			Seq: 7, MessageID: 9, ActorID: "ada", TargetSeq: 3, Emoji: c.emoji, Count: 2, At: at,
+		}
+		if err != nil || got.Type != c.want || got.Data != want {
+			t.Fatalf("%+v, %v; want %+v", got, err, want)
+		}
+	}
+}
+
 // otherEvent is an event that tells nothing to other backends.
 type otherEvent struct{ writ.EventMeta }
 

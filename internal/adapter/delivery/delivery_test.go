@@ -695,6 +695,23 @@ func TestFramesKeepToFloors(t *testing.T) {
 		}
 	}
 
+	// A reaction to a message below the floor says nothing of it either.
+	r.got = nil
+	reaction := edit
+	reaction.Message.Kind, reaction.Message.Content = chat.React, chat.Content{Reaction: &chat.ReactionChange{Emoji: "👍", Count: 1}}
+	if err := f.Publish(ctx, msg(t, TopicMessage, reaction)); err != nil || len(r.got) != 2 {
+		t.Fatalf("reaction: %d deliveries, %v", len(r.got), err)
+	}
+	for i, emoji := range []string{"👍", ""} {
+		var push chatv1.MessagePush
+		if err := proto.Unmarshal(r.got[i].frame.Payload, &push); err != nil {
+			t.Fatal(err)
+		}
+		if m := push.GetMessage(); m.GetKind() != chatv1.MessageKind_MESSAGE_KIND_REACTION || m.GetTargetSeq() != 3 || m.GetReaction().GetEmoji() != emoji {
+			t.Errorf("reaction %d: %v", i, &push)
+		}
+	}
+
 	// One the event also names gets the full frame alone.
 	r.got = nil
 	also := edit

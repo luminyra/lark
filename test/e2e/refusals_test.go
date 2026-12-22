@@ -16,7 +16,7 @@ import (
 // TestStrangersAreRefused calls every method as a user who is not a member,
 // over both transports.
 func TestStrangersAreRefused(t *testing.T) {
-	e := start(t, settings{extra: "[search]\nenabled = true\n"})
+	e := start(t, settings{extra: "\n[search]\nenabled = true\n\n[reactions]\nenabled = true\n"})
 	g := e.group("alice", "bob")
 	id := g.GetConversationId()
 	p := func(format string, args ...any) string {
@@ -35,6 +35,9 @@ func TestStrangersAreRefused(t *testing.T) {
 		{http.MethodPost, "/v1/sync", &chatv1.SyncRequest{Cursor: "x"}},
 		{http.MethodPost, p("/messages/1:recall"), &chatv1.RecallMessageRequest{}},
 		{http.MethodPost, p("/messages/1:edit"), &chatv1.EditMessageRequest{Text: "x"}},
+		{http.MethodPost, p("/messages/1:addReaction"), &chatv1.AddReactionRequest{Emoji: "👍"}},
+		{http.MethodPost, p("/messages/1:removeReaction"), &chatv1.RemoveReactionRequest{Emoji: "👍"}},
+		{http.MethodGet, p("/messages/1/reactions"), nil},
 		{http.MethodPost, "/v1/conversations:direct", &chatv1.CreateDirectConversationRequest{PeerId: "mallory"}},
 		{http.MethodPost, "/v1/conversations:group", &chatv1.CreateGroupRequest{}},
 		{http.MethodGet, p(""), nil},
@@ -68,6 +71,9 @@ func TestStrangersAreRefused(t *testing.T) {
 		chatv1.Command_COMMAND_SYNC:               &chatv1.SyncRequest{Cursor: "x"},
 		chatv1.Command_COMMAND_PULL_MESSAGES:      &chatv1.PullMessagesRequest{ConversationId: id},
 		chatv1.Command_COMMAND_SEARCH_MESSAGES:    &chatv1.SearchMessagesRequest{ConversationId: id, Query: "x"},
+		chatv1.Command_COMMAND_ADD_REACTION:       &chatv1.AddReactionRequest{ConversationId: id, Seq: 1, Emoji: "👍"},
+		chatv1.Command_COMMAND_REMOVE_REACTION:    &chatv1.RemoveReactionRequest{ConversationId: id, Seq: 1, Emoji: "👍"},
+		chatv1.Command_COMMAND_LIST_REACTIONS:     &chatv1.ListReactionsRequest{ConversationId: id, Seq: 1},
 		chatv1.Command_COMMAND_RECALL_MESSAGE:     &chatv1.RecallMessageRequest{ConversationId: id, Seq: 1},
 		chatv1.Command_COMMAND_EDIT_MESSAGE:       &chatv1.EditMessageRequest{ConversationId: id, Seq: 1, Text: "x"},
 		chatv1.Command_COMMAND_SET_MEMBER_SILENCE: &chatv1.SetMemberSilenceRequest{ConversationId: id, UserId: "bob", Clear: true},

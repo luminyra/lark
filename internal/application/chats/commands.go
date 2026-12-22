@@ -55,6 +55,8 @@ type commands struct {
 	markRead          writ.Command[MarkRead, ReadPosition]
 	recall            writ.Command[Recall, chat.Message]
 	edit              writ.Command[Edit, chat.Message]
+	addReaction       writ.Command[React, Reacted]
+	removeReaction    writ.Command[React, Reacted]
 	clearHistory      writ.Command[ClearHistory, Cleared]
 	setAttributes     writ.Command[SetAttributes, AttributesSet]
 	setDirectAccess   writ.Command[SetDirectAccess, AccessDecided]
@@ -80,6 +82,7 @@ func (s *Service) build() {
 	addMembers, adminAddMembers := addMembersHandler{s}, adminAddMembersHandler{s}
 	silence := setMemberSilenceHandler{s}
 	send, edit, recall := sendHandler{s}, editHandler{s}, recallHandler{s}
+	react := reactHandler{s}
 	setAttributes, startStream := setAttributesHandler{s}, startStreamHandler{s}
 	s.cmd = commands{
 		createDirect:      writ.NewCommand("chats.CreateDirect", createDirectHandler{s}, chain(valid)...),
@@ -101,6 +104,8 @@ func (s *Service) build() {
 		markRead:          writ.NewCommand("chats.MarkRead", markReadHandler{s}, chain(valid)...),
 		recall:            writ.NewCommand("chats.Recall", recall, chain(valid, sends)...),
 		edit:              writ.NewCommand("chats.Edit", edit, chain(valid, sends, before[Edit, chat.Message](edit.prepare))...),
+		addReaction:       writ.NewCommand("chats.AddReaction", react, chain(valid, sends, before[React, Reacted](react.prepare))...),
+		removeReaction:    writ.NewCommand("chats.RemoveReaction", react, chain(valid, sends, before[React, Reacted](react.prepare))...),
 		clearHistory:      writ.NewCommand("chats.ClearHistory", clearHistoryHandler{s}, chain(valid)...),
 		setAttributes:     writ.NewCommand("chats.SetAttributes", setAttributes, chain(valid, before[SetAttributes, AttributesSet](setAttributes.prepare))...),
 		setDirectAccess:   writ.NewCommand("chats.SetDirectAccess", setDirectAccessHandler{s}, chain(valid)...),

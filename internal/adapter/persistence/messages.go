@@ -87,9 +87,14 @@ func (s *Store) UpdateMessage(ctx context.Context, m chat.Message) error {
 		"edited": sql.NullTime{Time: m.EditedAt, Valid: !m.EditedAt.IsZero()},
 		"terms":  s.terms(m),
 	})
-	if err == nil && m.Recalled {
-		_, err = s.db.Exec(ctx, `UPDATE messages SET content = '{}' WHERE conversation_id = @c AND target_seq > 0 AND target_seq = @seq AND kind = @edit`, cask.Args{"c": m.ConversationID, "seq": m.Seq, "edit": chat.Edit})
+	if err != nil || !m.Recalled {
+		return err
 	}
+	args := cask.Args{"c": m.ConversationID, "seq": m.Seq, "events": []int16{int16(chat.Edit), int16(chat.React)}}
+	if _, err := s.db.Exec(ctx, `UPDATE messages SET content = '{}' WHERE conversation_id = @c AND target_seq > 0 AND target_seq = @seq AND kind IN (@events)`, args); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, "DELETE FROM reactions WHERE conversation_id = @c AND seq = @seq", args)
 	return err
 }
 
@@ -122,6 +127,9 @@ func (s *Store) CountAt(ctx context.Context, conversation, seq int64) (int64, er
 func (s *Store) Anonymize(ctx context.Context, conversation int64, user string) error {
 	args := cask.Args{"c": conversation, "u": user}
 	if _, err := s.db.Exec(ctx, "UPDATE messages SET sender_id = '', client_msg_id = NULL WHERE conversation_id = @c AND sender_id = @u", args); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(ctx, "UPDATE reactions SET user_id = '' WHERE conversation_id = @c AND user_id = @u", args); err != nil {
 		return err
 	}
 	// The user's streams hold their words too, and their ID.

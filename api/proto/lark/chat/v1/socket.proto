@@ -84,6 +84,12 @@ enum Command {
   COMMAND_GET_STREAM = 65569; // 0x00010021
   // SearchMessagesRequest, answered with SearchMessagesResponse.
   COMMAND_SEARCH_MESSAGES = 65570; // 0x00010022
+  // AddReactionRequest, answered with AddReactionResponse.
+  COMMAND_ADD_REACTION = 65571; // 0x00010023
+  // RemoveReactionRequest, answered with RemoveReactionResponse.
+  COMMAND_REMOVE_REACTION = 65572; // 0x00010024
+  // ListReactionsRequest, answered with ListReactionsResponse.
+  COMMAND_LIST_REACTIONS = 65573; // 0x00010025
 
   // Pushes, 0x00018xxx.
 

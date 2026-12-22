@@ -22,7 +22,7 @@ const (
 )
 
 // MessagePosted tells that a conversation numbered a message: one a member
-// sent, an edit, a recall or a System message. Its version is the
+// sent, an edit, a recall, a reaction or a System message. Its version is the
 // message's seq, which numbers every change of the conversation in order.
 type MessagePosted struct {
 	writ.EventMeta

@@ -25,6 +25,9 @@ const (
 	Recall Kind = 8
 	// Edit replaces the text of the message at TargetSeq.
 	Edit Kind = 9
+	// React tells that the sender added an emoji to the message at
+	// TargetSeq, or took it back.
+	React Kind = 10
 )
 
 // Counts reports whether messages of the kind count as unread: those that
@@ -94,6 +97,8 @@ type Content struct {
 	Attachment *Attachment    `json:"attachment,omitempty"`
 	Custom     *CustomContent `json:"custom,omitempty"`
 	System     *SystemEvent   `json:"system,omitempty"`
+	// Reaction is what a React changed.
+	Reaction *ReactionChange `json:"reaction,omitempty"`
 	// Mentions are the IDs of the users, or agents, that the message
 	// addresses, without repeats, in the order the sender gave. lark does
 	// not check that they are members, or ward users: they are opaque IDs
@@ -122,7 +127,7 @@ type Message struct {
 	Kind        Kind
 	ClientMsgID string
 	Content     Content
-	// TargetSeq is the message a Recall or Edit changes.
+	// TargetSeq is the message a Recall, Edit or React changes.
 	TargetSeq int64
 	// ReplyToSeq is the earlier message of the conversation that this one
 	// answers, 0 for none. Only messages that members send reply.
@@ -135,6 +140,10 @@ type Message struct {
 	Recalled  bool
 	EditedAt  time.Time
 	CreatedAt time.Time
+	// Reactions are the reactions to the message, in the order of each
+	// emoji's oldest, where a use case that reads it for a member adds
+	// them. They are neither stored nor delivered with it.
+	Reactions []ReactionCount `json:",omitempty"`
 }
 
 // Limits bound what a message may hold.
@@ -167,8 +176,8 @@ func (d Draft) Validate(limits Limits, prefix string) error {
 		return err
 	}
 	c := d.Content
-	if c.System != nil {
-		return Invalid("kind", "system messages are lark's own")
+	if c.System != nil || c.Reaction != nil {
+		return Invalid("kind", "system messages and events are lark's own")
 	}
 	if d.ReplyToSeq < 0 {
 		return Invalid("reply_to_seq", "reply_to_seq must not be negative")
@@ -328,11 +337,17 @@ func (m Message) CanEdit(user string, window time.Duration, now time.Time) error
 	return nil
 }
 
+// Conceals reports whether m tells of a message before floor, which a
+// member who reads from floor may not: its new text, or a reaction to it.
+func (m Message) Conceals(floor int64) bool {
+	return (m.Kind == Edit || m.Kind == React) && m.TargetSeq < floor
+}
+
 // SeenFrom returns m as a member who reads from floor sees it: an Edit of a
-// message before floor keeps its number and target but not the new text,
-// which would tell what the member may not read.
+// message before floor, or a reaction to one, keeps its number and target
+// but not its content.
 func (m Message) SeenFrom(floor int64) Message {
-	if m.Kind == Edit && m.TargetSeq < floor {
+	if m.Conceals(floor) {
 		m.Content = Content{}
 	}
 	return m

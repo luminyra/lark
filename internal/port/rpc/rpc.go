@@ -69,6 +69,9 @@ var statuses = map[string]trans.Code{
 	"LARK_STREAM_ENDED":           trans.FailedPrecondition,
 	"LARK_STREAM_OUT_OF_ORDER":    trans.Aborted,
 	"LARK_TOO_MANY_STREAMS":       trans.ResourceExhausted,
+	"LARK_REACTIONS_UNAVAILABLE":  trans.FailedPrecondition,
+	"LARK_NOT_REACTABLE":          trans.FailedPrecondition,
+	"LARK_TOO_MANY_REACTIONS":     trans.FailedPrecondition,
 	"LARK_SEARCH_UNAVAILABLE":     trans.FailedPrecondition,
 	"LARK_SEARCH_TOO_BROAD":       trans.DeadlineExceeded,
 }
@@ -335,6 +338,44 @@ func (s *Server) EditMessage(ctx context.Context, r *chatv1.EditMessageRequest) 
 		return nil, err
 	}
 	return &chatv1.EditMessageResponse{Event: wire.Message(m)}, nil
+}
+
+func (s *Server) AddReaction(ctx context.Context, r *chatv1.AddReactionRequest) (*chatv1.AddReactionResponse, error) {
+	caller, err := s.Auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.Chats.AddReaction(ctx, caller, r.GetConversationId(), r.GetSeq(), r.GetEmoji())
+	if err != nil {
+		return nil, err
+	}
+	event, counts := wire.Reacted(res)
+	return &chatv1.AddReactionResponse{Event: event, Reactions: counts}, nil
+}
+
+func (s *Server) RemoveReaction(ctx context.Context, r *chatv1.RemoveReactionRequest) (*chatv1.RemoveReactionResponse, error) {
+	caller, err := s.Auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.Chats.RemoveReaction(ctx, caller, r.GetConversationId(), r.GetSeq(), r.GetEmoji())
+	if err != nil {
+		return nil, err
+	}
+	event, counts := wire.Reacted(res)
+	return &chatv1.RemoveReactionResponse{Event: event, Reactions: counts}, nil
+}
+
+func (s *Server) ListReactions(ctx context.Context, r *chatv1.ListReactionsRequest) (*chatv1.ListReactionsResponse, error) {
+	caller, err := s.Auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, next, err := s.Chats.ListReactions(ctx, caller, r.GetConversationId(), r.GetSeq(), r.GetEmoji(), int(r.GetPageSize()), r.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	return wire.Reactions(list, next), nil
 }
 
 func (s *Server) CreateDirectConversation(ctx context.Context, r *chatv1.CreateDirectConversationRequest) (*chatv1.Conversation, error) {

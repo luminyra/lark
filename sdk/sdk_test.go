@@ -110,6 +110,27 @@ func (c *chat) ListConversations(_ context.Context, req *chatv1.ListConversation
 	return &chatv1.ListConversationsResponse{Conversations: []*chatv1.Conversation{{ConversationId: 3}}}, nil
 }
 
+func (c *chat) AddReaction(_ context.Context, req *chatv1.AddReactionRequest) (*chatv1.AddReactionResponse, error) {
+	if req.GetSeq() == 404 {
+		return nil, errors.New("no such message")
+	}
+	return &chatv1.AddReactionResponse{Reactions: []*chatv1.ReactionCount{{Emoji: req.GetEmoji(), Count: 1, Mine: true}}}, nil
+}
+
+func (c *chat) RemoveReaction(_ context.Context, req *chatv1.RemoveReactionRequest) (*chatv1.RemoveReactionResponse, error) {
+	if req.GetSeq() == 404 {
+		return nil, errors.New("no such message")
+	}
+	return &chatv1.RemoveReactionResponse{}, nil
+}
+
+func (c *chat) ListReactions(_ context.Context, req *chatv1.ListReactionsRequest) (*chatv1.ListReactionsResponse, error) {
+	if req.GetPageToken() == "" {
+		return &chatv1.ListReactionsResponse{Reactions: []*chatv1.Reaction{{UserId: "ada", Emoji: req.GetEmoji()}}, NextPageToken: "p2"}, nil
+	}
+	return &chatv1.ListReactionsResponse{Reactions: []*chatv1.Reaction{{UserId: "bob", Emoji: req.GetEmoji()}}}, nil
+}
+
 // SearchMessages serves the hits 3 to 1, two at a time.
 func (c *chat) SearchMessages(_ context.Context, req *chatv1.SearchMessagesRequest) (*chatv1.SearchMessagesResponse, error) {
 	if req.GetQuery() != "tea" {
@@ -355,6 +376,34 @@ func TestPages(t *testing.T) {
 		if err == nil {
 			t.Error("want the error of ListMembers")
 		}
+	}
+}
+
+func TestReactions(t *testing.T) {
+	_, addr := serve(t, make([]byte, 32))
+	c := dial(t, lark.ClientConfig{Address: addr})
+	ctx := context.Background()
+	if on, err := c.React(ctx, 1, 2, "👍"); err != nil || len(on) != 1 || on[0].GetEmoji() != "👍" || !on[0].GetMine() {
+		t.Errorf("React = %v, %v", on, err)
+	}
+	if on, err := c.Unreact(ctx, 1, 2, "👍"); err != nil || len(on) != 0 {
+		t.Errorf("Unreact = %v, %v", on, err)
+	}
+	if _, err := c.React(ctx, 1, 404, "👍"); err == nil {
+		t.Error("want the error of AddReaction")
+	}
+	if _, err := c.Unreact(ctx, 1, 404, "👍"); err == nil {
+		t.Error("want the error of RemoveReaction")
+	}
+	var users []string
+	for r, err := range c.Reactions(ctx, 1, 2, "👍", 1) {
+		if err != nil || r.GetEmoji() != "👍" {
+			t.Fatal(r, err)
+		}
+		users = append(users, r.GetUserId())
+	}
+	if !slices.Equal(users, []string{"ada", "bob"}) {
+		t.Errorf("Reactions = %v", users)
 	}
 }
 

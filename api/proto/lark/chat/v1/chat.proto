@@ -113,6 +113,35 @@ service ChatService {
     option (trans.v1.access) = {};
   }
 
+  // AddReaction adds an emoji of the caller's to a message that a member
+  // sent. Adding it again changes nothing. The members learn of it from a
+  // REACTION event. It fails with LARK_REACTIONS_UNAVAILABLE unless
+  // reactions.enabled is set. Also over pier.
+  rpc AddReaction(AddReactionRequest) returns (AddReactionResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}/messages/{seq}:addReaction"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // RemoveReaction takes the caller's emoji back from a message. Removing
+  // one that is not there changes nothing. Also over pier.
+  rpc RemoveReaction(RemoveReactionRequest) returns (RemoveReactionResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}/messages/{seq}:removeReaction"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // ListReactions lists who reacted to a message, the oldest reaction
+  // first. Also over pier.
+  rpc ListReactions(ListReactionsRequest) returns (ListReactionsResponse) {
+    option (google.api.http) = {get: "/v1/conversations/{conversation_id}/messages/{seq}/reactions"};
+    option (trans.v1.access) = {};
+  }
+
   // CreateDirectConversation returns the caller's direct conversation with
   // peer_id, creating it the first time.
   rpc CreateDirectConversation(CreateDirectConversationRequest) returns (Conversation) {
@@ -546,6 +575,49 @@ message EditMessageRequest {
 message EditMessageResponse {
   // The EDIT event.
   Message event = 1;
+}
+
+message AddReactionRequest {
+  int64 conversation_id = 1;
+  // The message, which the caller can read and nobody recalled.
+  int64 seq = 2;
+  // One emoji, with or without its variation selectors.
+  string emoji = 3;
+}
+
+message AddReactionResponse {
+  // The REACTION event; absent when the caller's emoji was there already.
+  Message event = 1;
+  // The message's reactions now.
+  repeated ReactionCount reactions = 2;
+}
+
+message RemoveReactionRequest {
+  int64 conversation_id = 1;
+  int64 seq = 2;
+  string emoji = 3;
+}
+
+message RemoveReactionResponse {
+  // The REACTION event; absent when the caller's emoji was not there.
+  Message event = 1;
+  // The message's reactions now.
+  repeated ReactionCount reactions = 2;
+}
+
+message ListReactionsRequest {
+  int64 conversation_id = 1;
+  int64 seq = 2;
+  // List this emoji alone; empty lists all of them.
+  string emoji = 3;
+  // At most 200; 0 means 50.
+  int32 page_size = 4;
+  string page_token = 5;
+}
+
+message ListReactionsResponse {
+  repeated Reaction reactions = 1;
+  string next_page_token = 2;
 }
 
 message CreateDirectConversationRequest {

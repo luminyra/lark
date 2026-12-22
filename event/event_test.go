@@ -35,7 +35,7 @@ func TestMatches(t *testing.T) {
 	if !event.MessageEdited.MatchesAny([]string{"members.*", "message.edited"}) || event.MessageEdited.MatchesAny([]string{"members.*"}) {
 		t.Error("MatchesAny")
 	}
-	if len(event.Types) != 10 {
+	if len(event.Types) != 12 {
 		t.Errorf("Types lists %d types", len(event.Types))
 	}
 }
@@ -119,6 +119,14 @@ func TestWire(t *testing.T) {
 	if string(body) != want {
 		t.Fatalf("attributes data\n got %s\nwant %s", body, want)
 	}
+	body, err = json.Marshal(event.ReactionData{AppID: "app", ConversationID: 1, ConversationType: event.Group, Seq: 4, MessageID: 5, ActorID: "ada", TargetSeq: 3, Emoji: "👍", Count: 2, At: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = `{"appId":"app","conversationId":"1","conversationType":"group","seq":"4","messageId":"5","actorId":"ada","targetSeq":"3","emoji":"👍","count":2,"at":"2026-12-15T09:30:00Z"}`
+	if string(body) != want {
+		t.Fatalf("reaction data\n got %s\nwant %s", body, want)
+	}
 	m.Data.StreamID = 77
 	if body, err = json.Marshal(m.Data); err != nil || !strings.HasSuffix(string(body), `"replyToSeq":"2","streamId":"77"}`) {
 		t.Fatalf("stream ID\n got %s, %v", body, err)
@@ -137,6 +145,10 @@ func TestHandlers(t *testing.T) {
 			record(m.ID, m.Type)
 			return nil
 		},
+		Reaction: func(_ context.Context, m event.Message[event.ReactionData]) error {
+			record(m.ID, m.Type)
+			return nil
+		},
 		Members: func(_ context.Context, m event.Message[event.MembersData]) error {
 			record(m.ID, m.Type)
 			return nil
@@ -147,13 +159,14 @@ func TestHandlers(t *testing.T) {
 		},
 	}
 	ctx := t.Context()
-	for i, typ := range append(event.Types, "message.reacted") {
+	for i, typ := range append(event.Types, "message.pinned") {
 		body := []byte(`{"type":"` + string(typ) + `","timestamp":"2026-12-15T09:30:00Z","data":{}}`)
 		if err := h.Handle(ctx, string(rune('a'+i)), body); err != nil {
 			t.Fatalf("%s: %v", typ, err)
 		}
 	}
-	if len(seen) != len(event.Types) || seen[0] != "a message.created" || seen[8] != "i conversation.disbanded" || seen[9] != "j conversation.attributes_changed" {
+	if len(seen) != len(event.Types) || seen[0] != "a message.created" || seen[3] != "d message.reaction_added" || seen[4] != "e message.reaction_removed" ||
+		seen[10] != "k conversation.disbanded" || seen[11] != "l conversation.attributes_changed" {
 		t.Fatalf("handled %v", seen)
 	}
 

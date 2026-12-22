@@ -9,13 +9,26 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - Message search, off until `search.enabled` is set. `SearchMessages`, over pier (`0x00010022`), gRPC and HTTP, finds messages by their words among those the caller may read, in all their conversations or one, filtered by sender, kind and time, the newest first, with page tokens and highlighted positions. Chinese, Japanese and Korean need no dictionary. New settings `search.enabled`, `search.timeout`, `search.interval`, `search.batch_size`, `limits.search_rate` and `limits.search_window`; new errors `LARK_SEARCH_UNAVAILABLE` and `LARK_SEARCH_TOO_BROAD`; new metric `lark_search_duration_seconds`.
-- sdk: `Client.Search` walks the hits of a search.
-- The schema `0001_init` gained a column and two indexes. An existing database needs, before this version starts:
+- Emoji reactions, off until `reactions.enabled` is set. `AddReaction`, `RemoveReaction` and `ListReactions`, over pier (`0x00010023` to `0x00010025`), gRPC and HTTP. Each change is a numbered event of the new kind `REACTION`, delivered and synced as edits are, and `PullMessages` and `SearchMessages` return each message's `reactions` with their counts and the caller's own. Turn them on once every client knows the new kind. New settings `reactions.enabled`, `reactions.max_per_user` and `reactions.max_emojis`; new errors `LARK_REACTIONS_UNAVAILABLE`, `LARK_NOT_REACTABLE` and `LARK_TOO_MANY_REACTIONS`.
+- event: `message.reaction_added` and `message.reaction_removed`, with `ReactionData` and `Handlers.Reaction`.
+- sdk: `Client.Search` walks the hits of a search. `Client.React` and `Client.Unreact` add and remove a reaction, and `Client.Reactions` walks who reacted.
+- The schema `0001_init` gained a column, a table and their indexes. An existing database needs, before this version starts:
 
   ```sql
   ALTER TABLE messages ADD COLUMN terms TSVECTOR NULL;
   CREATE INDEX messages_terms ON messages USING gin (terms) WITH (fastupdate = off) WHERE terms IS NOT NULL;
   CREATE INDEX messages_unindexed ON messages (id) WHERE terms IS NULL AND NOT recalled AND kind BETWEEN 1 AND 6;
+  CREATE TABLE reactions (
+      id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      conversation_id BIGINT NOT NULL,
+      seq             BIGINT NOT NULL,
+      user_id         TEXT NOT NULL,
+      emoji           TEXT NOT NULL,
+      created_at      TIMESTAMPTZ NOT NULL,
+      FOREIGN KEY (conversation_id, seq) REFERENCES messages (conversation_id, seq) ON DELETE CASCADE
+  );
+  CREATE INDEX reactions_message ON reactions (conversation_id, seq, id);
+  CREATE UNIQUE INDEX reactions_once ON reactions (conversation_id, seq, user_id, emoji) WHERE user_id <> '';
   ```
 
 ## [0.15.3] - 2026-12-22

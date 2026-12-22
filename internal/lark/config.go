@@ -69,10 +69,12 @@ type Config struct {
 	// Streams are messages that their senders write a piece at a time.
 	Streams Streams `toml:"streams" env:"STREAMS" reload:"restart"`
 	// Search finds messages by their words.
-	Search  Search  `toml:"search" env:"SEARCH" reload:"restart"`
-	Filter  Filter  `toml:"filter" env:"FILTER" reload:"restart"`
-	Limits  Limits  `toml:"limits" env:"LIMITS" reload:"restart"`
-	Uploads Uploads `toml:"uploads" env:"UPLOADS" reload:"restart"`
+	Search Search `toml:"search" env:"SEARCH" reload:"restart"`
+	// Reactions are the emoji that members put on messages.
+	Reactions Reactions `toml:"reactions" env:"REACTIONS" reload:"restart"`
+	Filter    Filter    `toml:"filter" env:"FILTER" reload:"restart"`
+	Limits    Limits    `toml:"limits" env:"LIMITS" reload:"restart"`
+	Uploads   Uploads   `toml:"uploads" env:"UPLOADS" reload:"restart"`
 	// Storage is the bucket of attachments. Without it, uploads are off.
 	Storage   *silo.Config     `toml:"storage" reload:"restart"`
 	Sync      Sync             `toml:"sync" env:"SYNC" reload:"restart"`
@@ -309,7 +311,7 @@ type Push struct {
 }
 
 // Events publishes what happens in conversations to NATS JetStream, for
-// other backends: messages sent, edited and recalled, members added,
+// other backends: messages sent, edited, recalled and reacted to, members added,
 // removed and given roles, and conversations created, updated and
 // disbanded, as github.com/luminyra/lark/event describes them. Each is
 // staged in the events outbox with the change it tells of and published
@@ -326,8 +328,8 @@ type Events struct {
 	Stream string `toml:"stream" env:"STREAM" default:"LARK_EVENTS"`
 	// MaxAge is how long a stream that lark creates keeps an event.
 	MaxAge time.Duration `toml:"max_age" env:"MAX_AGE" default:"168h"`
-	// IncludeContent puts what messages say in message.created, and the new
-	// text in message.edited. Off, receivers get everything else and read
+	// IncludeContent puts what messages say in message.created, the new text
+	// in message.edited, and the emoji in the events of reactions. Off, receivers get everything else and read
 	// the content from lark's API.
 	IncludeContent bool `toml:"include_content" env:"INCLUDE_CONTENT" default:"true"`
 	// Interval is how often the relay looks for committed events. The
@@ -428,6 +430,17 @@ type Search struct {
 	BatchSize int           `toml:"batch_size" env:"BATCH_SIZE" default:"200"`
 }
 
+// Reactions let members react to messages with emoji.
+type Reactions struct {
+	// Enabled turns them on. Each posts an event of kind REACTION, which
+	// client versions that do not know the kind may show as an entry.
+	Enabled bool `toml:"enabled" env:"ENABLED"`
+	// MaxPerUser bounds the emoji of one member on one message.
+	MaxPerUser int `toml:"max_per_user" env:"MAX_PER_USER" default:"10"`
+	// MaxEmojis bounds the different emoji on one message.
+	MaxEmojis int `toml:"max_emojis" env:"MAX_EMOJIS" default:"50"`
+}
+
 // Filter checks texts against word lists.
 type Filter struct {
 	// Mode is mask, reject or off.
@@ -440,8 +453,8 @@ type Filter struct {
 
 // Limits limit each user.
 type Limits struct {
-	// SendRate is how many messages, edits and recalls a user may send per
-	// send_window, across replicas. Zero turns the limit off.
+	// SendRate is how many messages, edits, recalls and reactions a user may
+	// send per send_window, across replicas. Zero turns the limit off.
 	SendRate   int           `toml:"send_rate" env:"SEND_RATE" default:"20"`
 	SendWindow time.Duration `toml:"send_window" env:"SEND_WINDOW" default:"10s"`
 	// TypingRate is how many typing notices a user may send per
@@ -757,6 +770,9 @@ func (c *Config) Validate() error {
 		if s.BatchSize < 1 || s.BatchSize > 1000 {
 			p.add("search.batch_size", "must be 1 to 1000")
 		}
+	}
+	if r := c.Reactions; r.Enabled && (r.MaxPerUser < 1 || r.MaxEmojis < 1) {
+		p.add("reactions", "max_per_user and max_emojis must be positive")
 	}
 	if a := c.Attributes; a.MaxCount < 1 || a.MaxKeyBytes < 1 || a.MaxValueBytes < 1 {
 		p.add("attributes", "max_count, max_key_bytes and max_value_bytes must be positive")

@@ -142,6 +142,38 @@ func Message(m chat.Message) *chatv1.Message {
 			AvatarKey: e.AvatarKey, Role: chatv1.Role(e.Role), SilenceAll: e.SilenceAll, Attributes: e.Attributes,
 		}
 	}
+	if r := m.Content.Reaction; r != nil {
+		pb.Reaction = &chatv1.ReactionChange{Emoji: r.Emoji, Removed: r.Removed, Count: count32(r.Count)}
+	}
+	pb.Reactions = ReactionCounts(m.Reactions)
+	return pb
+}
+
+// ReactionCounts converts the reactions to a message.
+func ReactionCounts(list []chat.ReactionCount) []*chatv1.ReactionCount {
+	var out []*chatv1.ReactionCount
+	for _, r := range list {
+		out = append(out, &chatv1.ReactionCount{Emoji: r.Emoji, Count: count32(r.Count), Mine: r.Mine})
+	}
+	return out
+}
+
+// Reacted converts the event of a reaction, nil when it changed nothing,
+// and the reactions after it.
+func Reacted(r chats.Reacted) (*chatv1.Message, []*chatv1.ReactionCount) {
+	counts := ReactionCounts(r.Reactions)
+	if r.Event == nil {
+		return nil, counts
+	}
+	return Message(*r.Event), counts
+}
+
+// Reactions converts a page of who reacted.
+func Reactions(list []chat.Reaction, next string) *chatv1.ListReactionsResponse {
+	pb := &chatv1.ListReactionsResponse{NextPageToken: next}
+	for _, r := range list {
+		pb.Reactions = append(pb.Reactions, &chatv1.Reaction{UserId: r.UserID, Emoji: r.Emoji, CreateTime: Timestamp(r.At)})
+	}
 	return pb
 }
 

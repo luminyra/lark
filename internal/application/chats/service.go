@@ -28,8 +28,8 @@ type Options struct {
 	Typing Typing
 	// Filter checks texts; nil lets everything through.
 	Filter Filter
-	// SendLimit bounds how often a user sends, edits and recalls; nil
-	// does not.
+	// SendLimit bounds how often a user sends, edits, recalls and reacts;
+	// nil does not.
 	SendLimit Limiter
 	// TypingLimit bounds how often a user sends typing notices, which
 	// are dropped beyond it; nil does not.
@@ -56,6 +56,8 @@ type Options struct {
 	Search SearchRules
 	// SearchLimit bounds how often a user searches; nil does not.
 	SearchLimit Limiter
+	// Reactions are the rules of reactions.
+	Reactions ReactionRules
 	// AppendLimit bounds how often a user appends to streams; nil does
 	// not.
 	AppendLimit Limiter
@@ -164,6 +166,8 @@ func New(o Options) (*Service, error) {
 	o.Streams.Retention = cmp.Or(o.Streams.Retention, time.Hour)
 	o.Streams.MaxActive = cmp.Or(o.Streams.MaxActive, 4)
 	o.Search.Timeout = cmp.Or(o.Search.Timeout, 3*time.Second)
+	o.Reactions.MaxPerUser = cmp.Or(o.Reactions.MaxPerUser, 10)
+	o.Reactions.MaxEmojis = cmp.Or(o.Reactions.MaxEmojis, 50)
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -216,9 +220,9 @@ func (s *Service) post(ctx context.Context, c *chat.Conversation, m chat.Message
 	if err := s.o.Store.UpdateConversation(ctx, *c, true); err != nil {
 		return chat.Message{}, err
 	}
-	// The backend's metadata changing is no news to show a hidden
-	// conversation again for.
-	if sys := m.Content.System; sys == nil || sys.Type != chat.AttributesChanged {
+	// The backend's metadata changing, or a reaction, is no news to show a
+	// hidden conversation again for.
+	if sys := m.Content.System; m.Kind != chat.React && (sys == nil || sys.Type != chat.AttributesChanged) {
 		if err := s.o.Store.Unhide(ctx, c.ID); err != nil {
 			return chat.Message{}, err
 		}

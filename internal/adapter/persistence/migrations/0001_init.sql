@@ -98,6 +98,21 @@ CREATE INDEX messages_unindexed ON messages (id) WHERE terms IS NULL AND NOT rec
 CREATE INDEX messages_attachment ON messages (conversation_id, (content->'attachment'->>'key')) WHERE NOT recalled AND content->'attachment'->>'key' IS NOT NULL;
 CREATE INDEX messages_thumbnail ON messages (conversation_id, (content->'attachment'->>'thumbnail_key')) WHERE NOT recalled AND content->'attachment'->>'thumbnail_key' IS NOT NULL;
 
+-- Who reacted to which message, with which emoji. id orders the reactions
+-- to a message, whose conversation is locked while they change. An
+-- anonymized user's reactions stay, with an empty user_id.
+CREATE TABLE reactions (
+    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    conversation_id BIGINT NOT NULL,
+    seq             BIGINT NOT NULL,
+    user_id         TEXT NOT NULL,
+    emoji           TEXT NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL,
+    FOREIGN KEY (conversation_id, seq) REFERENCES messages (conversation_id, seq) ON DELETE CASCADE
+);
+CREATE INDEX reactions_message ON reactions (conversation_id, seq, id);
+CREATE UNIQUE INDEX reactions_once ON reactions (conversation_id, seq, user_id, emoji) WHERE user_id <> '';
+
 -- Messages that their senders write a piece at a time. A stream takes no
 -- seq: finishing it posts its text as a message, whose seq it records.
 -- Ended streams stay for streams.retention, so that retries answer as

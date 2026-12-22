@@ -28,6 +28,9 @@ const (
 	ChatService_Sync_FullMethodName                     = "/lark.chat.v1.ChatService/Sync"
 	ChatService_RecallMessage_FullMethodName            = "/lark.chat.v1.ChatService/RecallMessage"
 	ChatService_EditMessage_FullMethodName              = "/lark.chat.v1.ChatService/EditMessage"
+	ChatService_AddReaction_FullMethodName              = "/lark.chat.v1.ChatService/AddReaction"
+	ChatService_RemoveReaction_FullMethodName           = "/lark.chat.v1.ChatService/RemoveReaction"
+	ChatService_ListReactions_FullMethodName            = "/lark.chat.v1.ChatService/ListReactions"
 	ChatService_CreateDirectConversation_FullMethodName = "/lark.chat.v1.ChatService/CreateDirectConversation"
 	ChatService_CreateGroup_FullMethodName              = "/lark.chat.v1.ChatService/CreateGroup"
 	ChatService_GetConversation_FullMethodName          = "/lark.chat.v1.ChatService/GetConversation"
@@ -95,6 +98,17 @@ type ChatServiceClient interface {
 	// EditMessage replaces the text and the mentions of the caller's text
 	// message. Also over pier.
 	EditMessage(ctx context.Context, in *EditMessageRequest, opts ...grpc.CallOption) (*EditMessageResponse, error)
+	// AddReaction adds an emoji of the caller's to a message that a member
+	// sent. Adding it again changes nothing. The members learn of it from a
+	// REACTION event. It fails with LARK_REACTIONS_UNAVAILABLE unless
+	// reactions.enabled is set. Also over pier.
+	AddReaction(ctx context.Context, in *AddReactionRequest, opts ...grpc.CallOption) (*AddReactionResponse, error)
+	// RemoveReaction takes the caller's emoji back from a message. Removing
+	// one that is not there changes nothing. Also over pier.
+	RemoveReaction(ctx context.Context, in *RemoveReactionRequest, opts ...grpc.CallOption) (*RemoveReactionResponse, error)
+	// ListReactions lists who reacted to a message, the oldest reaction
+	// first. Also over pier.
+	ListReactions(ctx context.Context, in *ListReactionsRequest, opts ...grpc.CallOption) (*ListReactionsResponse, error)
 	// CreateDirectConversation returns the caller's direct conversation with
 	// peer_id, creating it the first time.
 	CreateDirectConversation(ctx context.Context, in *CreateDirectConversationRequest, opts ...grpc.CallOption) (*Conversation, error)
@@ -269,6 +283,36 @@ func (c *chatServiceClient) EditMessage(ctx context.Context, in *EditMessageRequ
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(EditMessageResponse)
 	err := c.cc.Invoke(ctx, ChatService_EditMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) AddReaction(ctx context.Context, in *AddReactionRequest, opts ...grpc.CallOption) (*AddReactionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AddReactionResponse)
+	err := c.cc.Invoke(ctx, ChatService_AddReaction_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) RemoveReaction(ctx context.Context, in *RemoveReactionRequest, opts ...grpc.CallOption) (*RemoveReactionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RemoveReactionResponse)
+	err := c.cc.Invoke(ctx, ChatService_RemoveReaction_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) ListReactions(ctx context.Context, in *ListReactionsRequest, opts ...grpc.CallOption) (*ListReactionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListReactionsResponse)
+	err := c.cc.Invoke(ctx, ChatService_ListReactions_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -565,6 +609,17 @@ type ChatServiceServer interface {
 	// EditMessage replaces the text and the mentions of the caller's text
 	// message. Also over pier.
 	EditMessage(context.Context, *EditMessageRequest) (*EditMessageResponse, error)
+	// AddReaction adds an emoji of the caller's to a message that a member
+	// sent. Adding it again changes nothing. The members learn of it from a
+	// REACTION event. It fails with LARK_REACTIONS_UNAVAILABLE unless
+	// reactions.enabled is set. Also over pier.
+	AddReaction(context.Context, *AddReactionRequest) (*AddReactionResponse, error)
+	// RemoveReaction takes the caller's emoji back from a message. Removing
+	// one that is not there changes nothing. Also over pier.
+	RemoveReaction(context.Context, *RemoveReactionRequest) (*RemoveReactionResponse, error)
+	// ListReactions lists who reacted to a message, the oldest reaction
+	// first. Also over pier.
+	ListReactions(context.Context, *ListReactionsRequest) (*ListReactionsResponse, error)
 	// CreateDirectConversation returns the caller's direct conversation with
 	// peer_id, creating it the first time.
 	CreateDirectConversation(context.Context, *CreateDirectConversationRequest) (*Conversation, error)
@@ -681,6 +736,15 @@ func (UnimplementedChatServiceServer) RecallMessage(context.Context, *RecallMess
 }
 func (UnimplementedChatServiceServer) EditMessage(context.Context, *EditMessageRequest) (*EditMessageResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method EditMessage not implemented")
+}
+func (UnimplementedChatServiceServer) AddReaction(context.Context, *AddReactionRequest) (*AddReactionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddReaction not implemented")
+}
+func (UnimplementedChatServiceServer) RemoveReaction(context.Context, *RemoveReactionRequest) (*RemoveReactionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveReaction not implemented")
+}
+func (UnimplementedChatServiceServer) ListReactions(context.Context, *ListReactionsRequest) (*ListReactionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListReactions not implemented")
 }
 func (UnimplementedChatServiceServer) CreateDirectConversation(context.Context, *CreateDirectConversationRequest) (*Conversation, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateDirectConversation not implemented")
@@ -936,6 +1000,60 @@ func _ChatService_EditMessage_Handler(srv interface{}, ctx context.Context, dec 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ChatServiceServer).EditMessage(ctx, req.(*EditMessageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_AddReaction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddReactionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).AddReaction(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_AddReaction_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).AddReaction(ctx, req.(*AddReactionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_RemoveReaction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveReactionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).RemoveReaction(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_RemoveReaction_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).RemoveReaction(ctx, req.(*RemoveReactionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_ListReactions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListReactionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).ListReactions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_ListReactions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).ListReactions(ctx, req.(*ListReactionsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1432,6 +1550,18 @@ var ChatService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "EditMessage",
 			Handler:    _ChatService_EditMessage_Handler,
+		},
+		{
+			MethodName: "AddReaction",
+			Handler:    _ChatService_AddReaction_Handler,
+		},
+		{
+			MethodName: "RemoveReaction",
+			Handler:    _ChatService_RemoveReaction_Handler,
+		},
+		{
+			MethodName: "ListReactions",
+			Handler:    _ChatService_ListReactions_Handler,
 		},
 		{
 			MethodName: "CreateDirectConversation",

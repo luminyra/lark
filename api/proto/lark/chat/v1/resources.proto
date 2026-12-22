@@ -49,6 +49,10 @@ enum MessageKind {
   // The message at target_seq now says text, and mentions those in
   // mentions and mention_all instead of its old ones.
   MESSAGE_KIND_EDIT = 9;
+  // A member, sender_id, added an emoji to the message at target_seq, or
+  // took it back, as reaction says. Clients show it on that message, not as
+  // an entry of its own. lark posts them only with reactions.enabled.
+  MESSAGE_KIND_REACTION = 10;
 }
 
 // Conversation is a direct conversation or a group, as the caller sees it.
@@ -255,6 +259,40 @@ message Message {
   // The stream that this message finished, 0 for a message sent at once.
   // A client that showed the stream replaces it with this message.
   int64 stream_id = 18;
+  // The reactions to the message as they are when it is read, in the order
+  // of each emoji's oldest. Only PullMessages and SearchMessages fill them.
+  repeated ReactionCount reactions = 19;
+  // What a REACTION changed. Absent once the message at target_seq was
+  // recalled, and for a member who cannot read that message.
+  ReactionChange reaction = 20;
+}
+
+// ReactionCount is how many members reacted to a message with an emoji.
+message ReactionCount {
+  // Fully qualified, as Unicode calls it, so one emoji has one form.
+  string emoji = 1;
+  int32 count = 2;
+  // The caller is one of them.
+  bool mine = 3;
+}
+
+// ReactionChange is the content of a REACTION.
+message ReactionChange {
+  string emoji = 1;
+  // The member took the emoji back, instead of adding it.
+  bool removed = 2;
+  // How many members have the emoji on the message after the change. A
+  // device replaces its count with it, so applying an event twice, or on
+  // top of counts read later than it, ends right once it has every event.
+  int32 count = 3;
+}
+
+// Reaction is one member's emoji on a message.
+message Reaction {
+  // Empty for a user whose account was deleted and anonymized.
+  string user_id = 1;
+  string emoji = 2;
+  google.protobuf.Timestamp create_time = 3;
 }
 
 // ChangeType says what happened to the user, as opposed to the

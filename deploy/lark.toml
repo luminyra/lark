@@ -83,7 +83,8 @@ addr = ":9100"
 full_push_limit = 200
 
 # What happens in conversations, published to NATS JetStream for other
-# backends: messages sent, edited and recalled, members and conversations.
+# backends: messages sent, edited, recalled and reacted to, members and
+# conversations.
 # An event is staged in the database with the change it tells of and
 # published once that commits, at least once, in commit order per
 # conversation, on <subject_prefix>.<app>.<type>, such as
@@ -130,6 +131,13 @@ enabled = false
 timeout = "3s"  # how long one search may take
 interval = "10s"  # how often each replica looks for messages not indexed yet
 batch_size = 200  # messages indexed at a time
+
+# Emoji that members put on messages. Each posts an event of kind REACTION:
+# turn this on once your clients know it.
+[reactions]
+enabled = false
+max_per_user = 10  # emoji of one member on one message
+max_emojis = 50  # different emoji on one message
 
 [filter]
 mode = "off"

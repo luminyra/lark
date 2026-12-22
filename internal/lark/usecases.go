@@ -74,7 +74,10 @@ func registerUseCases(c *ioc.Container) {
 			},
 			Streams: chats.StreamRules{IdleTimeout: cfg.Streams.IdleTimeout, Retention: cfg.Streams.Retention, MaxActive: cfg.Streams.MaxActive},
 			Search:  chats.SearchRules{Enabled: cfg.Search.Enabled, Timeout: cfg.Search.Timeout},
-			Apps:    cfg.Policies(),
+			Reactions: chats.ReactionRules{
+				Enabled: cfg.Reactions.Enabled, ReactionLimits: chat.ReactionLimits{MaxPerUser: cfg.Reactions.MaxPerUser, MaxEmojis: cfg.Reactions.MaxEmojis},
+			},
+			Apps: cfg.Policies(),
 			Groups: chat.GroupRules{
 				MaxMembers: cfg.Groups.MaxMembers, MembersCanAdd: cfg.Groups.MembersCanAdd, MembersCanMentionAll: cfg.Groups.MembersCanMentionAll,
 			},

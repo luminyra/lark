@@ -90,6 +90,32 @@ func (c *Client) Conversations(ctx context.Context, pageSize int32) iter.Seq2[*c
 	})
 }
 
+// React adds an emoji of the caller's to the message at seq and returns the
+// message's reactions, or, with an emoji that is there already, returns
+// them unchanged, so a retry is harmless.
+func (c *Client) React(ctx context.Context, conversationID, seq int64, emoji string) ([]*chatv1.ReactionCount, error) {
+	resp, err := c.Chat.AddReaction(ctx, &chatv1.AddReactionRequest{ConversationId: conversationID, Seq: seq, Emoji: emoji})
+	return resp.GetReactions(), err
+}
+
+// Unreact takes an emoji of the caller's back from the message at seq, if it
+// is there, and returns the message's reactions.
+func (c *Client) Unreact(ctx context.Context, conversationID, seq int64, emoji string) ([]*chatv1.ReactionCount, error) {
+	resp, err := c.Chat.RemoveReaction(ctx, &chatv1.RemoveReactionRequest{ConversationId: conversationID, Seq: seq, Emoji: emoji})
+	return resp.GetReactions(), err
+}
+
+// Reactions yields who reacted to the message at seq, the oldest reaction
+// first, with emoji or, when it is empty, with any, a page of pageSize at a
+// time, 0 meaning lark's default, and stops at the first error, which it
+// yields.
+func (c *Client) Reactions(ctx context.Context, conversationID, seq int64, emoji string, pageSize int32) iter.Seq2[*chatv1.Reaction, error] {
+	return pages(func(token string) ([]*chatv1.Reaction, string, error) {
+		resp, err := c.Chat.ListReactions(ctx, &chatv1.ListReactionsRequest{ConversationId: conversationID, Seq: seq, Emoji: emoji, PageSize: pageSize, PageToken: token})
+		return resp.GetReactions(), resp.GetNextPageToken(), err
+	})
+}
+
 // Search yields the messages that a search finds among those the caller may
 // read, the newest first, a page of r's page_size at a time from r's
 // page_token, and stops at the first error, which it yields. It does not

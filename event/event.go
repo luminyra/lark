@@ -1,6 +1,6 @@
 // Package event is what lark tells other backends: the body of the message
 // that lark publishes to NATS JetStream when a conversation gets a message,
-// an edit or a recall, when its members change, and when it is created,
+// an edit, a recall or a reaction, when its members change, and when it is created,
 // renamed or disbanded.
 //
 // It imports nothing but the standard library, so that any service can
@@ -47,6 +47,11 @@ const (
 	// MessageRecalled tells of a message withdrawn, its content erased. Its
 	// data is MessageChangeData.
 	MessageRecalled Type = "message.recalled"
+	// MessageReactionAdded and MessageReactionRemoved tell of a member who
+	// reacted to a message with an emoji, or took one back. Their data is
+	// ReactionData.
+	MessageReactionAdded   Type = "message.reaction_added"
+	MessageReactionRemoved Type = "message.reaction_removed"
 	// MembersAdded tells of users added to a group. Its data is MembersData.
 	MembersAdded Type = "members.added"
 	// MembersRemoved tells of members who left a group or were removed from
@@ -72,7 +77,7 @@ const (
 
 // Types lists every type lark sends.
 var Types = []Type{
-	MessageCreated, MessageEdited, MessageRecalled,
+	MessageCreated, MessageEdited, MessageRecalled, MessageReactionAdded, MessageReactionRemoved,
 	MembersAdded, MembersRemoved, MembersRoleChanged,
 	ConversationCreated, ConversationUpdated, ConversationDisbanded, ConversationAttributesChanged,
 }
@@ -169,8 +174,8 @@ const (
 type MessageData struct {
 	Conversation
 	// Seq numbers the message in its conversation: 1, 2, 3, … without gaps
-	// across every event that carries a seq, edits, recalls and member
-	// changes included. A receiver that sees a seq skip may have missed an
+	// across every event that carries a seq, edits, recalls, reactions
+	// and member changes included. A receiver that sees a seq skip may have missed an
 	// event.
 	Seq int64 `json:"seq,string"`
 	// MessageID is the message's snowflake, unique across conversations.
@@ -226,6 +231,28 @@ type MessageChangeData struct {
 	// recall.
 	Mentions   []string `json:"mentions,omitempty"`
 	MentionAll bool     `json:"mentionAll,omitempty"`
+}
+
+// ReactionData is the data of message.reaction_added and
+// message.reaction_removed.
+type ReactionData struct {
+	Conversation
+	// Seq and MessageID are those of the event itself, which the
+	// conversation numbers like a message.
+	Seq       int64 `json:"seq,string"`
+	MessageID int64 `json:"messageId,string"`
+	// ActorID reacted, or took their reaction back.
+	ActorID string `json:"actorId"`
+	// TargetSeq is the seq of the message reacted to.
+	TargetSeq int64 `json:"targetSeq,string"`
+	// Emoji is one emoji, fully qualified, as Unicode calls it, so that
+	// the same emoji is the same string. It is empty when lark's
+	// events.include_content is off.
+	Emoji string `json:"emoji,omitempty"`
+	// Count is how many members have the emoji on the message after the
+	// change.
+	Count int       `json:"count"`
+	At    time.Time `json:"at"`
 }
 
 // Reason says why members left a group.
