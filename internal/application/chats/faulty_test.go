@@ -254,11 +254,11 @@ func (s faultyStore) DeleteChangesBefore(ctx context.Context, t time.Time) (int6
 	return s.next.DeleteChangesBefore(ctx, t)
 }
 
-func (s faultyStore) PutUser(ctx context.Context, app, user, name string) error {
+func (s faultyStore) PutUser(ctx context.Context, app, user, name string, at time.Time) error {
 	if err := s.f.fail(); err != nil {
 		return err
 	}
-	return s.next.PutUser(ctx, app, user, name)
+	return s.next.PutUser(ctx, app, user, name, at)
 }
 
 func (s faultyStore) UserName(ctx context.Context, app, user string) (string, error) {
@@ -268,11 +268,18 @@ func (s faultyStore) UserName(ctx context.Context, app, user string) (string, er
 	return s.next.UserName(ctx, app, user)
 }
 
-func (s faultyStore) DeleteUser(ctx context.Context, app, user string) error {
+func (s faultyStore) DeleteUser(ctx context.Context, app, user string, at time.Time) error {
 	if err := s.f.fail(); err != nil {
 		return err
 	}
-	return s.next.DeleteUser(ctx, app, user)
+	return s.next.DeleteUser(ctx, app, user, at)
+}
+
+func (s faultyStore) DeleteUserMarksBefore(ctx context.Context, t time.Time) (int64, error) {
+	if err := s.f.fail(); err != nil {
+		return 0, err
+	}
+	return s.next.DeleteUserMarksBefore(ctx, t)
 }
 
 func (s faultyStore) LockPair(ctx context.Context, app, key string) (*chat.DirectAccess, error) {

@@ -6,6 +6,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-22
+
+Released as `v0.15.3`.
+
+### Fixed
+
+- An event of ward's that cannot be handled, as while the database is down, is redelivered until it is, up to five minutes apart. It was dropped after 10 deliveries, so an outage could leave a deleted user's messages or an old name in place.
+- A late event no longer overwrites a user's newer name or brings back a deleted user.
+- lark subscribes again when ward's stream or a consumer is deleted, instead of ending the process.
+
 ## [0.15.2] - 2026-12-22
 
 Released as `v0.15.2`.

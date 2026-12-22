@@ -169,13 +169,18 @@ type Store interface {
 	// DeleteStreamsBefore deletes the ended streams last changed before t.
 	DeleteStreamsBefore(ctx context.Context, t time.Time) (int64, error)
 
-	// PutUser records a user's display name, from ward.
-	PutUser(ctx context.Context, app, user, name string) error
+	// PutUser records a user's display name, from ward, unless one is
+	// recorded that changed, or the user was deleted, after at.
+	PutUser(ctx context.Context, app, user, name string, at time.Time) error
 	// UserName returns a user's display name, or "".
 	UserName(ctx context.Context, app, user string) (string, error)
 	// DeleteUser forgets a user and their change log. The log's head stays,
-	// so that its numbers never repeat.
-	DeleteUser(ctx context.Context, app, user string) error
+	// so that its numbers never repeat, and so does a mark that they were
+	// deleted at, for PutUser, until DeleteUserMarksBefore.
+	DeleteUser(ctx context.Context, app, user string, at time.Time) error
+	// DeleteUserMarksBefore deletes what DeleteUser left of the users
+	// deleted before t.
+	DeleteUserMarksBefore(ctx context.Context, t time.Time) (int64, error)
 }
 
 // ListOrder is the order of a list of conversations.

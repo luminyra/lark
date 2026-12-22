@@ -140,8 +140,14 @@ func (s *Service) Sync(ctx context.Context, caller Caller, encoded string, limit
 	return result, err
 }
 
-// Housekeep deletes the change log entries older than SyncRetention, and
-// the streams that ended longer than Streams.Retention ago.
+// userMarkRetention is how long a deleted user stays marked, so that an
+// event of theirs from before does not record them again. It is longer than
+// ward's stream keeps events by default, 7 days.
+const userMarkRetention = 30 * 24 * time.Hour
+
+// Housekeep deletes the change log entries older than SyncRetention, the
+// streams that ended longer than Streams.Retention ago, and the marks of
+// users deleted long ago.
 func (s *Service) Housekeep(ctx context.Context) error {
 	now, err := s.o.Store.Now(ctx)
 	if err != nil {
@@ -158,5 +164,9 @@ func (s *Service) Housekeep(ctx context.Context) error {
 	if n > 0 {
 		s.o.Logger.InfoContext(ctx, "deleted ended streams", slog.Int64("count", n))
 	}
+	if err != nil {
+		return err
+	}
+	_, err = s.o.Store.DeleteUserMarksBefore(ctx, now.Add(-userMarkRetention))
 	return err
 }

@@ -3,6 +3,7 @@ package chats
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/luminyra/lark/internal/domain/chat"
 )
@@ -42,8 +43,8 @@ func (h removeDeletedUserHandler) Handle(ctx context.Context, in RemoveDeletedUs
 // UserDeleted takes a deleted user out of every conversation, each with
 // the RemoveDeletedUser command, in a transaction of its own. Then their
 // change log and push tokens are forgotten. Running it again finishes what
-// a failure left undone.
-func (s *Service) UserDeleted(ctx context.Context, app, user string) error {
+// a failure left undone. at is when ward deleted them.
+func (s *Service) UserDeleted(ctx context.Context, app, user string, at time.Time) error {
 	ids, err := s.o.Store.ConversationIDs(ctx, app, user)
 	if err != nil {
 		return err
@@ -54,7 +55,7 @@ func (s *Service) UserDeleted(ctx context.Context, app, user string) error {
 			return err
 		}
 	}
-	if err := s.o.Store.DeleteUser(ctx, app, user); err != nil {
+	if err := s.o.Store.DeleteUser(ctx, app, user, at); err != nil {
 		return err
 	}
 	return s.SessionEnded(ctx, app, user)

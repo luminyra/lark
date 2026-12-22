@@ -327,9 +327,9 @@ func TestUseCasesSurviveFailures(t *testing.T) {
 		return err
 	})
 	fx.faults(t, "Sync", func() error { _, err := fx.svc.Sync(ctx, bob, cursor, 1); return err })
-	fx.faults(t, "UserChanged", func() error { return fx.svc.UserChanged(ctx, "app", "bob", "Bob") })
+	fx.faults(t, "UserChanged", func() error { return fx.svc.UserChanged(ctx, "app", "bob", "Bob", time.Now()) })
 	fx.faults(t, "Housekeep", func() error { return fx.svc.Housekeep(ctx) })
-	fx.faults(t, "UserDeleted", func() error { return fx.svc.UserDeleted(ctx, "app", "alice") })
+	fx.faults(t, "UserDeleted", func() error { return fx.svc.UserDeleted(ctx, "app", "alice", time.Now()) })
 	fx.faults(t, "Disband", func() error { return fx.svc.Disband(ctx, bob, id) })
 	if len(fx.events.forgot) == 0 {
 		t.Error("deleting a user forgot no push tokens")
@@ -706,7 +706,7 @@ func TestAnonymizeSameClientID(t *testing.T) {
 		t.Fatalf("badges %v %v", badges, err)
 	}
 	for _, user := range []string{"bob", "carol"} {
-		if err := s.UserDeleted(ctx, "app", user); err != nil {
+		if err := s.UserDeleted(ctx, "app", user, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -745,6 +745,43 @@ func TestMemberPageAfterLeave(t *testing.T) {
 	list, _, err = s.ListMembers(ctx, caller("carol"), id, 4, next)
 	if err != nil || len(list) != 2 {
 		t.Fatalf("after leave: %+v %v", list, err)
+	}
+}
+
+// ward's events can be handled late and out of order, such as after an
+// outage of the database.
+func TestUserEventsOutOfOrder(t *testing.T) {
+	fx := setup(t, nil)
+	s, ctx := fx.svc, t.Context()
+	start := time.Now().Add(-40 * 24 * time.Hour)
+	want := func(name string) {
+		t.Helper()
+		if got, err := fx.store.UserName(ctx, "app", "bob"); err != nil || got != name {
+			t.Fatalf("name %q %v, want %q", got, err, name)
+		}
+	}
+	change := func(name string, after time.Duration) {
+		t.Helper()
+		if err := s.UserChanged(ctx, "app", "bob", name, start.Add(after)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	change("Bobby", 2*time.Hour)
+	change("Bob", time.Hour)
+	want("Bobby")
+	change("Rob", 3*time.Hour)
+	want("Rob")
+	if err := s.UserDeleted(ctx, "app", "bob", start.Add(5*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	change("Robert", 4*time.Hour)
+	want("")
+	// A user lark never heard of is marked too.
+	if err := s.UserDeleted(ctx, "app", "new", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := fx.store.DeleteUserMarksBefore(ctx, time.Now().Add(-30*24*time.Hour)); err != nil || n != 1 {
+		t.Fatalf("deleted %d marks, %v", n, err)
 	}
 }
 
@@ -803,10 +840,10 @@ func TestUserDeletedAfterPublishFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.UserDeleted(ctx, "app", "alice"); err == nil {
+	if err := s.UserDeleted(ctx, "app", "alice", time.Now()); err == nil {
 		t.Fatal("lost publish failure")
 	}
-	if err := s.UserDeleted(ctx, "app", "alice"); err != nil || targets.attempts != 2 {
+	if err := s.UserDeleted(ctx, "app", "alice", time.Now()); err != nil || targets.attempts != 2 {
 		t.Fatal(err, targets.attempts)
 	}
 	got, err := fx.store.Message(ctx, msg.ConversationID, msg.Seq)

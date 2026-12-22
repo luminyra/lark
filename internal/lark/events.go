@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
 	"sync/atomic"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/luminyra/dove"
 	dovenats "github.com/luminyra/dove/nats"
 	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/resil"
 	"github.com/luminyra/srv"
 	"github.com/luminyra/ward/event"
 	ward "github.com/luminyra/ward/sdk"
@@ -26,14 +28,18 @@ func userEvents(service *chats.Service) ward.Events {
 		if u.UserID == "" {
 			return nil
 		}
+		at := m.Timestamp
+		if at.IsZero() {
+			at = time.Now()
+		}
 		if m.Type == event.UserDeleted {
-			return service.UserDeleted(ctx, m.Data.AppID, u.UserID)
+			return service.UserDeleted(ctx, m.Data.AppID, u.UserID, at)
 		}
 		name := u.DisplayName
 		if name == "" {
 			name = u.Username
 		}
-		return service.UserChanged(ctx, m.Data.AppID, u.UserID, name)
+		return service.UserChanged(ctx, m.Data.AppID, u.UserID, name, at)
 	}}
 }
 
@@ -88,9 +94,32 @@ type eventWorker struct {
 	retry, maxRetry time.Duration
 }
 
-// run subscribes once ward's stream exists, which ward creates when it first
-// starts with NATS, then consumes until ctx ends.
+// run consumes until ctx ends. When the consumer stops, such as because the
+// stream was deleted, it subscribes again: lark serves on without the events.
 func (w *eventWorker) run(ctx context.Context) error {
+	delay := w.retry
+	for {
+		started := time.Now()
+		err := w.consume(ctx)
+		if ctx.Err() != nil {
+			return err
+		}
+		if time.Since(started) > w.maxRetry {
+			delay = w.retry // It worked for a while.
+		}
+		w.logger.Error("ward's events consumer stopped; subscribing again", slog.String("stream", w.stream), slog.String("subject", w.sub.topic), slog.Duration("in", delay), slog.Any("error", err))
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(delay):
+		}
+		delay = min(2*delay, w.maxRetry)
+	}
+}
+
+// consume subscribes once ward's stream exists, which ward creates when it
+// first starts with NATS, then consumes until ctx ends or the consumer stops.
+func (w *eventWorker) consume(ctx context.Context) error {
 	cfg := dovenats.Config{JS: w.js, Stream: w.stream}
 	if w.sub.newOnly {
 		cfg.Consumer = func(c *jetstream.ConsumerConfig) { c.DeliverPolicy = jetstream.DeliverNewPolicy }
@@ -110,7 +139,13 @@ func (w *eventWorker) run(ctx context.Context) error {
 		}
 		delay = min(2*delay, w.maxRetry)
 	}
-	consumer := ward.NewConsumer(src, w.sub.events, dove.ConsumerConfig{Concurrency: 4, MaxAttempts: 10, Logger: w.logger})
+	consumer := ward.NewConsumer(src, w.sub.events, dove.ConsumerConfig{
+		Concurrency: 4, Logger: w.logger,
+		// An event is never given up while its handling fails, such as
+		// through an outage of the database: a lost one would keep a deleted
+		// user in their conversations. One that is not JSON is dropped.
+		MaxAttempts: math.MaxInt32, Backoff: resil.Retry{Delay: w.retry, MaxDelay: 5 * time.Minute, Jitter: 0.2},
+	})
 	if err := consumer.Start(ctx); err != nil {
 		_ = src.Close()
 		return err

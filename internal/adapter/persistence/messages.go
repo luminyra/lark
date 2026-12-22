@@ -189,11 +189,12 @@ func (s *Store) DeleteChangesBefore(ctx context.Context, t time.Time) (int64, er
 	}
 }
 
-func (s *Store) PutUser(ctx context.Context, app, user, name string) error {
+func (s *Store) PutUser(ctx context.Context, app, user, name string, at time.Time) error {
 	_, err := s.db.Exec(ctx, `
-		INSERT INTO users (app_id, user_id, name, updated_at) VALUES (@app, @u, @name, now())
-		ON CONFLICT (app_id, user_id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at`,
-		cask.Args{"app": app, "u": user, "name": name})
+		INSERT INTO users (app_id, user_id, name, updated_at) VALUES (@app, @u, @name, @at)
+		ON CONFLICT (app_id, user_id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at
+			WHERE users.updated_at <= excluded.updated_at`,
+		cask.Args{"app": app, "u": user, "name": name, "at": at})
 	return err
 }
 
@@ -205,13 +206,25 @@ func (s *Store) UserName(ctx context.Context, app, user string) (string, error) 
 	return name, err
 }
 
-func (s *Store) DeleteUser(ctx context.Context, app, user string) error {
+// DeleteUser leaves the row without a name, which reads like none, so that
+// PutUser refuses a name from before at.
+func (s *Store) DeleteUser(ctx context.Context, app, user string, at time.Time) error {
 	return s.db.Tx(ctx, func(ctx context.Context) error {
-		args := cask.Args{"app": app, "u": user}
-		if _, err := s.db.Exec(ctx, "DELETE FROM users WHERE app_id = @app AND user_id = @u", args); err != nil {
+		if _, err := s.db.Exec(ctx, `
+			INSERT INTO users (app_id, user_id, name, updated_at) VALUES (@app, @u, '', @at)
+			ON CONFLICT (app_id, user_id) DO UPDATE SET name = '', updated_at = greatest(users.updated_at, excluded.updated_at)`,
+			cask.Args{"app": app, "u": user, "at": at}); err != nil {
 			return err
 		}
-		_, err := s.db.Exec(ctx, "DELETE FROM user_changes WHERE app_id = @app AND user_id = @u", args)
+		_, err := s.db.Exec(ctx, "DELETE FROM user_changes WHERE app_id = @app AND user_id = @u", cask.Args{"app": app, "u": user})
 		return err
 	})
+}
+
+func (s *Store) DeleteUserMarksBefore(ctx context.Context, t time.Time) (int64, error) {
+	result, err := s.db.Exec(ctx, "DELETE FROM users WHERE name = '' AND updated_at < @t", cask.Args{"t": t})
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

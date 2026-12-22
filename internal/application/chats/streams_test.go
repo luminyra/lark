@@ -394,7 +394,7 @@ func TestStreamsOfDeletedUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := fx.svc.UserDeleted(ctx, "app", "carol"); err != nil {
+	if err := fx.svc.UserDeleted(ctx, "app", "carol", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	_, err = fx.svc.GetStream(ctx, caller("dave"), id, st.ID)
