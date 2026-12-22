@@ -222,7 +222,7 @@ func TestWardEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	peer, err := targets.SharedTargets(client, 10, time.Hour, bus)
+	peer, err := targets.NewTargets(client, 10, time.Hour, bus)
 	if err != nil {
 		t.Fatal(err)
 	}

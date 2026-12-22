@@ -188,7 +188,7 @@ func registerAdapters(c *ioc.Container) {
 		if err != nil {
 			return nil, err
 		}
-		targets, err := ward.SharedTargets(c.Need[*ward.Client](), cfg.Ward.TargetsCapacity, cfg.Ward.TargetsTTL, bus)
+		targets, err := ward.NewTargets(c.Need[*ward.Client](), cfg.Ward.TargetsCapacity, cfg.Ward.TargetsTTL, bus)
 		if err != nil {
 			return nil, err
 		}

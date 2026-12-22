@@ -79,7 +79,7 @@ func (s *source) PushTargets(_ context.Context, _, user string) ([]ward.Target, 
 
 func TestTargets(t *testing.T) {
 	src := &source{}
-	targets, err := ward.NewTargets(src, 10, time.Hour)
+	targets, err := ward.NewTargets(src, 10, time.Hour, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestTargets(t *testing.T) {
 	if _, err := targets.Get(ctx, "app", "bad"); err == nil {
 		t.Fatal("error lost")
 	}
-	if _, err := ward.NewTargets(src, 0, 0); err == nil {
+	if _, err := ward.NewTargets(src, 0, 0, nil); err == nil {
 		t.Fatal("invalid cache accepted")
 	}
 }

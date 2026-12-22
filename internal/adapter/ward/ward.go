@@ -100,13 +100,10 @@ func (t *Targets) Len() int { return t.cache.Len() }
 // Cost is always zero: the cache has no Weigher.
 func (t *Targets) Cost() int64 { return t.cache.Cost() }
 
-// NewTargets caches up to capacity users' tokens from source for ttl.
-func NewTargets(source Source, capacity int, ttl time.Duration) (*Targets, error) {
-	return SharedTargets(source, capacity, ttl, nil)
-}
-
-// SharedTargets broadcasts committed token changes to all replicas.
-func SharedTargets(source Source, capacity int, ttl time.Duration, bus memo.Broadcaster) (*Targets, error) {
+// NewTargets caches up to capacity users' tokens from source for ttl. Forget
+// drops an entry on every replica that shares bus, or on this one alone when
+// bus is nil.
+func NewTargets(source Source, capacity int, ttl time.Duration, bus memo.Broadcaster) (*Targets, error) {
 	var shared *memo.DistributedConfig[userKey, []Target]
 	if bus != nil {
 		shared = &memo.DistributedConfig[userKey, []Target]{
