@@ -5,11 +5,9 @@ package lark
 import (
 	"cmp"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"net"
 	"net/netip"
@@ -35,6 +33,7 @@ import (
 	"github.com/luminyra/lark/internal/port/rpc"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/seal"
+	"github.com/luminyra/seal/box"
 	"github.com/luminyra/seal/pass"
 	"github.com/luminyra/silo"
 	"github.com/luminyra/sl"
@@ -610,281 +609,331 @@ func (c *Config) SecretKeys() map[string]string {
 	return out
 }
 
-type problems struct{ list []veto.Violation }
-
-func (p *problems) add(field, format string, args ...any) {
-	p.list = append(p.list, veto.Violation{Field: field, Reason: "INVALID", Message: fmt.Sprintf(format, args...)})
-}
-
-func (p *problems) check(field string, err error) {
-	if err != nil {
-		p.add(field, "%s", err)
-	}
-}
-
-// target checks the address of a service that lark calls: host:port, or a
-// disc:/// name when discovery resolves it.
-func (p *problems) target(field, addr string, discovered bool) {
+// checkTarget checks the address of a service that lark calls: host:port, or
+// a disc:/// name when discovery resolves it.
+func checkTarget(p *veto.Collector, field, addr string, discovered bool) {
 	name, ok := strings.CutPrefix(addr, "disc:///")
 	switch {
 	case !ok:
-		p.address(field, addr)
+		checkAddress(p, field, addr)
 	case !discovered:
-		p.add(field, "disc:/// needs discovery.enabled")
+		p.Addf(field, "disc:/// needs discovery.enabled")
 	case name == "" || strings.ContainsAny(name, "/?#"):
-		p.add(field, "must be disc:/// and a service name")
+		p.Addf(field, "must be disc:/// and a service name")
 	}
 }
 
-func (p *problems) address(field, addr string) {
+func checkAddress(p *veto.Collector, field, addr string) {
 	if _, _, err := net.SplitHostPort(addr); err != nil {
-		p.add(field, "must be host:port")
+		p.Addf(field, "must be host:port")
+	}
+}
+
+// checkRate checks a rate limit, which zero turns off, and its window.
+func checkRate(p *veto.Collector, name string, rate int, window time.Duration) {
+	if rate < 0 || rate > 0 && window <= 0 {
+		p.Addf(name+"_rate", "must not be negative, with a positive %s_window", name)
 	}
 }
 
 func at(list string, i int) string { return list + "[" + strconv.Itoa(i) + "]" }
 
-// Validate reports every invalid setting at once, as a *veto.Error.
+// Validate reports every invalid setting at once, as a *veto.Error: each
+// section's own, and then those that contradict another section. The
+// sections' methods are unexported, since conf would call exported ones too.
 func (c *Config) Validate() error {
-	var p problems
+	var p veto.Collector
 	if len(c.Apps) == 0 {
-		p.add("apps", "must list at least one app")
+		p.Addf("apps", "must list at least one app")
 	}
-	seen, keyIDs := map[string]bool{}, map[string]bool{}
 	for i, a := range c.Apps {
-		field := at("apps", i)
-		switch {
-		case a.ID == "" || strings.ContainsAny(a.ID, "/ \t"):
-			p.add(field+".id", "must be an app ID without slashes or spaces")
-		case seen[a.ID]:
-			p.add(field+".id", "is listed twice")
-		}
-		seen[a.ID] = true
-		if a.SecretKey != "" && !strings.HasPrefix(a.SecretKey, "sk_") {
-			p.add(field+".secret_key", "must be a secret key that ward issued, starting with sk_")
-		}
-		p.check(field+".push", a.Push.Validate())
-		if a.Push.Configured() && a.SecretKey == "" {
-			p.add(field+".secret_key", "is required to read push tokens from ward")
-		}
-		if a.DirectAccess != "" && a.DirectAccess != "open" && a.DirectAccess != "restricted" {
-			p.add(field+".direct_access", "must be open or restricted")
-		}
-		if a.GroupAdditions != "" && a.GroupAdditions != "open" && a.GroupAdditions != "admin" {
-			p.add(field+".group_additions", "must be open or admin")
-		}
-		for j, k := range a.AdminKeys {
-			key := at(field+".admin_keys", j)
-			if k.Name == "" {
-				p.add(key+".name", "must say whose key it is")
-			}
-			if !keyIDs[k.ID] && k.ID != "" {
-				keyIDs[k.ID] = true
-			} else {
-				p.add(key+".id", "must be the ID that lark admin-key printed, once across every app")
-			}
-			if _, err := adminKeyHash(k.Hash); err != nil {
-				p.add(key+".hash", "must be the hex SHA-256 that lark admin-key printed")
-			}
-		}
+		p.Check(at("apps", i), a.validate())
 	}
-	p.check("database", c.Database.Validate())
-	p.address("http.addr", c.HTTP.Addr)
-	p.address("grpc.addr", c.GRPC.Addr)
+	p.Check("database", c.Database.Validate())
+	checkAddress(&p, "http.addr", c.HTTP.Addr)
+	checkAddress(&p, "grpc.addr", c.GRPC.Addr)
 	if !c.Internal.Disabled {
-		p.address("internal.addr", c.Internal.Addr)
+		checkAddress(&p, "internal.addr", c.Internal.Addr)
 	}
-	c.validateAuth(&p)
-	c.validateWard(&p, seen)
+	p.Check("auth", c.Auth.validate())
+	p.Check("ward", c.Ward.validate())
 	if c.Delivery.FullPushLimit < 1 {
-		p.add("delivery.full_push_limit", "must be positive")
+		p.Addf("delivery.full_push_limit", "must be positive")
 	}
 	if c.Delivery.Interval <= 0 || c.Push.Interval <= 0 {
-		p.add("delivery.interval", "delivery.interval and push.interval must be positive")
+		p.Addf("delivery.interval", "delivery.interval and push.interval must be positive")
 	}
-	c.validateEvents(&p)
-	if c.Delivery.Concurrency < 1 || c.Push.Concurrency < 1 {
-		p.add("delivery.concurrency", "delivery.concurrency and push.concurrency must be positive")
-	} else if open := cmp.Or(c.Database.MaxOpenConns, 20); open > 0 && open <= c.relays() {
-		p.add("database.max_open_conns", "must be above delivery.concurrency, push.concurrency and, with events, events.concurrency together, which the relays may hold at once")
-	}
+	p.Check("events", c.Events.validate())
 	if c.Groups.MaxMembers < 2 {
-		p.add("groups.max_members", "must be at least 2")
+		p.Addf("groups.max_members", "must be at least 2")
 	}
-	if c.Messages.MaxTextBytes < 1 || c.Messages.MaxCustomBytes < 1 {
-		p.add("messages.max_text_bytes", "max_text_bytes and max_custom_bytes must be positive")
-	}
-	if c.Messages.MaxMentions < 1 {
-		p.add("messages.max_mentions", "must be positive")
-	}
-	if c.Messages.RecallWindow < 0 || c.Messages.EditWindow < 0 {
-		p.add("messages.recall_window", "recall_window and edit_window must not be negative")
-	}
-	switch c.Filter.Mode {
-	case filter.Mask, filter.Reject:
-		if len(c.Filter.Words) == 0 {
-			p.add("filter.words", "must name word lists when the filter is on")
-		}
-	case filter.Off:
-	default:
-		p.add("filter.mode", "must be mask, reject or off")
-	}
-	if c.Limits.SendRate < 0 || c.Limits.SendRate > 0 && c.Limits.SendWindow <= 0 {
-		p.add("limits.send_rate", "must not be negative, with a positive send_window")
-	}
-	if c.Limits.TypingRate < 0 || c.Limits.TypingRate > 0 && c.Limits.TypingWindow <= 0 {
-		p.add("limits.typing_rate", "must not be negative, with a positive typing_window")
-	}
-	if c.Limits.SearchRate < 0 || c.Limits.SearchRate > 0 && c.Limits.SearchWindow <= 0 {
-		p.add("limits.search_rate", "must not be negative, with a positive search_window")
-	}
-	if s := c.Search; s.Enabled {
-		if s.Timeout <= 0 || s.Interval <= 0 {
-			p.add("search.timeout", "timeout and interval must be positive")
-		}
-		if s.BatchSize < 1 || s.BatchSize > 1000 {
-			p.add("search.batch_size", "must be 1 to 1000")
-		}
-	}
+	p.Check("messages", c.Messages.validate())
+	p.Check("attributes", c.Attributes.validate())
+	p.Check("streams", c.Streams.validate())
+	p.Check("search", c.Search.validate())
 	if r := c.Reactions; r.Enabled && (r.MaxPerUser < 1 || r.MaxEmojis < 1) {
-		p.add("reactions", "max_per_user and max_emojis must be positive")
+		p.Addf("reactions", "max_per_user and max_emojis must be positive")
 	}
-	if a := c.Attributes; a.MaxCount < 1 || a.MaxKeyBytes < 1 || a.MaxValueBytes < 1 {
-		p.add("attributes", "max_count, max_key_bytes and max_value_bytes must be positive")
-	}
-	if st := c.Streams; st.IdleTimeout <= 0 || st.Sweep <= 0 || st.Retention <= 0 || st.MaxActive < 1 {
-		p.add("streams", "idle_timeout, sweep, retention and max_active must be positive")
-	}
-	if c.Streams.AppendRate < 0 || c.Streams.AppendRate > 0 && c.Streams.AppendWindow <= 0 {
-		p.add("streams.append_rate", "must not be negative, with a positive append_window")
-	}
-	for i, prefix := range c.Users.MachinePrefixes {
-		if prefix == "" || strings.ContainsFunc(prefix, unicode.IsSpace) {
-			p.add(at("users.machine_prefixes", i), "must be a prefix of IDs, without spaces")
-		}
-	}
+	p.Check("filter", c.Filter.validate())
+	p.Check("limits", c.Limits.validate())
 	if c.Storage != nil {
-		p.check("storage", c.Storage.Validate())
+		p.Check("storage", c.Storage.Validate())
 	}
 	if c.Sync.Margin <= 0 || c.Sync.Retention <= c.Sync.Margin || c.Sync.Housekeeping <= 0 {
-		p.add("sync", "margin, retention and housekeeping must be positive, with retention above margin")
+		p.Addf("sync", "margin, retention and housekeeping must be positive, with retention above margin")
 	}
-	if c.Users.OnDelete != "remove" && c.Users.OnDelete != "anonymize" {
-		p.add("users.on_delete", "must be remove or anonymize")
-	}
+	p.Check("users", c.Users.validate())
 	if c.IDs.Node < -1 || c.IDs.Node > 1023 {
-		p.add("ids.node", "must be -1 or 0 to 1023")
+		p.Addf("ids.node", "must be -1 or 0 to 1023")
 	}
-	if len(p.list) == 0 {
-		return nil
-	}
-	return &veto.Error{Violations: p.list}
+	c.validateApps(&p)
+	c.validateRelations(&p)
+	return p.Err()
 }
 
-func (c *Config) validateAuth(p *problems) {
-	if u, err := url.Parse(c.Auth.Issuer); err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" {
-		p.add("auth.issuer", "must be ward's public URL, such as https://auth.example.com")
-	}
-	if c.Auth.JWKSURL != "" {
-		switch u, err := url.Parse(c.Auth.JWKSURL); {
-		case err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "":
-			p.add("auth.jwks_url", "must be an http or https URL")
-		case u.Scheme == "http" && !c.Auth.JWKS.AllowHTTP && !loopback(u.Hostname()):
-			p.add("auth.jwks_url", "must be https, or set auth.jwks.allow_http")
+// validateApps reports what the apps' IDs and admin keys must not share, and
+// the IDs that events cannot have.
+func (c *Config) validateApps(p *veto.Collector) {
+	apps, keys := map[string]bool{}, map[string]bool{}
+	for i, a := range c.Apps {
+		if apps[a.ID] && validAppID(a.ID) {
+			p.Addf(at("apps", i)+".id", "is listed twice")
+		}
+		apps[a.ID] = true
+		if c.Events.Enabled && a.ID != "" && !validToken(a.ID) {
+			p.Addf(at("apps", i)+".id", "must be a NATS subject token, without '.', '*' or '>', with events on")
+		}
+		for j, k := range a.AdminKeys {
+			if k.ID == "" || keys[k.ID] {
+				p.Addf(at(at("apps", i)+".admin_keys", j)+".id", "must be the ID that lark admin-key printed, once across every app")
+			}
+			keys[k.ID] = true
 		}
 	}
-	p.check("auth.jwks", c.Auth.JWKS.Validate())
-	if c.Auth.Leeway < 0 {
-		p.add("auth.leeway", "must not be negative")
-	}
-	for i, s := range c.Auth.GatewaySecrets {
-		if b, err := decodeSecret(s); err != nil || len(b) < pass.MinSecretSize {
-			p.add(at("auth.gateway_secrets", i), "must be base64 of at least %d bytes", pass.MinSecretSize)
+	for app := range c.Ward.Webhook.AppSecrets {
+		if !apps[app] {
+			p.Addf("ward.webhook.app_secrets."+app, "names no app in apps")
 		}
 	}
 }
 
-func (c *Config) validateWard(p *problems, apps map[string]bool) {
-	w := c.Ward
+// validateRelations reports the settings that need another section's.
+func (c *Config) validateRelations(p *veto.Collector) {
 	if len(c.SecretKeys()) > 0 {
-		p.target("ward.address", w.Address, c.Discovery.Enabled)
+		checkTarget(p, "ward.address", c.Ward.Address, c.Discovery.Enabled)
 	}
+	if c.Ward.Webhook.Configured() && c.Internal.Disabled {
+		p.Addf("ward.webhook", "is served on the internal listener, which is disabled")
+	}
+	if c.Delivery.Concurrency < 1 || c.Push.Concurrency < 1 {
+		p.Addf("delivery.concurrency", "delivery.concurrency and push.concurrency must be positive")
+	} else if open := cmp.Or(c.Database.MaxOpenConns, 20); open > 0 && open <= c.relays() {
+		p.Addf("database.max_open_conns", "must be above delivery.concurrency, push.concurrency and, with events, events.concurrency together, which the relays may hold at once")
+	}
+}
+
+func validAppID(id string) bool { return id != "" && !strings.ContainsAny(id, "/ \t") }
+
+func (a App) validate() error {
+	var p veto.Collector
+	if !validAppID(a.ID) {
+		p.Addf("id", "must be an app ID without slashes or spaces")
+	}
+	if a.SecretKey != "" && !strings.HasPrefix(a.SecretKey, "sk_") {
+		p.Addf("secret_key", "must be a secret key that ward issued, starting with sk_")
+	}
+	p.Check("push", a.Push.Validate())
+	if a.Push.Configured() && a.SecretKey == "" {
+		p.Addf("secret_key", "is required to read push tokens from ward")
+	}
+	if a.DirectAccess != "" && a.DirectAccess != "open" && a.DirectAccess != "restricted" {
+		p.Addf("direct_access", "must be open or restricted")
+	}
+	if a.GroupAdditions != "" && a.GroupAdditions != "open" && a.GroupAdditions != "admin" {
+		p.Addf("group_additions", "must be open or admin")
+	}
+	for i, k := range a.AdminKeys {
+		if k.Name == "" {
+			p.Addf(at("admin_keys", i)+".name", "must say whose key it is")
+		}
+		if _, err := adminKeyHash(k.Hash); err != nil {
+			p.Addf(at("admin_keys", i)+".hash", "must be the hex SHA-256 that lark admin-key printed")
+		}
+	}
+	return p.Err()
+}
+
+func (a Auth) validate() error {
+	var p veto.Collector
+	if httpURL(a.Issuer) == nil {
+		p.Addf("issuer", "must be ward's public URL, such as https://auth.example.com")
+	}
+	if a.JWKSURL != "" {
+		if u := httpURL(a.JWKSURL); u == nil {
+			p.Addf("jwks_url", "must be an http or https URL")
+		} else if u.Scheme == "http" && !a.JWKS.AllowHTTP && !veto.Loopback(u.Hostname()) {
+			p.Addf("jwks_url", "must be https, or set auth.jwks.allow_http")
+		}
+	}
+	p.Check("jwks", a.JWKS.Validate())
+	if a.Leeway < 0 {
+		p.Addf("leeway", "must not be negative")
+	}
+	for i, s := range a.GatewaySecrets {
+		if b, err := box.DecodeBase64(s); err != nil || len(b) < pass.MinSecretSize {
+			p.Addf(at("gateway_secrets", i), "must be base64 of at least %d bytes", pass.MinSecretSize)
+		}
+	}
+	return p.Err()
+}
+
+func (w Ward) validate() error {
+	var p veto.Collector
 	if w.Timeout <= 0 {
-		p.add("ward.timeout", "must be positive")
+		p.Addf("timeout", "must be positive")
 	}
 	if w.TargetsTTL <= 0 || w.TargetsCapacity < 1 {
-		p.add("ward.targets_ttl", "targets_ttl and targets_capacity must be positive")
+		p.Addf("targets_ttl", "targets_ttl and targets_capacity must be positive")
 	}
 	if e := w.Events; !e.Disabled {
 		if !validToken(e.Stream) {
-			p.add("ward.events.stream", "must be a stream name without '.', '*', '>' or spaces")
+			p.Addf("events.stream", "must be a stream name without '.', '*', '>' or spaces")
 		}
 		if !validSubject(e.SubjectPrefix) {
-			p.add("ward.events.subject_prefix", "must be a NATS subject without wildcards")
+			p.Addf("events.subject_prefix", "must be a NATS subject without wildcards")
 		}
 		if !validToken(e.Group) {
-			p.add("ward.events.group", "must be a name without '.', '*', '>' or spaces")
+			p.Addf("events.group", "must be a name without '.', '*', '>' or spaces")
 		}
 	}
-	h := w.Webhook
-	if !strings.HasPrefix(h.Path, "/") {
-		p.add("ward.webhook.path", "must start with /")
+	p.Check("webhook", w.Webhook.validate())
+	return p.Err()
+}
+
+func (w Webhook) validate() error {
+	var p veto.Collector
+	if !strings.HasPrefix(w.Path, "/") {
+		p.Addf("path", "must start with /")
 	}
-	for i, s := range h.Secrets {
-		if _, err := hail.ParseSecret(s); err != nil {
-			p.add(at("ward.webhook.secrets", i), "must be a webhook secret (whsec_...)")
-		}
-	}
-	for app, secrets := range h.AppSecrets {
-		field := "ward.webhook.app_secrets." + app
-		if !apps[app] {
-			p.add(field, "names no app in apps")
-		}
+	check := func(field string, secrets []string) {
 		for i, s := range secrets {
 			if _, err := hail.ParseSecret(s); err != nil {
-				p.add(at(field, i), "must be a webhook secret (whsec_...)")
+				p.Addf(at(field, i), "must be a webhook secret (whsec_...)")
 			}
 		}
 	}
-	if h.Configured() && c.Internal.Disabled {
-		p.add("ward.webhook", "is served on the internal listener, which is disabled")
+	check("secrets", w.Secrets)
+	for app, secrets := range w.AppSecrets {
+		check("app_secrets."+app, secrets)
 	}
+	return p.Err()
 }
 
-func (c *Config) validateEvents(p *problems) {
-	e := c.Events
+func (e Events) validate() error {
 	if !e.Enabled {
-		return
+		return nil
 	}
+	var p veto.Collector
 	if !validSubject(e.SubjectPrefix) {
-		p.add("events.subject_prefix", "must be a NATS subject without wildcards")
+		p.Addf("subject_prefix", "must be a NATS subject without wildcards")
 	}
 	if !validToken(e.Stream) {
-		p.add("events.stream", "must be a stream name without '.', '*', '>' or spaces")
+		p.Addf("stream", "must be a stream name without '.', '*', '>' or spaces")
 	}
 	if e.MaxAge < 0 {
-		p.add("events.max_age", "must not be negative")
+		p.Addf("max_age", "must not be negative")
 	}
 	if e.Interval <= 0 || e.Concurrency < 1 {
-		p.add("events.interval", "interval and concurrency must be positive")
+		p.Addf("interval", "interval and concurrency must be positive")
 	}
-	for i, a := range c.Apps {
-		if a.ID != "" && !validToken(a.ID) {
-			p.add(at("apps", i)+".id", "must be a NATS subject token, without '.', '*' or '>', with events on")
-		}
-	}
+	return p.Err()
 }
 
-// decodeSecret decodes base64, standard or URL-safe, padded or not, as
-// ward's SDK reads gateway secrets.
-func decodeSecret(s string) ([]byte, error) {
-	s = strings.TrimSpace(s)
-	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
-		if b, err := enc.DecodeString(s); err == nil {
-			return b, nil
+func (m Messages) validate() error {
+	var p veto.Collector
+	if m.MaxTextBytes < 1 || m.MaxCustomBytes < 1 {
+		p.Addf("max_text_bytes", "max_text_bytes and max_custom_bytes must be positive")
+	}
+	if m.MaxMentions < 1 {
+		p.Addf("max_mentions", "must be positive")
+	}
+	if m.RecallWindow < 0 || m.EditWindow < 0 {
+		p.Addf("recall_window", "recall_window and edit_window must not be negative")
+	}
+	return p.Err()
+}
+
+func (a Attributes) validate() error {
+	return veto.When(a.MaxCount < 1 || a.MaxKeyBytes < 1 || a.MaxValueBytes < 1,
+		veto.Fail("INVALID", "max_count, max_key_bytes and max_value_bytes must be positive"))
+}
+
+func (s Streams) validate() error {
+	var p veto.Collector
+	if s.IdleTimeout <= 0 || s.Sweep <= 0 || s.Retention <= 0 || s.MaxActive < 1 {
+		p.Addf("", "idle_timeout, sweep, retention and max_active must be positive")
+	}
+	checkRate(&p, "append", s.AppendRate, s.AppendWindow)
+	return p.Err()
+}
+
+func (s Search) validate() error {
+	if !s.Enabled {
+		return nil
+	}
+	var p veto.Collector
+	if s.Timeout <= 0 || s.Interval <= 0 {
+		p.Addf("timeout", "timeout and interval must be positive")
+	}
+	if s.BatchSize < 1 || s.BatchSize > 1000 {
+		p.Addf("batch_size", "must be 1 to 1000")
+	}
+	return p.Err()
+}
+
+func (f Filter) validate() error {
+	var p veto.Collector
+	switch f.Mode {
+	case filter.Mask, filter.Reject:
+		if len(f.Words) == 0 {
+			p.Addf("words", "must name word lists when the filter is on")
+		}
+	case filter.Off:
+	default:
+		p.Addf("mode", "must be mask, reject or off")
+	}
+	return p.Err()
+}
+
+func (l Limits) validate() error {
+	var p veto.Collector
+	checkRate(&p, "send", l.SendRate, l.SendWindow)
+	checkRate(&p, "typing", l.TypingRate, l.TypingWindow)
+	checkRate(&p, "search", l.SearchRate, l.SearchWindow)
+	return p.Err()
+}
+
+func (u Users) validate() error {
+	var p veto.Collector
+	if u.OnDelete != "remove" && u.OnDelete != "anonymize" {
+		p.Addf("on_delete", "must be remove or anonymize")
+	}
+	for i, prefix := range u.MachinePrefixes {
+		if prefix == "" || strings.ContainsFunc(prefix, unicode.IsSpace) {
+			p.Addf(at("machine_prefixes", i), "must be a prefix of IDs, without spaces")
 		}
 	}
-	return nil, errors.New("not base64")
+	return p.Err()
+}
+
+// httpURL parses an http or https URL with a host, and returns nil for
+// anything else.
+func httpURL(s string) *url.URL {
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" {
+		return nil
+	}
+	return u
 }
 
 // validToken reports whether s is a non-empty NATS subject token.
@@ -902,14 +951,4 @@ func validSubject(s string) bool {
 		}
 	}
 	return true
-}
-
-// loopback reports whether host is localhost or a loopback address, where
-// seal fetches keys over plain http without allow_http.
-func loopback(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-	ip, err := netip.ParseAddr(host)
-	return err == nil && ip.IsLoopback()
 }
