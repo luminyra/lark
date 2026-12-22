@@ -23,6 +23,7 @@ import (
 
 	"github.com/luminyra/beam/apns"
 	"github.com/luminyra/beam/fcm"
+	"github.com/luminyra/beam/platforms"
 	"github.com/luminyra/beam/wns"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/lark/internal/application/chats"
@@ -352,7 +353,7 @@ func TestSenders(t *testing.T) {
 	key := apns.Config{Topic: "com.example", TeamID: "ABCDE12345", KeyID: "ABCDE12345", Key: p8}
 	cfg := valid()
 	cfg.Apps = append(cfg.Apps, App{ID: "quiet"})
-	cfg.Apps[0].Push = AppPush{
+	cfg.Apps[0].Push = platforms.Config{
 		APNs: &key, APNsSandbox: &key, FCM: &fcm.Config{Credentials: string(credentials)},
 		WNS: &wns.Config{TenantID: "t", ClientID: "c", ClientSecret: "s"},
 	}
@@ -363,7 +364,7 @@ func TestSenders(t *testing.T) {
 	if len(senders) != 1 || senders["app"] == nil {
 		t.Fatalf("senders %v", senders)
 	}
-	for name, broken := range map[string]AppPush{
+	for name, broken := range map[string]platforms.Config{
 		"apns":         {APNs: &apns.Config{}},
 		"apns_sandbox": {APNsSandbox: &apns.Config{}},
 		"fcm":          {FCM: &fcm.Config{}},

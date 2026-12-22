@@ -21,9 +21,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/luminyra/beam/apns"
-	"github.com/luminyra/beam/fcm"
-	"github.com/luminyra/beam/wns"
+	"github.com/luminyra/beam/platforms"
 	"github.com/luminyra/cask"
 	"github.com/luminyra/codec/toml"
 	"github.com/luminyra/conf"
@@ -97,7 +95,7 @@ type App struct {
 	SecretKey string `toml:"secret_key" secret:"true"`
 	// Push sends the app's push notifications. Each provider is optional;
 	// tokens of a provider that is not set get none.
-	Push AppPush `toml:"push"`
+	Push platforms.Config `toml:"push"`
 	// DirectAccess is open, where pairs of users talk directly unless the
 	// app's backend denies them, or restricted, where they talk only once
 	// it allows them, with AdminService.SetDirectAccess. Empty is open.
@@ -137,17 +135,6 @@ func (a App) Policy() chats.AppPolicy {
 		p.NoDirectReceipts = true
 	}
 	return p
-}
-
-// AppPush configures the push services of an app.
-type AppPush struct {
-	// APNs sends to tokens of the production environment.
-	APNs *apns.Config `toml:"apns"`
-	// APNsSandbox sends to tokens of the sandbox environment, from builds
-	// with a development profile. Its development setting is forced on.
-	APNsSandbox *apns.Config `toml:"apns_sandbox"`
-	FCM         *fcm.Config  `toml:"fcm"`
-	WNS         *wns.Config  `toml:"wns"`
 }
 
 // Auth says who may call lark: users with ward's access tokens, and the
@@ -676,20 +663,8 @@ func (c *Config) Validate() error {
 		if a.SecretKey != "" && !strings.HasPrefix(a.SecretKey, "sk_") {
 			p.add(field+".secret_key", "must be a secret key that ward issued, starting with sk_")
 		}
-		push := a.Push
-		if push.APNs != nil {
-			p.check(field+".push.apns", push.APNs.Validate())
-		}
-		if push.APNsSandbox != nil {
-			p.check(field+".push.apns_sandbox", push.APNsSandbox.Validate())
-		}
-		if push.FCM != nil {
-			p.check(field+".push.fcm", push.FCM.Validate())
-		}
-		if push.WNS != nil {
-			p.check(field+".push.wns", push.WNS.Validate())
-		}
-		if (push.APNs != nil || push.APNsSandbox != nil || push.FCM != nil || push.WNS != nil) && a.SecretKey == "" {
+		p.check(field+".push", a.Push.Validate())
+		if a.Push.Configured() && a.SecretKey == "" {
 			p.add(field+".secret_key", "is required to read push tokens from ward")
 		}
 		if a.DirectAccess != "" && a.DirectAccess != "open" && a.DirectAccess != "restricted" {

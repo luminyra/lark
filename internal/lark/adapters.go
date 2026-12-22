@@ -6,10 +6,6 @@ import (
 	"log/slog"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers pgx
-	"github.com/luminyra/beam"
-	"github.com/luminyra/beam/apns"
-	"github.com/luminyra/beam/fcm"
-	"github.com/luminyra/beam/wns"
 	"github.com/luminyra/cask"
 	"github.com/luminyra/disc"
 	discovery "github.com/luminyra/disc/consul"
@@ -223,40 +219,14 @@ func verifierConfig(cfg Config) wardsdk.VerifierConfig {
 func newSenders(apps []App) (senders, error) {
 	out := senders{}
 	for _, a := range apps {
-		providers := map[string]beam.Sender{}
-		if c := a.Push.APNs; c != nil {
-			s, err := apns.New(*c)
-			if err != nil {
-				return nil, fmt.Errorf("app %s: apns: %w", a.ID, err)
-			}
-			providers["apns"] = s
+		if !a.Push.Configured() {
+			continue
 		}
-		if c := a.Push.APNsSandbox; c != nil {
-			sandbox := *c
-			sandbox.Development = true
-			s, err := apns.New(sandbox)
-			if err != nil {
-				return nil, fmt.Errorf("app %s: apns_sandbox: %w", a.ID, err)
-			}
-			providers["apns_sandbox"] = s
+		router, err := a.Push.Router()
+		if err != nil {
+			return nil, fmt.Errorf("app %s: %w", a.ID, err)
 		}
-		if c := a.Push.FCM; c != nil {
-			s, err := fcm.New(*c)
-			if err != nil {
-				return nil, fmt.Errorf("app %s: fcm: %w", a.ID, err)
-			}
-			providers["fcm"] = s
-		}
-		if c := a.Push.WNS; c != nil {
-			s, err := wns.New(*c)
-			if err != nil {
-				return nil, fmt.Errorf("app %s: wns: %w", a.ID, err)
-			}
-			providers["wns"] = s
-		}
-		if len(providers) > 0 {
-			out[a.ID] = &beam.Router{Senders: providers}
-		}
+		out[a.ID] = router
 	}
 	return out, nil
 }
