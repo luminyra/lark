@@ -34,6 +34,7 @@ import (
 	"github.com/luminyra/resil"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/srv"
+	"github.com/luminyra/tick"
 	"github.com/luminyra/trans/rest"
 	wardsdk "github.com/luminyra/ward/sdk"
 	"github.com/nats-io/nats.go/jetstream"
@@ -138,13 +139,18 @@ func registerService(c *ioc.Container) {
 		}
 		frames, pushes := newRelays(c)
 		ids := c.Need[*lazyIDs]()
+		jobs := &tick.Scheduler{Logger: logger}
+		jobs.Add(
+			tick.Job{Name: "housekeeping", Schedule: tick.Every(cfg.Sync.Housekeeping), Run: service.Housekeep},
+			tick.Job{Name: "streams", Schedule: tick.Every(cfg.Streams.Sweep), Run: func(ctx context.Context) error { return endIdleStreams(ctx, service) }},
+		)
 		lifecycle.Add(
 			srv.Hook("migrations", func(ctx context.Context) error { return db.Migrate(ctx, migrations.FS) }, nil),
 			srv.Hook("ids", func(ctx context.Context) error { return ids.start(ctx, cfg.IDs.Node, db, logger) }, ids.stop),
 			srv.Serve("delivery", frames),
 			srv.Serve("push", pushes),
-			srv.Worker("housekeeping", func(ctx context.Context) error { return housekeep(ctx, service, cfg.Sync.Housekeeping, logger) }),
-			srv.Worker("streams", func(ctx context.Context) error { return sweepStreams(ctx, service, cfg.Streams.Sweep, logger) }),
+			// A run that shutdown cuts short goes on with the next one.
+			srv.Hook("jobs", jobs.Start, func(context.Context) error { return jobs.Close() }),
 		)
 		if cfg.Search.Enabled {
 			lifecycle.Add(srv.Worker("search index", func(ctx context.Context) error {
@@ -274,26 +280,13 @@ func newRelays(c *ioc.Container) (frames, pushes *outbox.Relay) {
 	return frames, pushes
 }
 
-// sweepStreams ends the streams that their senders left idle, every
-// interval, a batch at a time until none is left.
-func sweepStreams(ctx context.Context, service *chats.Service, every time.Duration, logger *slog.Logger) error {
+// endIdleStreams ends the streams that their senders left idle, a batch at a
+// time until none is left.
+func endIdleStreams(ctx context.Context, service *chats.Service) error {
 	const batch = 100
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
 	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-			for {
-				n, err := service.ExpireStreams(ctx, batch)
-				if err != nil {
-					logger.WarnContext(ctx, "idle streams not ended", slog.Any("error", err))
-				}
-				if err != nil || n < batch {
-					break
-				}
-			}
+		if n, err := service.ExpireStreams(ctx, batch); err != nil || n < batch {
+			return err
 		}
 	}
 }
@@ -313,25 +306,7 @@ func indexMessages(ctx context.Context, index func(context.Context, int) (int, e
 		case n == batch:
 			wait = min(every, time.Since(start))
 		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(wait):
-		}
+		resil.Sleep(ctx, wait)
 	}
 	return nil
-}
-
-func housekeep(ctx context.Context, service *chats.Service, every time.Duration, logger *slog.Logger) error {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-			if err := service.Housekeep(ctx); err != nil {
-				logger.WarnContext(ctx, "change logs not trimmed", slog.Any("error", err))
-			}
-		}
-	}
 }
