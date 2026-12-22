@@ -2,7 +2,6 @@ package lark
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"math"
 	"net/http"
@@ -63,106 +62,41 @@ func allEvents(service *chats.Service) ward.Events {
 	return e
 }
 
-// subscription is what an events worker consumes.
-type subscription struct {
-	name    string
-	topic   string
-	group   string
-	events  ward.Events
-	newOnly bool
+// eventConsumers consume ward's user and session events, each through one
+// durable that all replicas share. While ward's stream is missing, lark serves
+// on without them.
+func eventConsumers(cfg WardEvents, js jetstream.JetStream, service *chats.Service, logger *slog.Logger) (srv.Component, error) {
+	users, err := eventConsumer(cfg, js, dovenats.Subscription{Topic: cfg.SubjectPrefix + ".user.>", Group: cfg.Group},
+		jetstream.DeliverAllPolicy, userEvents(service), time.Second, logger)
+	if err != nil {
+		return srv.Component{}, err
+	}
+	// A session that ended before the durable was made is moot.
+	sessions, err := eventConsumer(cfg, js, dovenats.Subscription{Topic: cfg.SubjectPrefix + ".session.>", Group: cfg.Group + "-sessions-v2"},
+		jetstream.DeliverNewPolicy, sessionEvents(service), time.Second, logger)
+	if err != nil {
+		return srv.Component{}, err
+	}
+	return srv.Together(srv.Serve("ward-user-events", users), srv.Serve("ward-session-events", sessions)), nil
 }
 
-// eventWorkers share one durable per subject across all replicas.
-func eventWorkers(cfg WardEvents, js jetstream.JetStream, service *chats.Service, logger *slog.Logger) []srv.Component {
-	subs := []subscription{
-		{name: "ward-user-events", topic: cfg.SubjectPrefix + ".user.>", group: cfg.Group, events: userEvents(service)},
-		{name: "ward-session-events", topic: cfg.SubjectPrefix + ".session.>", group: cfg.Group + "-sessions-v2", newOnly: true, events: sessionEvents(service)},
+// eventConsumer gives the events of sub to events, and those that fail again
+// after delay, then ever later.
+func eventConsumer(cfg WardEvents, js jetstream.JetStream, sub dovenats.Subscription, from jetstream.DeliverPolicy, events ward.Events, delay time.Duration, logger *slog.Logger) (*dove.Consumer, error) {
+	logger = logger.With(slog.String("source", "ward events"), slog.String("subject", sub.Topic))
+	src, err := dovenats.NewSubscriber(dovenats.Config{
+		JS: js, Stream: cfg.Stream, Consumer: func(c *jetstream.ConsumerConfig) { c.DeliverPolicy = from },
+	}, sub, dovenats.SubscriberOptions{Logger: logger})
+	if err != nil {
+		return nil, err
 	}
-	var out []srv.Component
-	for _, s := range subs {
-		w := &eventWorker{stream: cfg.Stream, js: js, sub: s, logger: logger, retry: time.Second, maxRetry: 30 * time.Second}
-		out = append(out, srv.Worker(s.name, w.run))
-	}
-	return out
-}
-
-type eventWorker struct {
-	stream          string
-	js              jetstream.JetStream
-	sub             subscription
-	logger          *slog.Logger
-	retry, maxRetry time.Duration
-}
-
-// run consumes until ctx ends. When the consumer stops, such as because the
-// stream was deleted, it subscribes again: lark serves on without the events.
-func (w *eventWorker) run(ctx context.Context) error {
-	delay := w.retry
-	for {
-		started := time.Now()
-		err := w.consume(ctx)
-		if ctx.Err() != nil {
-			return err
-		}
-		if time.Since(started) > w.maxRetry {
-			delay = w.retry // It worked for a while.
-		}
-		w.logger.Error("ward's events consumer stopped; subscribing again", slog.String("stream", w.stream), slog.String("subject", w.sub.topic), slog.Duration("in", delay), slog.Any("error", err))
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(delay):
-		}
-		delay = min(2*delay, w.maxRetry)
-	}
-}
-
-// consume subscribes once ward's stream exists, which ward creates when it
-// first starts with NATS, then consumes until ctx ends or the consumer stops.
-func (w *eventWorker) consume(ctx context.Context) error {
-	cfg := dovenats.Config{JS: w.js, Stream: w.stream}
-	if w.sub.newOnly {
-		cfg.Consumer = func(c *jetstream.ConsumerConfig) { c.DeliverPolicy = jetstream.DeliverNewPolicy }
-	}
-	delay := w.retry
-	var src *dovenats.Source
-	for {
-		var err error
-		if src, err = dovenats.NewSubscription(cfg, dovenats.Subscription{Topic: w.sub.topic, Group: w.sub.group}); err == nil {
-			break
-		}
-		w.logger.Warn("ward's events not subscribed yet; retrying", slog.String("stream", w.stream), slog.String("subject", w.sub.topic), slog.Any("error", err))
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(delay):
-		}
-		delay = min(2*delay, w.maxRetry)
-	}
-	consumer := ward.NewConsumer(src, w.sub.events, dove.ConsumerConfig{
-		Concurrency: 4, Logger: w.logger,
+	return ward.NewConsumer(src, events, dove.ConsumerConfig{
+		Concurrency: 4, Logger: logger,
 		// An event is never given up while its handling fails, such as
 		// through an outage of the database: a lost one would keep a deleted
 		// user in their conversations. One that is not JSON is dropped.
-		MaxAttempts: math.MaxInt32, Backoff: resil.Retry{Delay: w.retry, MaxDelay: 5 * time.Minute, Jitter: 0.2},
-	})
-	if err := consumer.Start(ctx); err != nil {
-		_ = src.Close()
-		return err
-	}
-	w.logger.Info("consuming ward's events", slog.String("stream", w.stream), slog.String("subject", w.sub.topic), slog.String("group", w.sub.group))
-	done := make(chan error, 1)
-	go func() { done <- consumer.Wait() }()
-	select {
-	case err := <-done:
-		_ = consumer.Close()
-		return err
-	case <-ctx.Done():
-	}
-	stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-	err := consumer.Shutdown(stop)
-	return errors.Join(err, consumer.Close())
+		MaxAttempts: math.MaxInt32, Backoff: resil.Retry{Delay: delay, MaxDelay: 5 * time.Minute, Jitter: 0.2},
+	}), nil
 }
 
 // webhook serves ward's webhooks with the secrets of the latest

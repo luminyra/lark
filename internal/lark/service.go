@@ -155,7 +155,11 @@ func registerService(c *ioc.Container) {
 			lifecycle.Add(srv.Serve("events", newEventRelay(c)))
 		}
 		if !cfg.Ward.Events.Disabled {
-			lifecycle.Add(eventWorkers(cfg.Ward.Events, c.Need[jetstream.JetStream](), service, logger)...)
+			consumers, err := eventConsumers(cfg.Ward.Events, c.Need[jetstream.JetStream](), service, logger)
+			if err != nil {
+				return nil, fmt.Errorf("ward.events: %w", err)
+			}
+			lifecycle.Add(consumers)
 		}
 		lifecycle.Add(
 			srv.Serve("socket", responder),
