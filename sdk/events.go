@@ -1,9 +1,6 @@
 package lark
 
 import (
-	"context"
-	"errors"
-
 	"github.com/luminyra/dove"
 	"github.com/luminyra/lark/event"
 )
@@ -16,13 +13,7 @@ type Events = event.Handlers
 // message ID is the event's ID. A body that is not an event can never be
 // handled, so its error is marked dove.Permanent.
 func Dove(e Events) dove.Handler {
-	return func(ctx context.Context, m dove.Message) error {
-		err := e.Handle(ctx, m.ID, m.Payload)
-		if errors.Is(err, event.ErrMalformed) {
-			return dove.Permanent(err)
-		}
-		return err
-	}
+	return dove.EventHandler(e.Handle, event.ErrMalformed)
 }
 
 // NewConsumer returns a consumer that gives the events of src to e, such as

@@ -3,38 +3,23 @@
 // an edit, a recall or a reaction, when its members change, and when it is created,
 // renamed or disbanded.
 //
-// It imports nothing but the standard library, so that any service can
-// decode lark's events. Handlers gives each event to a function of its
-// type; Decode and TypeOf decode a body by hand.
+// It depends on the standard library and github.com/luminyra/dove/envelope
+// alone, which itself needs no other module, so that any service can decode
+// lark's events. Handlers gives each event to a function of its type; Decode
+// and TypeOf decode a body by hand.
 package event
 
 import (
+	"cmp"
 	"slices"
-	"strings"
 	"time"
+
+	"github.com/luminyra/dove/envelope"
 )
 
 // Type says what an event tells of. lark may add types, which a receiver
 // acknowledges and ignores.
-type Type string
-
-// Matches reports whether t is one that pattern names: the type itself, a
-// prefix ending in "*", such as "message.*", or "*" for every type.
-func (t Type) Matches(pattern string) bool {
-	if prefix, ok := strings.CutSuffix(pattern, "*"); ok {
-		return strings.HasPrefix(string(t), prefix)
-	}
-	return string(t) == pattern
-}
-
-// MatchesAny reports whether t matches one of patterns, or patterns is
-// empty, which takes every type.
-func (t Type) MatchesAny(patterns []string) bool {
-	if len(patterns) == 0 {
-		return true
-	}
-	return slices.ContainsFunc(patterns, t.Matches)
-}
+type Type = envelope.Type
 
 // The types of event.
 const (
@@ -91,7 +76,7 @@ const DefaultSubjectPrefix = "lark.events"
 // lark.events.<app>.message.created. An empty prefix means
 // DefaultSubjectPrefix.
 func Subject(prefix, app string, t Type) string {
-	return orDefault(prefix) + "." + app + "." + string(t)
+	return envelope.Subject(cmp.Or(prefix, DefaultSubjectPrefix), app, t)
 }
 
 // Subjects returns the NATS subject filter of every event of app under
@@ -99,17 +84,7 @@ func Subject(prefix, app string, t Type) string {
 // prefix and ".>". Filter on Subject(prefix, app, t) for one type alone, or
 // a pattern such as lark.events.<app>.message.> for some.
 func Subjects(prefix, app string) string {
-	if app == "" {
-		return orDefault(prefix) + ".>"
-	}
-	return orDefault(prefix) + "." + app + ".>"
-}
-
-func orDefault(prefix string) string {
-	if prefix == "" {
-		return DefaultSubjectPrefix
-	}
-	return prefix
+	return envelope.Subjects(cmp.Or(prefix, DefaultSubjectPrefix), app)
 }
 
 // The headers of an event published to NATS, besides dove's envelope:
@@ -124,17 +99,11 @@ const (
 	HeaderConversation = "Lark-Conversation-Id"
 )
 
-// Message is the body of an event, whose Data is that of its Type.
-type Message[D any] struct {
-	// ID identifies the event: the Dove-Id header of the NATS message. A
-	// redelivery, or a publication repeated after a crash, carries the same
-	// ID, so use it to drop an event already handled. It is not part of the
-	// body.
-	ID        string    `json:"-"`
-	Type      Type      `json:"type"`
-	Timestamp time.Time `json:"timestamp"`
-	Data      D         `json:"data"`
-}
+// Message is the body of an event, whose Data is that of its Type. Its ID,
+// the Dove-Id header of the NATS message, identifies the event: a
+// redelivery, or a publication repeated after a crash, carries the same ID,
+// so use it to drop an event already handled. It is not part of the body.
+type Message[D any] = envelope.Message[D]
 
 // ConversationType says who talks in a conversation.
 type ConversationType string

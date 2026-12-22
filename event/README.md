@@ -6,7 +6,7 @@ What [lark](https://github.com/luminyra/lark) tells other backends of: the types
 go get github.com/luminyra/lark/event
 ```
 
-The module imports nothing but the standard library, so any service can decode lark's events without lark's gRPC contract.
+The module depends on the standard library and [`dove/envelope`](https://github.com/luminyra/dove), which itself needs no other module, so any service can decode lark's events without lark's gRPC contract.
 
 | Type | Data |
 |---|---|
