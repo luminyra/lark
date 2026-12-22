@@ -192,7 +192,7 @@ func registerService(c *ioc.Container) {
 // callers with ward's access tokens or a gateway's signed identity.
 func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
-	auth := rpc.Auth{Apps: cfg.AppIDs(), Verifier: c.Need[*wardsdk.Verifier](), Gateway: len(cfg.Auth.GatewaySecrets) > 0}
+	auth := rpc.Auth{Apps: cfg.AppIDs(), Verifier: c.Need[*wardsdk.Verifier]()}
 	if keys := cfg.AdminKeys(); len(keys) > 0 {
 		admins, err := seal.NewAPIKeyVerifier(seal.APIKeyConfig{Prefix: rpc.AdminKeyPrefix, Bearer: true, CacheTTL: -1, Store: seal.StaticAPIKeys(keys...)})
 		if err != nil {
@@ -203,7 +203,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	server := rest.NewServer(rest.ServerOptions{
 		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
 		Middleware:      rpc.Middleware(auth, logger),
-		Gateway:         rest.Options{ForwardHeaders: rpc.IdentityHeaders},
+		Gateway:         rest.Options{ForwardHeaders: wardsdk.GatewayHeaders},
 		Ready:           lifecycle.ReadyHandler(),
 		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),
 		TrustedProxies:  cfg.HTTP.TrustedProxies,
