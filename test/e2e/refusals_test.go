@@ -16,7 +16,7 @@ import (
 // TestStrangersAreRefused calls every method as a user who is not a member,
 // over both transports.
 func TestStrangersAreRefused(t *testing.T) {
-	e := start(t, settings{})
+	e := start(t, settings{extra: "[search]\nenabled = true\n"})
 	g := e.group("alice", "bob")
 	id := g.GetConversationId()
 	p := func(format string, args ...any) string {
@@ -29,6 +29,7 @@ func TestStrangersAreRefused(t *testing.T) {
 	}{
 		{http.MethodPost, p("/messages"), &chatv1.SendMessageRequest{ClientMsgId: "1", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "x"}},
 		{http.MethodGet, p("/messages"), nil},
+		{http.MethodPost, p("/messages:search"), &chatv1.SearchMessagesRequest{Query: "x"}},
 		{http.MethodPost, p(":markRead"), &chatv1.MarkReadRequest{}},
 		{http.MethodPost, p(":typing"), &chatv1.TypingRequest{}},
 		{http.MethodPost, "/v1/sync", &chatv1.SyncRequest{Cursor: "x"}},
@@ -66,6 +67,7 @@ func TestStrangersAreRefused(t *testing.T) {
 		chatv1.Command_COMMAND_TYPING:             &chatv1.TypingRequest{ConversationId: id},
 		chatv1.Command_COMMAND_SYNC:               &chatv1.SyncRequest{Cursor: "x"},
 		chatv1.Command_COMMAND_PULL_MESSAGES:      &chatv1.PullMessagesRequest{ConversationId: id},
+		chatv1.Command_COMMAND_SEARCH_MESSAGES:    &chatv1.SearchMessagesRequest{ConversationId: id, Query: "x"},
 		chatv1.Command_COMMAND_RECALL_MESSAGE:     &chatv1.RecallMessageRequest{ConversationId: id, Seq: 1},
 		chatv1.Command_COMMAND_EDIT_MESSAGE:       &chatv1.EditMessageRequest{ConversationId: id, Seq: 1, Text: "x"},
 		chatv1.Command_COMMAND_SET_MEMBER_SILENCE: &chatv1.SetMemberSilenceRequest{ConversationId: id, UserId: "bob", Clear: true},

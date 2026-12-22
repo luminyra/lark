@@ -1,5 +1,5 @@
 // Package meter holds lark's metrics: messages sent, the fan-out of
-// deliveries, the results of push notifications and the duration of syncs.
+// deliveries, the results of push notifications and the duration of syncs and searches.
 package meter
 
 import (
@@ -22,6 +22,7 @@ type Metrics struct {
 	push       metric.Int64Counter
 	skipped    metric.Int64Counter
 	sync       metric.Float64Histogram
+	search     metric.Float64Histogram
 }
 
 // New registers the instruments with mp, nil for none.
@@ -44,6 +45,9 @@ func New(mp metric.MeterProvider) *Metrics {
 		metric.WithDescription("Recipients of a message who got no push notification, by reason: online, muted, machine, no_targets or stale."))
 	m.sync, _ = meter.Float64Histogram("lark.sync.duration", metric.WithUnit("s"),
 		metric.WithDescription("Duration of syncs by transport and result."),
+		metric.WithExplicitBucketBoundaries(0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5))
+	m.search, _ = meter.Float64Histogram("lark.search.duration", metric.WithUnit("s"),
+		metric.WithDescription("Duration of message searches by transport and result."),
 		metric.WithExplicitBucketBoundaries(0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5))
 	return m
 }
@@ -88,12 +92,22 @@ func (m *Metrics) Skipped(ctx context.Context, reason string, n int) {
 
 // Sync records the duration of a sync.
 func (m *Metrics) Sync(ctx context.Context, transport string, d time.Duration, err error) {
-	if m == nil {
-		return
+	if m != nil {
+		duration(ctx, m.sync, transport, d, err)
 	}
+}
+
+// Search records the duration of a search.
+func (m *Metrics) Search(ctx context.Context, transport string, d time.Duration, err error) {
+	if m != nil {
+		duration(ctx, m.search, transport, d, err)
+	}
+}
+
+func duration(ctx context.Context, h metric.Float64Histogram, transport string, d time.Duration, err error) {
 	result := "ok"
 	if err != nil {
 		result = "error"
 	}
-	m.sync.Record(ctx, d.Seconds(), metric.WithAttributes(attribute.String("transport", transport), attribute.String("result", result)))
+	h.Record(ctx, d.Seconds(), metric.WithAttributes(attribute.String("transport", transport), attribute.String("result", result)))
 }

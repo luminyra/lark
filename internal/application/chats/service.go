@@ -52,6 +52,10 @@ type Options struct {
 	Attributes chat.AttributeLimits
 	// Streams are the rules of streams.
 	Streams StreamRules
+	// Search are the rules of searching messages.
+	Search SearchRules
+	// SearchLimit bounds how often a user searches; nil does not.
+	SearchLimit Limiter
 	// AppendLimit bounds how often a user appends to streams; nil does
 	// not.
 	AppendLimit Limiter
@@ -125,6 +129,14 @@ type StreamRules struct {
 	MaxActive int
 }
 
+// SearchRules are the operator's rules of searching messages.
+type SearchRules struct {
+	// Enabled turns it on; the Store must index what it writes then.
+	Enabled bool
+	// Timeout ends a search that takes longer.
+	Timeout time.Duration
+}
+
 // Service runs lark's use cases. Its methods are what the transports
 // call: those that write run the commands of commands.go, and reads read
 // the Store.
@@ -151,6 +163,7 @@ func New(o Options) (*Service, error) {
 	o.Streams.IdleTimeout = cmp.Or(o.Streams.IdleTimeout, time.Minute)
 	o.Streams.Retention = cmp.Or(o.Streams.Retention, time.Hour)
 	o.Streams.MaxActive = cmp.Or(o.Streams.MaxActive, 4)
+	o.Search.Timeout = cmp.Or(o.Search.Timeout, 3*time.Second)
 	if o.Now == nil {
 		o.Now = time.Now
 	}

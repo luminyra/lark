@@ -38,6 +38,22 @@ service ChatService {
     option (trans.v1.access) = {};
   }
 
+  // SearchMessages finds the messages that contain every word of a query
+  // among those the caller may read, the newest first: in all of their
+  // conversations, or in one. It fails with LARK_SEARCH_UNAVAILABLE unless
+  // search.enabled is set. Also over pier.
+  rpc SearchMessages(SearchMessagesRequest) returns (SearchMessagesResponse) {
+    option (google.api.http) = {
+      post: "/v1/messages:search"
+      body: "*"
+      additional_bindings {
+        post: "/v1/conversations/{conversation_id}/messages:search"
+        body: "*"
+      }
+    };
+    option (trans.v1.access) = {};
+  }
+
   // MarkRead moves the caller's read position forward. Also over pier.
   rpc MarkRead(MarkReadRequest) returns (MarkReadResponse) {
     option (google.api.http) = {
@@ -393,6 +409,67 @@ message PullMessagesResponse {
   int64 max_seq = 2;
   // More messages lie beyond the last one in the direction asked for.
   bool has_more = 3;
+}
+
+message SearchMessagesRequest {
+  // The words to find, at most 200 characters. A message matches when its
+  // text, caption, file name and fallback text together have every word, in
+  // any order. A run of Chinese, Japanese or Korean
+  // characters must appear as it is written. Case, accents, full-width
+  // forms and English plurals make no difference; everything but letters
+  // and digits separates words.
+  string query = 1;
+  // Search this conversation alone, or, with 0, all of the caller's.
+  int64 conversation_id = 2;
+  // Find only the messages of this sender.
+  string sender_id = 3;
+  // Find only messages of these kinds, TEXT to CUSTOM; empty finds all of
+  // them.
+  repeated MessageKind kinds = 4;
+  // Find only messages sent at or after start_time and before end_time.
+  google.protobuf.Timestamp start_time = 5;
+  google.protobuf.Timestamp end_time = 6;
+  // At most 50; 0 means 20.
+  int32 page_size = 7;
+  // From the previous page. Page tokens hold no query: pass the same
+  // request with each.
+  string page_token = 8;
+}
+
+message SearchMessagesResponse {
+  // The newest first, by message_id.
+  repeated SearchHit hits = 1;
+  string next_page_token = 2;
+}
+
+// SearchHit is a message that matches, as it reads now, edits included.
+message SearchHit {
+  Message message = 1;
+  // Where the words are, in the order of the fields and of their text, not
+  // overlapping.
+  repeated Highlight highlights = 2;
+}
+
+// SearchField is a text of a message that SearchMessages reads.
+enum SearchField {
+  SEARCH_FIELD_UNSPECIFIED = 0;
+  // Message.text.
+  SEARCH_FIELD_TEXT = 1;
+  // Attachment.caption.
+  SEARCH_FIELD_CAPTION = 2;
+  // Attachment.name.
+  SEARCH_FIELD_FILE_NAME = 3;
+  // Custom.fallback_text.
+  SEARCH_FIELD_FALLBACK_TEXT = 4;
+}
+
+// Highlight is a matched range of a field: from start, inclusive, to end,
+// exclusive, in UTF-16 code units, which strings of Dart, JavaScript, Java
+// and Kotlin are indexed by.
+message Highlight {
+  SearchField field = 1;
+  int32 start = 2;
+  int32 end = 3;
 }
 
 message MarkReadRequest {

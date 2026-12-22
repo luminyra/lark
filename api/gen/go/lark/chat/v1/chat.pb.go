@@ -78,6 +78,66 @@ func (Direction) EnumDescriptor() ([]byte, []int) {
 	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{0}
 }
 
+// SearchField is a text of a message that SearchMessages reads.
+type SearchField int32
+
+const (
+	SearchField_SEARCH_FIELD_UNSPECIFIED SearchField = 0
+	// Message.text.
+	SearchField_SEARCH_FIELD_TEXT SearchField = 1
+	// Attachment.caption.
+	SearchField_SEARCH_FIELD_CAPTION SearchField = 2
+	// Attachment.name.
+	SearchField_SEARCH_FIELD_FILE_NAME SearchField = 3
+	// Custom.fallback_text.
+	SearchField_SEARCH_FIELD_FALLBACK_TEXT SearchField = 4
+)
+
+// Enum value maps for SearchField.
+var (
+	SearchField_name = map[int32]string{
+		0: "SEARCH_FIELD_UNSPECIFIED",
+		1: "SEARCH_FIELD_TEXT",
+		2: "SEARCH_FIELD_CAPTION",
+		3: "SEARCH_FIELD_FILE_NAME",
+		4: "SEARCH_FIELD_FALLBACK_TEXT",
+	}
+	SearchField_value = map[string]int32{
+		"SEARCH_FIELD_UNSPECIFIED":   0,
+		"SEARCH_FIELD_TEXT":          1,
+		"SEARCH_FIELD_CAPTION":       2,
+		"SEARCH_FIELD_FILE_NAME":     3,
+		"SEARCH_FIELD_FALLBACK_TEXT": 4,
+	}
+)
+
+func (x SearchField) Enum() *SearchField {
+	p := new(SearchField)
+	*p = x
+	return p
+}
+
+func (x SearchField) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SearchField) Descriptor() protoreflect.EnumDescriptor {
+	return file_lark_chat_v1_chat_proto_enumTypes[1].Descriptor()
+}
+
+func (SearchField) Type() protoreflect.EnumType {
+	return &file_lark_chat_v1_chat_proto_enumTypes[1]
+}
+
+func (x SearchField) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SearchField.Descriptor instead.
+func (SearchField) EnumDescriptor() ([]byte, []int) {
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{1}
+}
+
 // ConversationOrder is the order of ListConversations.
 type ConversationOrder int32
 
@@ -112,11 +172,11 @@ func (x ConversationOrder) String() string {
 }
 
 func (ConversationOrder) Descriptor() protoreflect.EnumDescriptor {
-	return file_lark_chat_v1_chat_proto_enumTypes[1].Descriptor()
+	return file_lark_chat_v1_chat_proto_enumTypes[2].Descriptor()
 }
 
 func (ConversationOrder) Type() protoreflect.EnumType {
-	return &file_lark_chat_v1_chat_proto_enumTypes[1]
+	return &file_lark_chat_v1_chat_proto_enumTypes[2]
 }
 
 func (x ConversationOrder) Number() protoreflect.EnumNumber {
@@ -125,7 +185,7 @@ func (x ConversationOrder) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ConversationOrder.Descriptor instead.
 func (ConversationOrder) EnumDescriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{1}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{2}
 }
 
 // UploadMethod is how the client uploads.
@@ -165,11 +225,11 @@ func (x UploadMethod) String() string {
 }
 
 func (UploadMethod) Descriptor() protoreflect.EnumDescriptor {
-	return file_lark_chat_v1_chat_proto_enumTypes[2].Descriptor()
+	return file_lark_chat_v1_chat_proto_enumTypes[3].Descriptor()
 }
 
 func (UploadMethod) Type() protoreflect.EnumType {
-	return &file_lark_chat_v1_chat_proto_enumTypes[2]
+	return &file_lark_chat_v1_chat_proto_enumTypes[3]
 }
 
 func (x UploadMethod) Number() protoreflect.EnumNumber {
@@ -178,7 +238,7 @@ func (x UploadMethod) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use UploadMethod.Descriptor instead.
 func (UploadMethod) EnumDescriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{2}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{3}
 }
 
 type SendMessageRequest struct {
@@ -495,6 +555,291 @@ func (x *PullMessagesResponse) GetHasMore() bool {
 	return false
 }
 
+type SearchMessagesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The words to find, at most 200 characters. A message matches when its
+	// text, caption, file name and fallback text together have every word, in
+	// any order. A run of Chinese, Japanese or Korean
+	// characters must appear as it is written. Case, accents, full-width
+	// forms and English plurals make no difference; everything but letters
+	// and digits separates words.
+	Query string `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
+	// Search this conversation alone, or, with 0, all of the caller's.
+	ConversationId int64 `protobuf:"varint,2,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	// Find only the messages of this sender.
+	SenderId string `protobuf:"bytes,3,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"`
+	// Find only messages of these kinds, TEXT to CUSTOM; empty finds all of
+	// them.
+	Kinds []MessageKind `protobuf:"varint,4,rep,packed,name=kinds,proto3,enum=lark.chat.v1.MessageKind" json:"kinds,omitempty"`
+	// Find only messages sent at or after start_time and before end_time.
+	StartTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
+	EndTime   *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
+	// At most 50; 0 means 20.
+	PageSize int32 `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// From the previous page. Page tokens hold no query: pass the same
+	// request with each.
+	PageToken     string `protobuf:"bytes,8,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchMessagesRequest) Reset() {
+	*x = SearchMessagesRequest{}
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchMessagesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchMessagesRequest) ProtoMessage() {}
+
+func (x *SearchMessagesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchMessagesRequest.ProtoReflect.Descriptor instead.
+func (*SearchMessagesRequest) Descriptor() ([]byte, []int) {
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *SearchMessagesRequest) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *SearchMessagesRequest) GetConversationId() int64 {
+	if x != nil {
+		return x.ConversationId
+	}
+	return 0
+}
+
+func (x *SearchMessagesRequest) GetSenderId() string {
+	if x != nil {
+		return x.SenderId
+	}
+	return ""
+}
+
+func (x *SearchMessagesRequest) GetKinds() []MessageKind {
+	if x != nil {
+		return x.Kinds
+	}
+	return nil
+}
+
+func (x *SearchMessagesRequest) GetStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartTime
+	}
+	return nil
+}
+
+func (x *SearchMessagesRequest) GetEndTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EndTime
+	}
+	return nil
+}
+
+func (x *SearchMessagesRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *SearchMessagesRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type SearchMessagesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The newest first, by message_id.
+	Hits          []*SearchHit `protobuf:"bytes,1,rep,name=hits,proto3" json:"hits,omitempty"`
+	NextPageToken string       `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchMessagesResponse) Reset() {
+	*x = SearchMessagesResponse{}
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchMessagesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchMessagesResponse) ProtoMessage() {}
+
+func (x *SearchMessagesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchMessagesResponse.ProtoReflect.Descriptor instead.
+func (*SearchMessagesResponse) Descriptor() ([]byte, []int) {
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *SearchMessagesResponse) GetHits() []*SearchHit {
+	if x != nil {
+		return x.Hits
+	}
+	return nil
+}
+
+func (x *SearchMessagesResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+// SearchHit is a message that matches, as it reads now, edits included.
+type SearchHit struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Message *Message               `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
+	// Where the words are, in the order of the fields and of their text, not
+	// overlapping.
+	Highlights    []*Highlight `protobuf:"bytes,2,rep,name=highlights,proto3" json:"highlights,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchHit) Reset() {
+	*x = SearchHit{}
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchHit) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchHit) ProtoMessage() {}
+
+func (x *SearchHit) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchHit.ProtoReflect.Descriptor instead.
+func (*SearchHit) Descriptor() ([]byte, []int) {
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SearchHit) GetMessage() *Message {
+	if x != nil {
+		return x.Message
+	}
+	return nil
+}
+
+func (x *SearchHit) GetHighlights() []*Highlight {
+	if x != nil {
+		return x.Highlights
+	}
+	return nil
+}
+
+// Highlight is a matched range of a field: from start, inclusive, to end,
+// exclusive, in UTF-16 code units, which strings of Dart, JavaScript, Java
+// and Kotlin are indexed by.
+type Highlight struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Field         SearchField            `protobuf:"varint,1,opt,name=field,proto3,enum=lark.chat.v1.SearchField" json:"field,omitempty"`
+	Start         int32                  `protobuf:"varint,2,opt,name=start,proto3" json:"start,omitempty"`
+	End           int32                  `protobuf:"varint,3,opt,name=end,proto3" json:"end,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Highlight) Reset() {
+	*x = Highlight{}
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Highlight) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Highlight) ProtoMessage() {}
+
+func (x *Highlight) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Highlight.ProtoReflect.Descriptor instead.
+func (*Highlight) Descriptor() ([]byte, []int) {
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *Highlight) GetField() SearchField {
+	if x != nil {
+		return x.Field
+	}
+	return SearchField_SEARCH_FIELD_UNSPECIFIED
+}
+
+func (x *Highlight) GetStart() int32 {
+	if x != nil {
+		return x.Start
+	}
+	return 0
+}
+
+func (x *Highlight) GetEnd() int32 {
+	if x != nil {
+		return x.End
+	}
+	return 0
+}
+
 type MarkReadRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	ConversationId int64                  `protobuf:"varint,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
@@ -506,7 +851,7 @@ type MarkReadRequest struct {
 
 func (x *MarkReadRequest) Reset() {
 	*x = MarkReadRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[4]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -518,7 +863,7 @@ func (x *MarkReadRequest) String() string {
 func (*MarkReadRequest) ProtoMessage() {}
 
 func (x *MarkReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[4]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -531,7 +876,7 @@ func (x *MarkReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkReadRequest.ProtoReflect.Descriptor instead.
 func (*MarkReadRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{4}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *MarkReadRequest) GetConversationId() int64 {
@@ -558,7 +903,7 @@ type MarkReadResponse struct {
 
 func (x *MarkReadResponse) Reset() {
 	*x = MarkReadResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[5]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -570,7 +915,7 @@ func (x *MarkReadResponse) String() string {
 func (*MarkReadResponse) ProtoMessage() {}
 
 func (x *MarkReadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[5]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -583,7 +928,7 @@ func (x *MarkReadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkReadResponse.ProtoReflect.Descriptor instead.
 func (*MarkReadResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{5}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *MarkReadResponse) GetReadSeq() int64 {
@@ -611,7 +956,7 @@ type ClearHistoryRequest struct {
 
 func (x *ClearHistoryRequest) Reset() {
 	*x = ClearHistoryRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[6]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -623,7 +968,7 @@ func (x *ClearHistoryRequest) String() string {
 func (*ClearHistoryRequest) ProtoMessage() {}
 
 func (x *ClearHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[6]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -636,7 +981,7 @@ func (x *ClearHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearHistoryRequest.ProtoReflect.Descriptor instead.
 func (*ClearHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{6}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ClearHistoryRequest) GetConversationId() int64 {
@@ -664,7 +1009,7 @@ type ClearHistoryResponse struct {
 
 func (x *ClearHistoryResponse) Reset() {
 	*x = ClearHistoryResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[7]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -676,7 +1021,7 @@ func (x *ClearHistoryResponse) String() string {
 func (*ClearHistoryResponse) ProtoMessage() {}
 
 func (x *ClearHistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[7]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -689,7 +1034,7 @@ func (x *ClearHistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearHistoryResponse.ProtoReflect.Descriptor instead.
 func (*ClearHistoryResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{7}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ClearHistoryResponse) GetClearedThrough() int64 {
@@ -724,7 +1069,7 @@ type TypingRequest struct {
 
 func (x *TypingRequest) Reset() {
 	*x = TypingRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[8]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -736,7 +1081,7 @@ func (x *TypingRequest) String() string {
 func (*TypingRequest) ProtoMessage() {}
 
 func (x *TypingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[8]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -749,7 +1094,7 @@ func (x *TypingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TypingRequest.ProtoReflect.Descriptor instead.
 func (*TypingRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{8}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *TypingRequest) GetConversationId() int64 {
@@ -774,7 +1119,7 @@ type TypingResponse struct {
 
 func (x *TypingResponse) Reset() {
 	*x = TypingResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[9]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -786,7 +1131,7 @@ func (x *TypingResponse) String() string {
 func (*TypingResponse) ProtoMessage() {}
 
 func (x *TypingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[9]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -799,7 +1144,7 @@ func (x *TypingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TypingResponse.ProtoReflect.Descriptor instead.
 func (*TypingResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{9}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{13}
 }
 
 type SyncRequest struct {
@@ -814,7 +1159,7 @@ type SyncRequest struct {
 
 func (x *SyncRequest) Reset() {
 	*x = SyncRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[10]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -826,7 +1171,7 @@ func (x *SyncRequest) String() string {
 func (*SyncRequest) ProtoMessage() {}
 
 func (x *SyncRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[10]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -839,7 +1184,7 @@ func (x *SyncRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncRequest.ProtoReflect.Descriptor instead.
 func (*SyncRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{10}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SyncRequest) GetCursor() string {
@@ -873,7 +1218,7 @@ type SyncResponse struct {
 
 func (x *SyncResponse) Reset() {
 	*x = SyncResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[11]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -885,7 +1230,7 @@ func (x *SyncResponse) String() string {
 func (*SyncResponse) ProtoMessage() {}
 
 func (x *SyncResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[11]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -898,7 +1243,7 @@ func (x *SyncResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncResponse.ProtoReflect.Descriptor instead.
 func (*SyncResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{11}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SyncResponse) GetChanges() []*Change {
@@ -939,7 +1284,7 @@ type RecallMessageRequest struct {
 
 func (x *RecallMessageRequest) Reset() {
 	*x = RecallMessageRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[12]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -951,7 +1296,7 @@ func (x *RecallMessageRequest) String() string {
 func (*RecallMessageRequest) ProtoMessage() {}
 
 func (x *RecallMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[12]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -964,7 +1309,7 @@ func (x *RecallMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecallMessageRequest.ProtoReflect.Descriptor instead.
 func (*RecallMessageRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{12}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RecallMessageRequest) GetConversationId() int64 {
@@ -991,7 +1336,7 @@ type RecallMessageResponse struct {
 
 func (x *RecallMessageResponse) Reset() {
 	*x = RecallMessageResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[13]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1003,7 +1348,7 @@ func (x *RecallMessageResponse) String() string {
 func (*RecallMessageResponse) ProtoMessage() {}
 
 func (x *RecallMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[13]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1016,7 +1361,7 @@ func (x *RecallMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecallMessageResponse.ProtoReflect.Descriptor instead.
 func (*RecallMessageResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{13}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RecallMessageResponse) GetEvent() *Message {
@@ -1042,7 +1387,7 @@ type EditMessageRequest struct {
 
 func (x *EditMessageRequest) Reset() {
 	*x = EditMessageRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[14]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1054,7 +1399,7 @@ func (x *EditMessageRequest) String() string {
 func (*EditMessageRequest) ProtoMessage() {}
 
 func (x *EditMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[14]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1067,7 +1412,7 @@ func (x *EditMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditMessageRequest.ProtoReflect.Descriptor instead.
 func (*EditMessageRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{14}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *EditMessageRequest) GetConversationId() int64 {
@@ -1115,7 +1460,7 @@ type EditMessageResponse struct {
 
 func (x *EditMessageResponse) Reset() {
 	*x = EditMessageResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[15]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1127,7 +1472,7 @@ func (x *EditMessageResponse) String() string {
 func (*EditMessageResponse) ProtoMessage() {}
 
 func (x *EditMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[15]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1140,7 +1485,7 @@ func (x *EditMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditMessageResponse.ProtoReflect.Descriptor instead.
 func (*EditMessageResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{15}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *EditMessageResponse) GetEvent() *Message {
@@ -1159,7 +1504,7 @@ type CreateDirectConversationRequest struct {
 
 func (x *CreateDirectConversationRequest) Reset() {
 	*x = CreateDirectConversationRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[16]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1171,7 +1516,7 @@ func (x *CreateDirectConversationRequest) String() string {
 func (*CreateDirectConversationRequest) ProtoMessage() {}
 
 func (x *CreateDirectConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[16]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1184,7 +1529,7 @@ func (x *CreateDirectConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDirectConversationRequest.ProtoReflect.Descriptor instead.
 func (*CreateDirectConversationRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{16}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CreateDirectConversationRequest) GetPeerId() string {
@@ -1206,7 +1551,7 @@ type CreateGroupRequest struct {
 
 func (x *CreateGroupRequest) Reset() {
 	*x = CreateGroupRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[17]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1218,7 +1563,7 @@ func (x *CreateGroupRequest) String() string {
 func (*CreateGroupRequest) ProtoMessage() {}
 
 func (x *CreateGroupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[17]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1231,7 +1576,7 @@ func (x *CreateGroupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateGroupRequest.ProtoReflect.Descriptor instead.
 func (*CreateGroupRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{17}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *CreateGroupRequest) GetName() string {
@@ -1266,7 +1611,7 @@ type GetConversationRequest struct {
 
 func (x *GetConversationRequest) Reset() {
 	*x = GetConversationRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[18]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1278,7 +1623,7 @@ func (x *GetConversationRequest) String() string {
 func (*GetConversationRequest) ProtoMessage() {}
 
 func (x *GetConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[18]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1291,7 +1636,7 @@ func (x *GetConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConversationRequest.ProtoReflect.Descriptor instead.
 func (*GetConversationRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{18}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetConversationRequest) GetConversationId() int64 {
@@ -1328,7 +1673,7 @@ type ListConversationsRequest struct {
 
 func (x *ListConversationsRequest) Reset() {
 	*x = ListConversationsRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[19]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1340,7 +1685,7 @@ func (x *ListConversationsRequest) String() string {
 func (*ListConversationsRequest) ProtoMessage() {}
 
 func (x *ListConversationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[19]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1353,7 +1698,7 @@ func (x *ListConversationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationsRequest.ProtoReflect.Descriptor instead.
 func (*ListConversationsRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{19}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListConversationsRequest) GetPageSize() int32 {
@@ -1408,7 +1753,7 @@ type ListConversationsResponse struct {
 
 func (x *ListConversationsResponse) Reset() {
 	*x = ListConversationsResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[20]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1420,7 +1765,7 @@ func (x *ListConversationsResponse) String() string {
 func (*ListConversationsResponse) ProtoMessage() {}
 
 func (x *ListConversationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[20]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1433,7 +1778,7 @@ func (x *ListConversationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationsResponse.ProtoReflect.Descriptor instead.
 func (*ListConversationsResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{20}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListConversationsResponse) GetConversations() []*Conversation {
@@ -1462,7 +1807,7 @@ type UpdateGroupRequest struct {
 
 func (x *UpdateGroupRequest) Reset() {
 	*x = UpdateGroupRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[21]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1474,7 +1819,7 @@ func (x *UpdateGroupRequest) String() string {
 func (*UpdateGroupRequest) ProtoMessage() {}
 
 func (x *UpdateGroupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[21]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1487,7 +1832,7 @@ func (x *UpdateGroupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateGroupRequest.ProtoReflect.Descriptor instead.
 func (*UpdateGroupRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{21}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *UpdateGroupRequest) GetConversationId() int64 {
@@ -1520,7 +1865,7 @@ type DisbandGroupRequest struct {
 
 func (x *DisbandGroupRequest) Reset() {
 	*x = DisbandGroupRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[22]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1532,7 +1877,7 @@ func (x *DisbandGroupRequest) String() string {
 func (*DisbandGroupRequest) ProtoMessage() {}
 
 func (x *DisbandGroupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[22]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1545,7 +1890,7 @@ func (x *DisbandGroupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisbandGroupRequest.ProtoReflect.Descriptor instead.
 func (*DisbandGroupRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{22}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *DisbandGroupRequest) GetConversationId() int64 {
@@ -1563,7 +1908,7 @@ type DisbandGroupResponse struct {
 
 func (x *DisbandGroupResponse) Reset() {
 	*x = DisbandGroupResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[23]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1575,7 +1920,7 @@ func (x *DisbandGroupResponse) String() string {
 func (*DisbandGroupResponse) ProtoMessage() {}
 
 func (x *DisbandGroupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[23]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1588,7 +1933,7 @@ func (x *DisbandGroupResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisbandGroupResponse.ProtoReflect.Descriptor instead.
 func (*DisbandGroupResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{23}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{27}
 }
 
 type HideConversationRequest struct {
@@ -1600,7 +1945,7 @@ type HideConversationRequest struct {
 
 func (x *HideConversationRequest) Reset() {
 	*x = HideConversationRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[24]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1612,7 +1957,7 @@ func (x *HideConversationRequest) String() string {
 func (*HideConversationRequest) ProtoMessage() {}
 
 func (x *HideConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[24]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1625,7 +1970,7 @@ func (x *HideConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HideConversationRequest.ProtoReflect.Descriptor instead.
 func (*HideConversationRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{24}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *HideConversationRequest) GetConversationId() int64 {
@@ -1643,7 +1988,7 @@ type HideConversationResponse struct {
 
 func (x *HideConversationResponse) Reset() {
 	*x = HideConversationResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[25]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1655,7 +2000,7 @@ func (x *HideConversationResponse) String() string {
 func (*HideConversationResponse) ProtoMessage() {}
 
 func (x *HideConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[25]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1668,7 +2013,7 @@ func (x *HideConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HideConversationResponse.ProtoReflect.Descriptor instead.
 func (*HideConversationResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{25}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{29}
 }
 
 type SetMutedRequest struct {
@@ -1681,7 +2026,7 @@ type SetMutedRequest struct {
 
 func (x *SetMutedRequest) Reset() {
 	*x = SetMutedRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[26]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1693,7 +2038,7 @@ func (x *SetMutedRequest) String() string {
 func (*SetMutedRequest) ProtoMessage() {}
 
 func (x *SetMutedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[26]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1706,7 +2051,7 @@ func (x *SetMutedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMutedRequest.ProtoReflect.Descriptor instead.
 func (*SetMutedRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{26}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SetMutedRequest) GetConversationId() int64 {
@@ -1731,7 +2076,7 @@ type SetMutedResponse struct {
 
 func (x *SetMutedResponse) Reset() {
 	*x = SetMutedResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[27]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1743,7 +2088,7 @@ func (x *SetMutedResponse) String() string {
 func (*SetMutedResponse) ProtoMessage() {}
 
 func (x *SetMutedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[27]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1756,7 +2101,7 @@ func (x *SetMutedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMutedResponse.ProtoReflect.Descriptor instead.
 func (*SetMutedResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{27}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{31}
 }
 
 type SetPinnedRequest struct {
@@ -1769,7 +2114,7 @@ type SetPinnedRequest struct {
 
 func (x *SetPinnedRequest) Reset() {
 	*x = SetPinnedRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[28]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1781,7 +2126,7 @@ func (x *SetPinnedRequest) String() string {
 func (*SetPinnedRequest) ProtoMessage() {}
 
 func (x *SetPinnedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[28]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1794,7 +2139,7 @@ func (x *SetPinnedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPinnedRequest.ProtoReflect.Descriptor instead.
 func (*SetPinnedRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{28}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *SetPinnedRequest) GetConversationId() int64 {
@@ -1821,7 +2166,7 @@ type SetPinnedResponse struct {
 
 func (x *SetPinnedResponse) Reset() {
 	*x = SetPinnedResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[29]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1833,7 +2178,7 @@ func (x *SetPinnedResponse) String() string {
 func (*SetPinnedResponse) ProtoMessage() {}
 
 func (x *SetPinnedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[29]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1846,7 +2191,7 @@ func (x *SetPinnedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPinnedResponse.ProtoReflect.Descriptor instead.
 func (*SetPinnedResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{29}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SetPinnedResponse) GetPinTime() *timestamppb.Timestamp {
@@ -1868,7 +2213,7 @@ type ListMembersRequest struct {
 
 func (x *ListMembersRequest) Reset() {
 	*x = ListMembersRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[30]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1880,7 +2225,7 @@ func (x *ListMembersRequest) String() string {
 func (*ListMembersRequest) ProtoMessage() {}
 
 func (x *ListMembersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[30]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1893,7 +2238,7 @@ func (x *ListMembersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMembersRequest.ProtoReflect.Descriptor instead.
 func (*ListMembersRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{30}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ListMembersRequest) GetConversationId() int64 {
@@ -1927,7 +2272,7 @@ type ListMembersResponse struct {
 
 func (x *ListMembersResponse) Reset() {
 	*x = ListMembersResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[31]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1939,7 +2284,7 @@ func (x *ListMembersResponse) String() string {
 func (*ListMembersResponse) ProtoMessage() {}
 
 func (x *ListMembersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[31]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1952,7 +2297,7 @@ func (x *ListMembersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMembersResponse.ProtoReflect.Descriptor instead.
 func (*ListMembersResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{31}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ListMembersResponse) GetMembers() []*Member {
@@ -1979,7 +2324,7 @@ type AddMembersRequest struct {
 
 func (x *AddMembersRequest) Reset() {
 	*x = AddMembersRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[32]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1991,7 +2336,7 @@ func (x *AddMembersRequest) String() string {
 func (*AddMembersRequest) ProtoMessage() {}
 
 func (x *AddMembersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[32]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2004,7 +2349,7 @@ func (x *AddMembersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddMembersRequest.ProtoReflect.Descriptor instead.
 func (*AddMembersRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{32}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *AddMembersRequest) GetConversationId() int64 {
@@ -2031,7 +2376,7 @@ type AddMembersResponse struct {
 
 func (x *AddMembersResponse) Reset() {
 	*x = AddMembersResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[33]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2043,7 +2388,7 @@ func (x *AddMembersResponse) String() string {
 func (*AddMembersResponse) ProtoMessage() {}
 
 func (x *AddMembersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[33]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2056,7 +2401,7 @@ func (x *AddMembersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddMembersResponse.ProtoReflect.Descriptor instead.
 func (*AddMembersResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{33}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *AddMembersResponse) GetAddedIds() []string {
@@ -2076,7 +2421,7 @@ type RemoveMemberRequest struct {
 
 func (x *RemoveMemberRequest) Reset() {
 	*x = RemoveMemberRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[34]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2088,7 +2433,7 @@ func (x *RemoveMemberRequest) String() string {
 func (*RemoveMemberRequest) ProtoMessage() {}
 
 func (x *RemoveMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[34]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2101,7 +2446,7 @@ func (x *RemoveMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveMemberRequest.ProtoReflect.Descriptor instead.
 func (*RemoveMemberRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{34}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *RemoveMemberRequest) GetConversationId() int64 {
@@ -2126,7 +2471,7 @@ type RemoveMemberResponse struct {
 
 func (x *RemoveMemberResponse) Reset() {
 	*x = RemoveMemberResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[35]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2138,7 +2483,7 @@ func (x *RemoveMemberResponse) String() string {
 func (*RemoveMemberResponse) ProtoMessage() {}
 
 func (x *RemoveMemberResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[35]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2151,7 +2496,7 @@ func (x *RemoveMemberResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveMemberResponse.ProtoReflect.Descriptor instead.
 func (*RemoveMemberResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{35}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{39}
 }
 
 type LeaveConversationRequest struct {
@@ -2163,7 +2508,7 @@ type LeaveConversationRequest struct {
 
 func (x *LeaveConversationRequest) Reset() {
 	*x = LeaveConversationRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[36]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2175,7 +2520,7 @@ func (x *LeaveConversationRequest) String() string {
 func (*LeaveConversationRequest) ProtoMessage() {}
 
 func (x *LeaveConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[36]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2188,7 +2533,7 @@ func (x *LeaveConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaveConversationRequest.ProtoReflect.Descriptor instead.
 func (*LeaveConversationRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{36}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *LeaveConversationRequest) GetConversationId() int64 {
@@ -2206,7 +2551,7 @@ type LeaveConversationResponse struct {
 
 func (x *LeaveConversationResponse) Reset() {
 	*x = LeaveConversationResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[37]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2218,7 +2563,7 @@ func (x *LeaveConversationResponse) String() string {
 func (*LeaveConversationResponse) ProtoMessage() {}
 
 func (x *LeaveConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[37]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2231,7 +2576,7 @@ func (x *LeaveConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaveConversationResponse.ProtoReflect.Descriptor instead.
 func (*LeaveConversationResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{37}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{41}
 }
 
 type SetMemberRoleRequest struct {
@@ -2246,7 +2591,7 @@ type SetMemberRoleRequest struct {
 
 func (x *SetMemberRoleRequest) Reset() {
 	*x = SetMemberRoleRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[38]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2258,7 +2603,7 @@ func (x *SetMemberRoleRequest) String() string {
 func (*SetMemberRoleRequest) ProtoMessage() {}
 
 func (x *SetMemberRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[38]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2271,7 +2616,7 @@ func (x *SetMemberRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMemberRoleRequest.ProtoReflect.Descriptor instead.
 func (*SetMemberRoleRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{38}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *SetMemberRoleRequest) GetConversationId() int64 {
@@ -2303,7 +2648,7 @@ type SetMemberRoleResponse struct {
 
 func (x *SetMemberRoleResponse) Reset() {
 	*x = SetMemberRoleResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[39]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2315,7 +2660,7 @@ func (x *SetMemberRoleResponse) String() string {
 func (*SetMemberRoleResponse) ProtoMessage() {}
 
 func (x *SetMemberRoleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[39]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2328,7 +2673,7 @@ func (x *SetMemberRoleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMemberRoleResponse.ProtoReflect.Descriptor instead.
 func (*SetMemberRoleResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{39}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{43}
 }
 
 type TransferOwnershipRequest struct {
@@ -2341,7 +2686,7 @@ type TransferOwnershipRequest struct {
 
 func (x *TransferOwnershipRequest) Reset() {
 	*x = TransferOwnershipRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[40]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2353,7 +2698,7 @@ func (x *TransferOwnershipRequest) String() string {
 func (*TransferOwnershipRequest) ProtoMessage() {}
 
 func (x *TransferOwnershipRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[40]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2366,7 +2711,7 @@ func (x *TransferOwnershipRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransferOwnershipRequest.ProtoReflect.Descriptor instead.
 func (*TransferOwnershipRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{40}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *TransferOwnershipRequest) GetConversationId() int64 {
@@ -2391,7 +2736,7 @@ type TransferOwnershipResponse struct {
 
 func (x *TransferOwnershipResponse) Reset() {
 	*x = TransferOwnershipResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[41]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2403,7 +2748,7 @@ func (x *TransferOwnershipResponse) String() string {
 func (*TransferOwnershipResponse) ProtoMessage() {}
 
 func (x *TransferOwnershipResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[41]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2416,7 +2761,7 @@ func (x *TransferOwnershipResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransferOwnershipResponse.ProtoReflect.Descriptor instead.
 func (*TransferOwnershipResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{41}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{45}
 }
 
 type SetMemberSilenceRequest struct {
@@ -2433,7 +2778,7 @@ type SetMemberSilenceRequest struct {
 
 func (x *SetMemberSilenceRequest) Reset() {
 	*x = SetMemberSilenceRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[42]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2445,7 +2790,7 @@ func (x *SetMemberSilenceRequest) String() string {
 func (*SetMemberSilenceRequest) ProtoMessage() {}
 
 func (x *SetMemberSilenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[42]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2458,7 +2803,7 @@ func (x *SetMemberSilenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMemberSilenceRequest.ProtoReflect.Descriptor instead.
 func (*SetMemberSilenceRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{42}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *SetMemberSilenceRequest) GetConversationId() int64 {
@@ -2497,7 +2842,7 @@ type SetMemberSilenceResponse struct {
 
 func (x *SetMemberSilenceResponse) Reset() {
 	*x = SetMemberSilenceResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[43]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2509,7 +2854,7 @@ func (x *SetMemberSilenceResponse) String() string {
 func (*SetMemberSilenceResponse) ProtoMessage() {}
 
 func (x *SetMemberSilenceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[43]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2522,7 +2867,7 @@ func (x *SetMemberSilenceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMemberSilenceResponse.ProtoReflect.Descriptor instead.
 func (*SetMemberSilenceResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{43}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{47}
 }
 
 type SetGroupSilenceRequest struct {
@@ -2535,7 +2880,7 @@ type SetGroupSilenceRequest struct {
 
 func (x *SetGroupSilenceRequest) Reset() {
 	*x = SetGroupSilenceRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[44]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2547,7 +2892,7 @@ func (x *SetGroupSilenceRequest) String() string {
 func (*SetGroupSilenceRequest) ProtoMessage() {}
 
 func (x *SetGroupSilenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[44]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2560,7 +2905,7 @@ func (x *SetGroupSilenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetGroupSilenceRequest.ProtoReflect.Descriptor instead.
 func (*SetGroupSilenceRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{44}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *SetGroupSilenceRequest) GetConversationId() int64 {
@@ -2592,7 +2937,7 @@ type CreateUploadRequest struct {
 
 func (x *CreateUploadRequest) Reset() {
 	*x = CreateUploadRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[45]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2604,7 +2949,7 @@ func (x *CreateUploadRequest) String() string {
 func (*CreateUploadRequest) ProtoMessage() {}
 
 func (x *CreateUploadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[45]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2617,7 +2962,7 @@ func (x *CreateUploadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateUploadRequest.ProtoReflect.Descriptor instead.
 func (*CreateUploadRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{45}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *CreateUploadRequest) GetConversationId() int64 {
@@ -2673,7 +3018,7 @@ type CreateUploadResponse struct {
 
 func (x *CreateUploadResponse) Reset() {
 	*x = CreateUploadResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[46]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2685,7 +3030,7 @@ func (x *CreateUploadResponse) String() string {
 func (*CreateUploadResponse) ProtoMessage() {}
 
 func (x *CreateUploadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[46]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2698,7 +3043,7 @@ func (x *CreateUploadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateUploadResponse.ProtoReflect.Descriptor instead.
 func (*CreateUploadResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{46}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *CreateUploadResponse) GetKey() string {
@@ -2754,7 +3099,7 @@ type GetDownloadURLRequest struct {
 
 func (x *GetDownloadURLRequest) Reset() {
 	*x = GetDownloadURLRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[47]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2766,7 +3111,7 @@ func (x *GetDownloadURLRequest) String() string {
 func (*GetDownloadURLRequest) ProtoMessage() {}
 
 func (x *GetDownloadURLRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[47]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2779,7 +3124,7 @@ func (x *GetDownloadURLRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDownloadURLRequest.ProtoReflect.Descriptor instead.
 func (*GetDownloadURLRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{47}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *GetDownloadURLRequest) GetConversationId() int64 {
@@ -2806,7 +3151,7 @@ type GetDownloadURLResponse struct {
 
 func (x *GetDownloadURLResponse) Reset() {
 	*x = GetDownloadURLResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[48]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2818,7 +3163,7 @@ func (x *GetDownloadURLResponse) String() string {
 func (*GetDownloadURLResponse) ProtoMessage() {}
 
 func (x *GetDownloadURLResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[48]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2831,7 +3176,7 @@ func (x *GetDownloadURLResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDownloadURLResponse.ProtoReflect.Descriptor instead.
 func (*GetDownloadURLResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{48}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *GetDownloadURLResponse) GetUrl() string {
@@ -2864,7 +3209,7 @@ type StartStreamRequest struct {
 
 func (x *StartStreamRequest) Reset() {
 	*x = StartStreamRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[49]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2876,7 +3221,7 @@ func (x *StartStreamRequest) String() string {
 func (*StartStreamRequest) ProtoMessage() {}
 
 func (x *StartStreamRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[49]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2889,7 +3234,7 @@ func (x *StartStreamRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartStreamRequest.ProtoReflect.Descriptor instead.
 func (*StartStreamRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{49}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *StartStreamRequest) GetConversationId() int64 {
@@ -2938,7 +3283,7 @@ type StartStreamResponse struct {
 
 func (x *StartStreamResponse) Reset() {
 	*x = StartStreamResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[50]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2950,7 +3295,7 @@ func (x *StartStreamResponse) String() string {
 func (*StartStreamResponse) ProtoMessage() {}
 
 func (x *StartStreamResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[50]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2963,7 +3308,7 @@ func (x *StartStreamResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartStreamResponse.ProtoReflect.Descriptor instead.
 func (*StartStreamResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{50}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *StartStreamResponse) GetStream() *Stream {
@@ -2995,7 +3340,7 @@ type AppendStreamRequest struct {
 
 func (x *AppendStreamRequest) Reset() {
 	*x = AppendStreamRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[51]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3007,7 +3352,7 @@ func (x *AppendStreamRequest) String() string {
 func (*AppendStreamRequest) ProtoMessage() {}
 
 func (x *AppendStreamRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[51]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3020,7 +3365,7 @@ func (x *AppendStreamRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendStreamRequest.ProtoReflect.Descriptor instead.
 func (*AppendStreamRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{51}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *AppendStreamRequest) GetConversationId() int64 {
@@ -3064,7 +3409,7 @@ type AppendStreamResponse struct {
 
 func (x *AppendStreamResponse) Reset() {
 	*x = AppendStreamResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[52]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3076,7 +3421,7 @@ func (x *AppendStreamResponse) String() string {
 func (*AppendStreamResponse) ProtoMessage() {}
 
 func (x *AppendStreamResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[52]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3089,7 +3434,7 @@ func (x *AppendStreamResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendStreamResponse.ProtoReflect.Descriptor instead.
 func (*AppendStreamResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{52}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *AppendStreamResponse) GetNextIndex() int32 {
@@ -3126,7 +3471,7 @@ type FinishStreamRequest struct {
 
 func (x *FinishStreamRequest) Reset() {
 	*x = FinishStreamRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[53]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3138,7 +3483,7 @@ func (x *FinishStreamRequest) String() string {
 func (*FinishStreamRequest) ProtoMessage() {}
 
 func (x *FinishStreamRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[53]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3151,7 +3496,7 @@ func (x *FinishStreamRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishStreamRequest.ProtoReflect.Descriptor instead.
 func (*FinishStreamRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{53}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *FinishStreamRequest) GetConversationId() int64 {
@@ -3187,7 +3532,7 @@ type FinishStreamResponse struct {
 
 func (x *FinishStreamResponse) Reset() {
 	*x = FinishStreamResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[54]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3199,7 +3544,7 @@ func (x *FinishStreamResponse) String() string {
 func (*FinishStreamResponse) ProtoMessage() {}
 
 func (x *FinishStreamResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[54]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3212,7 +3557,7 @@ func (x *FinishStreamResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishStreamResponse.ProtoReflect.Descriptor instead.
 func (*FinishStreamResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{54}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *FinishStreamResponse) GetMessage() *Message {
@@ -3239,7 +3584,7 @@ type AbortStreamRequest struct {
 
 func (x *AbortStreamRequest) Reset() {
 	*x = AbortStreamRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[55]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3251,7 +3596,7 @@ func (x *AbortStreamRequest) String() string {
 func (*AbortStreamRequest) ProtoMessage() {}
 
 func (x *AbortStreamRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[55]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3264,7 +3609,7 @@ func (x *AbortStreamRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AbortStreamRequest.ProtoReflect.Descriptor instead.
 func (*AbortStreamRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{55}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *AbortStreamRequest) GetConversationId() int64 {
@@ -3290,7 +3635,7 @@ type ListStreamsRequest struct {
 
 func (x *ListStreamsRequest) Reset() {
 	*x = ListStreamsRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[56]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3302,7 +3647,7 @@ func (x *ListStreamsRequest) String() string {
 func (*ListStreamsRequest) ProtoMessage() {}
 
 func (x *ListStreamsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[56]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3315,7 +3660,7 @@ func (x *ListStreamsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStreamsRequest.ProtoReflect.Descriptor instead.
 func (*ListStreamsRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{56}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *ListStreamsRequest) GetConversationId() int64 {
@@ -3335,7 +3680,7 @@ type ListStreamsResponse struct {
 
 func (x *ListStreamsResponse) Reset() {
 	*x = ListStreamsResponse{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[57]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3347,7 +3692,7 @@ func (x *ListStreamsResponse) String() string {
 func (*ListStreamsResponse) ProtoMessage() {}
 
 func (x *ListStreamsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[57]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3360,7 +3705,7 @@ func (x *ListStreamsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStreamsResponse.ProtoReflect.Descriptor instead.
 func (*ListStreamsResponse) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{57}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *ListStreamsResponse) GetStreams() []*Stream {
@@ -3380,7 +3725,7 @@ type GetStreamRequest struct {
 
 func (x *GetStreamRequest) Reset() {
 	*x = GetStreamRequest{}
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[58]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3392,7 +3737,7 @@ func (x *GetStreamRequest) String() string {
 func (*GetStreamRequest) ProtoMessage() {}
 
 func (x *GetStreamRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_chat_v1_chat_proto_msgTypes[58]
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3405,7 +3750,7 @@ func (x *GetStreamRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStreamRequest.ProtoReflect.Descriptor instead.
 func (*GetStreamRequest) Descriptor() ([]byte, []int) {
-	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{58}
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *GetStreamRequest) GetConversationId() int64 {
@@ -3454,7 +3799,30 @@ const file_lark_chat_v1_chat_proto_rawDesc = "" +
 	"\x14PullMessagesResponse\x121\n" +
 	"\bmessages\x18\x01 \x03(\v2\x15.lark.chat.v1.MessageR\bmessages\x12\x17\n" +
 	"\amax_seq\x18\x02 \x01(\x03R\x06maxSeq\x12\x19\n" +
-	"\bhas_more\x18\x03 \x01(\bR\ahasMore\"L\n" +
+	"\bhas_more\x18\x03 \x01(\bR\ahasMore\"\xd2\x02\n" +
+	"\x15SearchMessagesRequest\x12\x14\n" +
+	"\x05query\x18\x01 \x01(\tR\x05query\x12'\n" +
+	"\x0fconversation_id\x18\x02 \x01(\x03R\x0econversationId\x12\x1b\n" +
+	"\tsender_id\x18\x03 \x01(\tR\bsenderId\x12/\n" +
+	"\x05kinds\x18\x04 \x03(\x0e2\x19.lark.chat.v1.MessageKindR\x05kinds\x129\n" +
+	"\n" +
+	"start_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
+	"\bend_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x1b\n" +
+	"\tpage_size\x18\a \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\b \x01(\tR\tpageToken\"m\n" +
+	"\x16SearchMessagesResponse\x12+\n" +
+	"\x04hits\x18\x01 \x03(\v2\x17.lark.chat.v1.SearchHitR\x04hits\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"u\n" +
+	"\tSearchHit\x12/\n" +
+	"\amessage\x18\x01 \x01(\v2\x15.lark.chat.v1.MessageR\amessage\x127\n" +
+	"\n" +
+	"highlights\x18\x02 \x03(\v2\x17.lark.chat.v1.HighlightR\n" +
+	"highlights\"d\n" +
+	"\tHighlight\x12/\n" +
+	"\x05field\x18\x01 \x01(\x0e2\x19.lark.chat.v1.SearchFieldR\x05field\x12\x14\n" +
+	"\x05start\x18\x02 \x01(\x05R\x05start\x12\x10\n" +
+	"\x03end\x18\x03 \x01(\x05R\x03end\"L\n" +
 	"\x0fMarkReadRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x03R\x03seq\"P\n" +
@@ -3648,17 +4016,24 @@ const file_lark_chat_v1_chat_proto_rawDesc = "" +
 	"\tDirection\x12\x19\n" +
 	"\x15DIRECTION_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11DIRECTION_FORWARD\x10\x01\x12\x16\n" +
-	"\x12DIRECTION_BACKWARD\x10\x02*\\\n" +
+	"\x12DIRECTION_BACKWARD\x10\x02*\x98\x01\n" +
+	"\vSearchField\x12\x1c\n" +
+	"\x18SEARCH_FIELD_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11SEARCH_FIELD_TEXT\x10\x01\x12\x18\n" +
+	"\x14SEARCH_FIELD_CAPTION\x10\x02\x12\x1a\n" +
+	"\x16SEARCH_FIELD_FILE_NAME\x10\x03\x12\x1e\n" +
+	"\x1aSEARCH_FIELD_FALLBACK_TEXT\x10\x04*\\\n" +
 	"\x11ConversationOrder\x12\"\n" +
 	"\x1eCONVERSATION_ORDER_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fCONVERSATION_ORDER_PINNED_FIRST\x10\x01*\\\n" +
 	"\fUploadMethod\x12\x1d\n" +
 	"\x19UPLOAD_METHOD_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11UPLOAD_METHOD_PUT\x10\x01\x12\x16\n" +
-	"\x12UPLOAD_METHOD_POST\x10\x022\x9b&\n" +
+	"\x12UPLOAD_METHOD_POST\x10\x022\xd7'\n" +
 	"\vChatService\x12\xa2\x01\n" +
 	"\vSendMessage\x12 .lark.chat.v1.SendMessageRequest\x1a!.lark.chat.v1.SendMessageResponse\"N\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x02D:\x01*Z\x11:\x01*\"\f/v1/messages\",/v1/conversations/{conversation_id}/messages\x12\x8f\x01\n" +
-	"\fPullMessages\x12!.lark.chat.v1.PullMessagesRequest\x1a\".lark.chat.v1.PullMessagesResponse\"8\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x02.\x12,/v1/conversations/{conversation_id}/messages\x12\x86\x01\n" +
+	"\fPullMessages\x12!.lark.chat.v1.PullMessagesRequest\x1a\".lark.chat.v1.PullMessagesResponse\"8\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x02.\x12,/v1/conversations/{conversation_id}/messages\x12\xb9\x01\n" +
+	"\x0eSearchMessages\x12#.lark.chat.v1.SearchMessagesRequest\x1a$.lark.chat.v1.SearchMessagesResponse\"\\\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x02R:\x01*Z8:\x01*\"3/v1/conversations/{conversation_id}/messages:search\"\x13/v1/messages:search\x12\x86\x01\n" +
 	"\bMarkRead\x12\x1d.lark.chat.v1.MarkReadRequest\x1a\x1e.lark.chat.v1.MarkReadResponse\";\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x021:\x01*\",/v1/conversations/{conversation_id}:markRead\x12\x96\x01\n" +
 	"\fClearHistory\x12!.lark.chat.v1.ClearHistoryRequest\x1a\".lark.chat.v1.ClearHistoryResponse\"?\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x025:\x01*\"0/v1/conversations/{conversation_id}:clearHistory\x12~\n" +
 	"\x06Typing\x12\x1b.lark.chat.v1.TypingRequest\x1a\x1c.lark.chat.v1.TypingResponse\"9\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x02/:\x01*\"*/v1/conversations/{conversation_id}:typing\x12V\n" +
@@ -3704,183 +4079,197 @@ func file_lark_chat_v1_chat_proto_rawDescGZIP() []byte {
 	return file_lark_chat_v1_chat_proto_rawDescData
 }
 
-var file_lark_chat_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_lark_chat_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 61)
+var file_lark_chat_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_lark_chat_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 65)
 var file_lark_chat_v1_chat_proto_goTypes = []any{
 	(Direction)(0),                          // 0: lark.chat.v1.Direction
-	(ConversationOrder)(0),                  // 1: lark.chat.v1.ConversationOrder
-	(UploadMethod)(0),                       // 2: lark.chat.v1.UploadMethod
-	(*SendMessageRequest)(nil),              // 3: lark.chat.v1.SendMessageRequest
-	(*SendMessageResponse)(nil),             // 4: lark.chat.v1.SendMessageResponse
-	(*PullMessagesRequest)(nil),             // 5: lark.chat.v1.PullMessagesRequest
-	(*PullMessagesResponse)(nil),            // 6: lark.chat.v1.PullMessagesResponse
-	(*MarkReadRequest)(nil),                 // 7: lark.chat.v1.MarkReadRequest
-	(*MarkReadResponse)(nil),                // 8: lark.chat.v1.MarkReadResponse
-	(*ClearHistoryRequest)(nil),             // 9: lark.chat.v1.ClearHistoryRequest
-	(*ClearHistoryResponse)(nil),            // 10: lark.chat.v1.ClearHistoryResponse
-	(*TypingRequest)(nil),                   // 11: lark.chat.v1.TypingRequest
-	(*TypingResponse)(nil),                  // 12: lark.chat.v1.TypingResponse
-	(*SyncRequest)(nil),                     // 13: lark.chat.v1.SyncRequest
-	(*SyncResponse)(nil),                    // 14: lark.chat.v1.SyncResponse
-	(*RecallMessageRequest)(nil),            // 15: lark.chat.v1.RecallMessageRequest
-	(*RecallMessageResponse)(nil),           // 16: lark.chat.v1.RecallMessageResponse
-	(*EditMessageRequest)(nil),              // 17: lark.chat.v1.EditMessageRequest
-	(*EditMessageResponse)(nil),             // 18: lark.chat.v1.EditMessageResponse
-	(*CreateDirectConversationRequest)(nil), // 19: lark.chat.v1.CreateDirectConversationRequest
-	(*CreateGroupRequest)(nil),              // 20: lark.chat.v1.CreateGroupRequest
-	(*GetConversationRequest)(nil),          // 21: lark.chat.v1.GetConversationRequest
-	(*ListConversationsRequest)(nil),        // 22: lark.chat.v1.ListConversationsRequest
-	(*ListConversationsResponse)(nil),       // 23: lark.chat.v1.ListConversationsResponse
-	(*UpdateGroupRequest)(nil),              // 24: lark.chat.v1.UpdateGroupRequest
-	(*DisbandGroupRequest)(nil),             // 25: lark.chat.v1.DisbandGroupRequest
-	(*DisbandGroupResponse)(nil),            // 26: lark.chat.v1.DisbandGroupResponse
-	(*HideConversationRequest)(nil),         // 27: lark.chat.v1.HideConversationRequest
-	(*HideConversationResponse)(nil),        // 28: lark.chat.v1.HideConversationResponse
-	(*SetMutedRequest)(nil),                 // 29: lark.chat.v1.SetMutedRequest
-	(*SetMutedResponse)(nil),                // 30: lark.chat.v1.SetMutedResponse
-	(*SetPinnedRequest)(nil),                // 31: lark.chat.v1.SetPinnedRequest
-	(*SetPinnedResponse)(nil),               // 32: lark.chat.v1.SetPinnedResponse
-	(*ListMembersRequest)(nil),              // 33: lark.chat.v1.ListMembersRequest
-	(*ListMembersResponse)(nil),             // 34: lark.chat.v1.ListMembersResponse
-	(*AddMembersRequest)(nil),               // 35: lark.chat.v1.AddMembersRequest
-	(*AddMembersResponse)(nil),              // 36: lark.chat.v1.AddMembersResponse
-	(*RemoveMemberRequest)(nil),             // 37: lark.chat.v1.RemoveMemberRequest
-	(*RemoveMemberResponse)(nil),            // 38: lark.chat.v1.RemoveMemberResponse
-	(*LeaveConversationRequest)(nil),        // 39: lark.chat.v1.LeaveConversationRequest
-	(*LeaveConversationResponse)(nil),       // 40: lark.chat.v1.LeaveConversationResponse
-	(*SetMemberRoleRequest)(nil),            // 41: lark.chat.v1.SetMemberRoleRequest
-	(*SetMemberRoleResponse)(nil),           // 42: lark.chat.v1.SetMemberRoleResponse
-	(*TransferOwnershipRequest)(nil),        // 43: lark.chat.v1.TransferOwnershipRequest
-	(*TransferOwnershipResponse)(nil),       // 44: lark.chat.v1.TransferOwnershipResponse
-	(*SetMemberSilenceRequest)(nil),         // 45: lark.chat.v1.SetMemberSilenceRequest
-	(*SetMemberSilenceResponse)(nil),        // 46: lark.chat.v1.SetMemberSilenceResponse
-	(*SetGroupSilenceRequest)(nil),          // 47: lark.chat.v1.SetGroupSilenceRequest
-	(*CreateUploadRequest)(nil),             // 48: lark.chat.v1.CreateUploadRequest
-	(*CreateUploadResponse)(nil),            // 49: lark.chat.v1.CreateUploadResponse
-	(*GetDownloadURLRequest)(nil),           // 50: lark.chat.v1.GetDownloadURLRequest
-	(*GetDownloadURLResponse)(nil),          // 51: lark.chat.v1.GetDownloadURLResponse
-	(*StartStreamRequest)(nil),              // 52: lark.chat.v1.StartStreamRequest
-	(*StartStreamResponse)(nil),             // 53: lark.chat.v1.StartStreamResponse
-	(*AppendStreamRequest)(nil),             // 54: lark.chat.v1.AppendStreamRequest
-	(*AppendStreamResponse)(nil),            // 55: lark.chat.v1.AppendStreamResponse
-	(*FinishStreamRequest)(nil),             // 56: lark.chat.v1.FinishStreamRequest
-	(*FinishStreamResponse)(nil),            // 57: lark.chat.v1.FinishStreamResponse
-	(*AbortStreamRequest)(nil),              // 58: lark.chat.v1.AbortStreamRequest
-	(*ListStreamsRequest)(nil),              // 59: lark.chat.v1.ListStreamsRequest
-	(*ListStreamsResponse)(nil),             // 60: lark.chat.v1.ListStreamsResponse
-	(*GetStreamRequest)(nil),                // 61: lark.chat.v1.GetStreamRequest
-	nil,                                     // 62: lark.chat.v1.CreateUploadResponse.HeadersEntry
-	nil,                                     // 63: lark.chat.v1.CreateUploadResponse.FieldsEntry
-	(MessageKind)(0),                        // 64: lark.chat.v1.MessageKind
-	(*Attachment)(nil),                      // 65: lark.chat.v1.Attachment
-	(*Custom)(nil),                          // 66: lark.chat.v1.Custom
-	(*Message)(nil),                         // 67: lark.chat.v1.Message
-	(*Change)(nil),                          // 68: lark.chat.v1.Change
-	(*ConversationActivity)(nil),            // 69: lark.chat.v1.ConversationActivity
-	(*Conversation)(nil),                    // 70: lark.chat.v1.Conversation
-	(*timestamppb.Timestamp)(nil),           // 71: google.protobuf.Timestamp
-	(*Member)(nil),                          // 72: lark.chat.v1.Member
-	(Role)(0),                               // 73: lark.chat.v1.Role
-	(*Stream)(nil),                          // 74: lark.chat.v1.Stream
+	(SearchField)(0),                        // 1: lark.chat.v1.SearchField
+	(ConversationOrder)(0),                  // 2: lark.chat.v1.ConversationOrder
+	(UploadMethod)(0),                       // 3: lark.chat.v1.UploadMethod
+	(*SendMessageRequest)(nil),              // 4: lark.chat.v1.SendMessageRequest
+	(*SendMessageResponse)(nil),             // 5: lark.chat.v1.SendMessageResponse
+	(*PullMessagesRequest)(nil),             // 6: lark.chat.v1.PullMessagesRequest
+	(*PullMessagesResponse)(nil),            // 7: lark.chat.v1.PullMessagesResponse
+	(*SearchMessagesRequest)(nil),           // 8: lark.chat.v1.SearchMessagesRequest
+	(*SearchMessagesResponse)(nil),          // 9: lark.chat.v1.SearchMessagesResponse
+	(*SearchHit)(nil),                       // 10: lark.chat.v1.SearchHit
+	(*Highlight)(nil),                       // 11: lark.chat.v1.Highlight
+	(*MarkReadRequest)(nil),                 // 12: lark.chat.v1.MarkReadRequest
+	(*MarkReadResponse)(nil),                // 13: lark.chat.v1.MarkReadResponse
+	(*ClearHistoryRequest)(nil),             // 14: lark.chat.v1.ClearHistoryRequest
+	(*ClearHistoryResponse)(nil),            // 15: lark.chat.v1.ClearHistoryResponse
+	(*TypingRequest)(nil),                   // 16: lark.chat.v1.TypingRequest
+	(*TypingResponse)(nil),                  // 17: lark.chat.v1.TypingResponse
+	(*SyncRequest)(nil),                     // 18: lark.chat.v1.SyncRequest
+	(*SyncResponse)(nil),                    // 19: lark.chat.v1.SyncResponse
+	(*RecallMessageRequest)(nil),            // 20: lark.chat.v1.RecallMessageRequest
+	(*RecallMessageResponse)(nil),           // 21: lark.chat.v1.RecallMessageResponse
+	(*EditMessageRequest)(nil),              // 22: lark.chat.v1.EditMessageRequest
+	(*EditMessageResponse)(nil),             // 23: lark.chat.v1.EditMessageResponse
+	(*CreateDirectConversationRequest)(nil), // 24: lark.chat.v1.CreateDirectConversationRequest
+	(*CreateGroupRequest)(nil),              // 25: lark.chat.v1.CreateGroupRequest
+	(*GetConversationRequest)(nil),          // 26: lark.chat.v1.GetConversationRequest
+	(*ListConversationsRequest)(nil),        // 27: lark.chat.v1.ListConversationsRequest
+	(*ListConversationsResponse)(nil),       // 28: lark.chat.v1.ListConversationsResponse
+	(*UpdateGroupRequest)(nil),              // 29: lark.chat.v1.UpdateGroupRequest
+	(*DisbandGroupRequest)(nil),             // 30: lark.chat.v1.DisbandGroupRequest
+	(*DisbandGroupResponse)(nil),            // 31: lark.chat.v1.DisbandGroupResponse
+	(*HideConversationRequest)(nil),         // 32: lark.chat.v1.HideConversationRequest
+	(*HideConversationResponse)(nil),        // 33: lark.chat.v1.HideConversationResponse
+	(*SetMutedRequest)(nil),                 // 34: lark.chat.v1.SetMutedRequest
+	(*SetMutedResponse)(nil),                // 35: lark.chat.v1.SetMutedResponse
+	(*SetPinnedRequest)(nil),                // 36: lark.chat.v1.SetPinnedRequest
+	(*SetPinnedResponse)(nil),               // 37: lark.chat.v1.SetPinnedResponse
+	(*ListMembersRequest)(nil),              // 38: lark.chat.v1.ListMembersRequest
+	(*ListMembersResponse)(nil),             // 39: lark.chat.v1.ListMembersResponse
+	(*AddMembersRequest)(nil),               // 40: lark.chat.v1.AddMembersRequest
+	(*AddMembersResponse)(nil),              // 41: lark.chat.v1.AddMembersResponse
+	(*RemoveMemberRequest)(nil),             // 42: lark.chat.v1.RemoveMemberRequest
+	(*RemoveMemberResponse)(nil),            // 43: lark.chat.v1.RemoveMemberResponse
+	(*LeaveConversationRequest)(nil),        // 44: lark.chat.v1.LeaveConversationRequest
+	(*LeaveConversationResponse)(nil),       // 45: lark.chat.v1.LeaveConversationResponse
+	(*SetMemberRoleRequest)(nil),            // 46: lark.chat.v1.SetMemberRoleRequest
+	(*SetMemberRoleResponse)(nil),           // 47: lark.chat.v1.SetMemberRoleResponse
+	(*TransferOwnershipRequest)(nil),        // 48: lark.chat.v1.TransferOwnershipRequest
+	(*TransferOwnershipResponse)(nil),       // 49: lark.chat.v1.TransferOwnershipResponse
+	(*SetMemberSilenceRequest)(nil),         // 50: lark.chat.v1.SetMemberSilenceRequest
+	(*SetMemberSilenceResponse)(nil),        // 51: lark.chat.v1.SetMemberSilenceResponse
+	(*SetGroupSilenceRequest)(nil),          // 52: lark.chat.v1.SetGroupSilenceRequest
+	(*CreateUploadRequest)(nil),             // 53: lark.chat.v1.CreateUploadRequest
+	(*CreateUploadResponse)(nil),            // 54: lark.chat.v1.CreateUploadResponse
+	(*GetDownloadURLRequest)(nil),           // 55: lark.chat.v1.GetDownloadURLRequest
+	(*GetDownloadURLResponse)(nil),          // 56: lark.chat.v1.GetDownloadURLResponse
+	(*StartStreamRequest)(nil),              // 57: lark.chat.v1.StartStreamRequest
+	(*StartStreamResponse)(nil),             // 58: lark.chat.v1.StartStreamResponse
+	(*AppendStreamRequest)(nil),             // 59: lark.chat.v1.AppendStreamRequest
+	(*AppendStreamResponse)(nil),            // 60: lark.chat.v1.AppendStreamResponse
+	(*FinishStreamRequest)(nil),             // 61: lark.chat.v1.FinishStreamRequest
+	(*FinishStreamResponse)(nil),            // 62: lark.chat.v1.FinishStreamResponse
+	(*AbortStreamRequest)(nil),              // 63: lark.chat.v1.AbortStreamRequest
+	(*ListStreamsRequest)(nil),              // 64: lark.chat.v1.ListStreamsRequest
+	(*ListStreamsResponse)(nil),             // 65: lark.chat.v1.ListStreamsResponse
+	(*GetStreamRequest)(nil),                // 66: lark.chat.v1.GetStreamRequest
+	nil,                                     // 67: lark.chat.v1.CreateUploadResponse.HeadersEntry
+	nil,                                     // 68: lark.chat.v1.CreateUploadResponse.FieldsEntry
+	(MessageKind)(0),                        // 69: lark.chat.v1.MessageKind
+	(*Attachment)(nil),                      // 70: lark.chat.v1.Attachment
+	(*Custom)(nil),                          // 71: lark.chat.v1.Custom
+	(*Message)(nil),                         // 72: lark.chat.v1.Message
+	(*timestamppb.Timestamp)(nil),           // 73: google.protobuf.Timestamp
+	(*Change)(nil),                          // 74: lark.chat.v1.Change
+	(*ConversationActivity)(nil),            // 75: lark.chat.v1.ConversationActivity
+	(*Conversation)(nil),                    // 76: lark.chat.v1.Conversation
+	(*Member)(nil),                          // 77: lark.chat.v1.Member
+	(Role)(0),                               // 78: lark.chat.v1.Role
+	(*Stream)(nil),                          // 79: lark.chat.v1.Stream
 }
 var file_lark_chat_v1_chat_proto_depIdxs = []int32{
-	64, // 0: lark.chat.v1.SendMessageRequest.kind:type_name -> lark.chat.v1.MessageKind
-	65, // 1: lark.chat.v1.SendMessageRequest.attachment:type_name -> lark.chat.v1.Attachment
-	66, // 2: lark.chat.v1.SendMessageRequest.custom:type_name -> lark.chat.v1.Custom
-	67, // 3: lark.chat.v1.SendMessageResponse.message:type_name -> lark.chat.v1.Message
+	69, // 0: lark.chat.v1.SendMessageRequest.kind:type_name -> lark.chat.v1.MessageKind
+	70, // 1: lark.chat.v1.SendMessageRequest.attachment:type_name -> lark.chat.v1.Attachment
+	71, // 2: lark.chat.v1.SendMessageRequest.custom:type_name -> lark.chat.v1.Custom
+	72, // 3: lark.chat.v1.SendMessageResponse.message:type_name -> lark.chat.v1.Message
 	0,  // 4: lark.chat.v1.PullMessagesRequest.direction:type_name -> lark.chat.v1.Direction
-	67, // 5: lark.chat.v1.PullMessagesResponse.messages:type_name -> lark.chat.v1.Message
-	68, // 6: lark.chat.v1.SyncResponse.changes:type_name -> lark.chat.v1.Change
-	69, // 7: lark.chat.v1.SyncResponse.conversations:type_name -> lark.chat.v1.ConversationActivity
-	67, // 8: lark.chat.v1.RecallMessageResponse.event:type_name -> lark.chat.v1.Message
-	67, // 9: lark.chat.v1.EditMessageResponse.event:type_name -> lark.chat.v1.Message
-	1,  // 10: lark.chat.v1.ListConversationsRequest.order:type_name -> lark.chat.v1.ConversationOrder
-	70, // 11: lark.chat.v1.ListConversationsResponse.conversations:type_name -> lark.chat.v1.Conversation
-	71, // 12: lark.chat.v1.SetPinnedResponse.pin_time:type_name -> google.protobuf.Timestamp
-	72, // 13: lark.chat.v1.ListMembersResponse.members:type_name -> lark.chat.v1.Member
-	73, // 14: lark.chat.v1.SetMemberRoleRequest.role:type_name -> lark.chat.v1.Role
-	71, // 15: lark.chat.v1.SetMemberSilenceRequest.until:type_name -> google.protobuf.Timestamp
-	64, // 16: lark.chat.v1.CreateUploadRequest.kind:type_name -> lark.chat.v1.MessageKind
-	2,  // 17: lark.chat.v1.CreateUploadRequest.method:type_name -> lark.chat.v1.UploadMethod
-	62, // 18: lark.chat.v1.CreateUploadResponse.headers:type_name -> lark.chat.v1.CreateUploadResponse.HeadersEntry
-	63, // 19: lark.chat.v1.CreateUploadResponse.fields:type_name -> lark.chat.v1.CreateUploadResponse.FieldsEntry
-	71, // 20: lark.chat.v1.CreateUploadResponse.expire_time:type_name -> google.protobuf.Timestamp
-	71, // 21: lark.chat.v1.GetDownloadURLResponse.expire_time:type_name -> google.protobuf.Timestamp
-	74, // 22: lark.chat.v1.StartStreamResponse.stream:type_name -> lark.chat.v1.Stream
-	71, // 23: lark.chat.v1.AppendStreamResponse.expire_time:type_name -> google.protobuf.Timestamp
-	67, // 24: lark.chat.v1.FinishStreamResponse.message:type_name -> lark.chat.v1.Message
-	74, // 25: lark.chat.v1.ListStreamsResponse.streams:type_name -> lark.chat.v1.Stream
-	3,  // 26: lark.chat.v1.ChatService.SendMessage:input_type -> lark.chat.v1.SendMessageRequest
-	5,  // 27: lark.chat.v1.ChatService.PullMessages:input_type -> lark.chat.v1.PullMessagesRequest
-	7,  // 28: lark.chat.v1.ChatService.MarkRead:input_type -> lark.chat.v1.MarkReadRequest
-	9,  // 29: lark.chat.v1.ChatService.ClearHistory:input_type -> lark.chat.v1.ClearHistoryRequest
-	11, // 30: lark.chat.v1.ChatService.Typing:input_type -> lark.chat.v1.TypingRequest
-	13, // 31: lark.chat.v1.ChatService.Sync:input_type -> lark.chat.v1.SyncRequest
-	15, // 32: lark.chat.v1.ChatService.RecallMessage:input_type -> lark.chat.v1.RecallMessageRequest
-	17, // 33: lark.chat.v1.ChatService.EditMessage:input_type -> lark.chat.v1.EditMessageRequest
-	19, // 34: lark.chat.v1.ChatService.CreateDirectConversation:input_type -> lark.chat.v1.CreateDirectConversationRequest
-	20, // 35: lark.chat.v1.ChatService.CreateGroup:input_type -> lark.chat.v1.CreateGroupRequest
-	21, // 36: lark.chat.v1.ChatService.GetConversation:input_type -> lark.chat.v1.GetConversationRequest
-	22, // 37: lark.chat.v1.ChatService.ListConversations:input_type -> lark.chat.v1.ListConversationsRequest
-	24, // 38: lark.chat.v1.ChatService.UpdateGroup:input_type -> lark.chat.v1.UpdateGroupRequest
-	25, // 39: lark.chat.v1.ChatService.DisbandGroup:input_type -> lark.chat.v1.DisbandGroupRequest
-	27, // 40: lark.chat.v1.ChatService.HideConversation:input_type -> lark.chat.v1.HideConversationRequest
-	29, // 41: lark.chat.v1.ChatService.SetMuted:input_type -> lark.chat.v1.SetMutedRequest
-	31, // 42: lark.chat.v1.ChatService.SetPinned:input_type -> lark.chat.v1.SetPinnedRequest
-	33, // 43: lark.chat.v1.ChatService.ListMembers:input_type -> lark.chat.v1.ListMembersRequest
-	35, // 44: lark.chat.v1.ChatService.AddMembers:input_type -> lark.chat.v1.AddMembersRequest
-	37, // 45: lark.chat.v1.ChatService.RemoveMember:input_type -> lark.chat.v1.RemoveMemberRequest
-	39, // 46: lark.chat.v1.ChatService.LeaveConversation:input_type -> lark.chat.v1.LeaveConversationRequest
-	41, // 47: lark.chat.v1.ChatService.SetMemberRole:input_type -> lark.chat.v1.SetMemberRoleRequest
-	43, // 48: lark.chat.v1.ChatService.TransferOwnership:input_type -> lark.chat.v1.TransferOwnershipRequest
-	45, // 49: lark.chat.v1.ChatService.SetMemberSilence:input_type -> lark.chat.v1.SetMemberSilenceRequest
-	47, // 50: lark.chat.v1.ChatService.SetGroupSilence:input_type -> lark.chat.v1.SetGroupSilenceRequest
-	48, // 51: lark.chat.v1.ChatService.CreateUpload:input_type -> lark.chat.v1.CreateUploadRequest
-	50, // 52: lark.chat.v1.ChatService.GetDownloadURL:input_type -> lark.chat.v1.GetDownloadURLRequest
-	52, // 53: lark.chat.v1.ChatService.StartStream:input_type -> lark.chat.v1.StartStreamRequest
-	54, // 54: lark.chat.v1.ChatService.AppendStream:input_type -> lark.chat.v1.AppendStreamRequest
-	56, // 55: lark.chat.v1.ChatService.FinishStream:input_type -> lark.chat.v1.FinishStreamRequest
-	58, // 56: lark.chat.v1.ChatService.AbortStream:input_type -> lark.chat.v1.AbortStreamRequest
-	59, // 57: lark.chat.v1.ChatService.ListStreams:input_type -> lark.chat.v1.ListStreamsRequest
-	61, // 58: lark.chat.v1.ChatService.GetStream:input_type -> lark.chat.v1.GetStreamRequest
-	4,  // 59: lark.chat.v1.ChatService.SendMessage:output_type -> lark.chat.v1.SendMessageResponse
-	6,  // 60: lark.chat.v1.ChatService.PullMessages:output_type -> lark.chat.v1.PullMessagesResponse
-	8,  // 61: lark.chat.v1.ChatService.MarkRead:output_type -> lark.chat.v1.MarkReadResponse
-	10, // 62: lark.chat.v1.ChatService.ClearHistory:output_type -> lark.chat.v1.ClearHistoryResponse
-	12, // 63: lark.chat.v1.ChatService.Typing:output_type -> lark.chat.v1.TypingResponse
-	14, // 64: lark.chat.v1.ChatService.Sync:output_type -> lark.chat.v1.SyncResponse
-	16, // 65: lark.chat.v1.ChatService.RecallMessage:output_type -> lark.chat.v1.RecallMessageResponse
-	18, // 66: lark.chat.v1.ChatService.EditMessage:output_type -> lark.chat.v1.EditMessageResponse
-	70, // 67: lark.chat.v1.ChatService.CreateDirectConversation:output_type -> lark.chat.v1.Conversation
-	70, // 68: lark.chat.v1.ChatService.CreateGroup:output_type -> lark.chat.v1.Conversation
-	70, // 69: lark.chat.v1.ChatService.GetConversation:output_type -> lark.chat.v1.Conversation
-	23, // 70: lark.chat.v1.ChatService.ListConversations:output_type -> lark.chat.v1.ListConversationsResponse
-	70, // 71: lark.chat.v1.ChatService.UpdateGroup:output_type -> lark.chat.v1.Conversation
-	26, // 72: lark.chat.v1.ChatService.DisbandGroup:output_type -> lark.chat.v1.DisbandGroupResponse
-	28, // 73: lark.chat.v1.ChatService.HideConversation:output_type -> lark.chat.v1.HideConversationResponse
-	30, // 74: lark.chat.v1.ChatService.SetMuted:output_type -> lark.chat.v1.SetMutedResponse
-	32, // 75: lark.chat.v1.ChatService.SetPinned:output_type -> lark.chat.v1.SetPinnedResponse
-	34, // 76: lark.chat.v1.ChatService.ListMembers:output_type -> lark.chat.v1.ListMembersResponse
-	36, // 77: lark.chat.v1.ChatService.AddMembers:output_type -> lark.chat.v1.AddMembersResponse
-	38, // 78: lark.chat.v1.ChatService.RemoveMember:output_type -> lark.chat.v1.RemoveMemberResponse
-	40, // 79: lark.chat.v1.ChatService.LeaveConversation:output_type -> lark.chat.v1.LeaveConversationResponse
-	42, // 80: lark.chat.v1.ChatService.SetMemberRole:output_type -> lark.chat.v1.SetMemberRoleResponse
-	44, // 81: lark.chat.v1.ChatService.TransferOwnership:output_type -> lark.chat.v1.TransferOwnershipResponse
-	46, // 82: lark.chat.v1.ChatService.SetMemberSilence:output_type -> lark.chat.v1.SetMemberSilenceResponse
-	70, // 83: lark.chat.v1.ChatService.SetGroupSilence:output_type -> lark.chat.v1.Conversation
-	49, // 84: lark.chat.v1.ChatService.CreateUpload:output_type -> lark.chat.v1.CreateUploadResponse
-	51, // 85: lark.chat.v1.ChatService.GetDownloadURL:output_type -> lark.chat.v1.GetDownloadURLResponse
-	53, // 86: lark.chat.v1.ChatService.StartStream:output_type -> lark.chat.v1.StartStreamResponse
-	55, // 87: lark.chat.v1.ChatService.AppendStream:output_type -> lark.chat.v1.AppendStreamResponse
-	57, // 88: lark.chat.v1.ChatService.FinishStream:output_type -> lark.chat.v1.FinishStreamResponse
-	74, // 89: lark.chat.v1.ChatService.AbortStream:output_type -> lark.chat.v1.Stream
-	60, // 90: lark.chat.v1.ChatService.ListStreams:output_type -> lark.chat.v1.ListStreamsResponse
-	74, // 91: lark.chat.v1.ChatService.GetStream:output_type -> lark.chat.v1.Stream
-	59, // [59:92] is the sub-list for method output_type
-	26, // [26:59] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	72, // 5: lark.chat.v1.PullMessagesResponse.messages:type_name -> lark.chat.v1.Message
+	69, // 6: lark.chat.v1.SearchMessagesRequest.kinds:type_name -> lark.chat.v1.MessageKind
+	73, // 7: lark.chat.v1.SearchMessagesRequest.start_time:type_name -> google.protobuf.Timestamp
+	73, // 8: lark.chat.v1.SearchMessagesRequest.end_time:type_name -> google.protobuf.Timestamp
+	10, // 9: lark.chat.v1.SearchMessagesResponse.hits:type_name -> lark.chat.v1.SearchHit
+	72, // 10: lark.chat.v1.SearchHit.message:type_name -> lark.chat.v1.Message
+	11, // 11: lark.chat.v1.SearchHit.highlights:type_name -> lark.chat.v1.Highlight
+	1,  // 12: lark.chat.v1.Highlight.field:type_name -> lark.chat.v1.SearchField
+	74, // 13: lark.chat.v1.SyncResponse.changes:type_name -> lark.chat.v1.Change
+	75, // 14: lark.chat.v1.SyncResponse.conversations:type_name -> lark.chat.v1.ConversationActivity
+	72, // 15: lark.chat.v1.RecallMessageResponse.event:type_name -> lark.chat.v1.Message
+	72, // 16: lark.chat.v1.EditMessageResponse.event:type_name -> lark.chat.v1.Message
+	2,  // 17: lark.chat.v1.ListConversationsRequest.order:type_name -> lark.chat.v1.ConversationOrder
+	76, // 18: lark.chat.v1.ListConversationsResponse.conversations:type_name -> lark.chat.v1.Conversation
+	73, // 19: lark.chat.v1.SetPinnedResponse.pin_time:type_name -> google.protobuf.Timestamp
+	77, // 20: lark.chat.v1.ListMembersResponse.members:type_name -> lark.chat.v1.Member
+	78, // 21: lark.chat.v1.SetMemberRoleRequest.role:type_name -> lark.chat.v1.Role
+	73, // 22: lark.chat.v1.SetMemberSilenceRequest.until:type_name -> google.protobuf.Timestamp
+	69, // 23: lark.chat.v1.CreateUploadRequest.kind:type_name -> lark.chat.v1.MessageKind
+	3,  // 24: lark.chat.v1.CreateUploadRequest.method:type_name -> lark.chat.v1.UploadMethod
+	67, // 25: lark.chat.v1.CreateUploadResponse.headers:type_name -> lark.chat.v1.CreateUploadResponse.HeadersEntry
+	68, // 26: lark.chat.v1.CreateUploadResponse.fields:type_name -> lark.chat.v1.CreateUploadResponse.FieldsEntry
+	73, // 27: lark.chat.v1.CreateUploadResponse.expire_time:type_name -> google.protobuf.Timestamp
+	73, // 28: lark.chat.v1.GetDownloadURLResponse.expire_time:type_name -> google.protobuf.Timestamp
+	79, // 29: lark.chat.v1.StartStreamResponse.stream:type_name -> lark.chat.v1.Stream
+	73, // 30: lark.chat.v1.AppendStreamResponse.expire_time:type_name -> google.protobuf.Timestamp
+	72, // 31: lark.chat.v1.FinishStreamResponse.message:type_name -> lark.chat.v1.Message
+	79, // 32: lark.chat.v1.ListStreamsResponse.streams:type_name -> lark.chat.v1.Stream
+	4,  // 33: lark.chat.v1.ChatService.SendMessage:input_type -> lark.chat.v1.SendMessageRequest
+	6,  // 34: lark.chat.v1.ChatService.PullMessages:input_type -> lark.chat.v1.PullMessagesRequest
+	8,  // 35: lark.chat.v1.ChatService.SearchMessages:input_type -> lark.chat.v1.SearchMessagesRequest
+	12, // 36: lark.chat.v1.ChatService.MarkRead:input_type -> lark.chat.v1.MarkReadRequest
+	14, // 37: lark.chat.v1.ChatService.ClearHistory:input_type -> lark.chat.v1.ClearHistoryRequest
+	16, // 38: lark.chat.v1.ChatService.Typing:input_type -> lark.chat.v1.TypingRequest
+	18, // 39: lark.chat.v1.ChatService.Sync:input_type -> lark.chat.v1.SyncRequest
+	20, // 40: lark.chat.v1.ChatService.RecallMessage:input_type -> lark.chat.v1.RecallMessageRequest
+	22, // 41: lark.chat.v1.ChatService.EditMessage:input_type -> lark.chat.v1.EditMessageRequest
+	24, // 42: lark.chat.v1.ChatService.CreateDirectConversation:input_type -> lark.chat.v1.CreateDirectConversationRequest
+	25, // 43: lark.chat.v1.ChatService.CreateGroup:input_type -> lark.chat.v1.CreateGroupRequest
+	26, // 44: lark.chat.v1.ChatService.GetConversation:input_type -> lark.chat.v1.GetConversationRequest
+	27, // 45: lark.chat.v1.ChatService.ListConversations:input_type -> lark.chat.v1.ListConversationsRequest
+	29, // 46: lark.chat.v1.ChatService.UpdateGroup:input_type -> lark.chat.v1.UpdateGroupRequest
+	30, // 47: lark.chat.v1.ChatService.DisbandGroup:input_type -> lark.chat.v1.DisbandGroupRequest
+	32, // 48: lark.chat.v1.ChatService.HideConversation:input_type -> lark.chat.v1.HideConversationRequest
+	34, // 49: lark.chat.v1.ChatService.SetMuted:input_type -> lark.chat.v1.SetMutedRequest
+	36, // 50: lark.chat.v1.ChatService.SetPinned:input_type -> lark.chat.v1.SetPinnedRequest
+	38, // 51: lark.chat.v1.ChatService.ListMembers:input_type -> lark.chat.v1.ListMembersRequest
+	40, // 52: lark.chat.v1.ChatService.AddMembers:input_type -> lark.chat.v1.AddMembersRequest
+	42, // 53: lark.chat.v1.ChatService.RemoveMember:input_type -> lark.chat.v1.RemoveMemberRequest
+	44, // 54: lark.chat.v1.ChatService.LeaveConversation:input_type -> lark.chat.v1.LeaveConversationRequest
+	46, // 55: lark.chat.v1.ChatService.SetMemberRole:input_type -> lark.chat.v1.SetMemberRoleRequest
+	48, // 56: lark.chat.v1.ChatService.TransferOwnership:input_type -> lark.chat.v1.TransferOwnershipRequest
+	50, // 57: lark.chat.v1.ChatService.SetMemberSilence:input_type -> lark.chat.v1.SetMemberSilenceRequest
+	52, // 58: lark.chat.v1.ChatService.SetGroupSilence:input_type -> lark.chat.v1.SetGroupSilenceRequest
+	53, // 59: lark.chat.v1.ChatService.CreateUpload:input_type -> lark.chat.v1.CreateUploadRequest
+	55, // 60: lark.chat.v1.ChatService.GetDownloadURL:input_type -> lark.chat.v1.GetDownloadURLRequest
+	57, // 61: lark.chat.v1.ChatService.StartStream:input_type -> lark.chat.v1.StartStreamRequest
+	59, // 62: lark.chat.v1.ChatService.AppendStream:input_type -> lark.chat.v1.AppendStreamRequest
+	61, // 63: lark.chat.v1.ChatService.FinishStream:input_type -> lark.chat.v1.FinishStreamRequest
+	63, // 64: lark.chat.v1.ChatService.AbortStream:input_type -> lark.chat.v1.AbortStreamRequest
+	64, // 65: lark.chat.v1.ChatService.ListStreams:input_type -> lark.chat.v1.ListStreamsRequest
+	66, // 66: lark.chat.v1.ChatService.GetStream:input_type -> lark.chat.v1.GetStreamRequest
+	5,  // 67: lark.chat.v1.ChatService.SendMessage:output_type -> lark.chat.v1.SendMessageResponse
+	7,  // 68: lark.chat.v1.ChatService.PullMessages:output_type -> lark.chat.v1.PullMessagesResponse
+	9,  // 69: lark.chat.v1.ChatService.SearchMessages:output_type -> lark.chat.v1.SearchMessagesResponse
+	13, // 70: lark.chat.v1.ChatService.MarkRead:output_type -> lark.chat.v1.MarkReadResponse
+	15, // 71: lark.chat.v1.ChatService.ClearHistory:output_type -> lark.chat.v1.ClearHistoryResponse
+	17, // 72: lark.chat.v1.ChatService.Typing:output_type -> lark.chat.v1.TypingResponse
+	19, // 73: lark.chat.v1.ChatService.Sync:output_type -> lark.chat.v1.SyncResponse
+	21, // 74: lark.chat.v1.ChatService.RecallMessage:output_type -> lark.chat.v1.RecallMessageResponse
+	23, // 75: lark.chat.v1.ChatService.EditMessage:output_type -> lark.chat.v1.EditMessageResponse
+	76, // 76: lark.chat.v1.ChatService.CreateDirectConversation:output_type -> lark.chat.v1.Conversation
+	76, // 77: lark.chat.v1.ChatService.CreateGroup:output_type -> lark.chat.v1.Conversation
+	76, // 78: lark.chat.v1.ChatService.GetConversation:output_type -> lark.chat.v1.Conversation
+	28, // 79: lark.chat.v1.ChatService.ListConversations:output_type -> lark.chat.v1.ListConversationsResponse
+	76, // 80: lark.chat.v1.ChatService.UpdateGroup:output_type -> lark.chat.v1.Conversation
+	31, // 81: lark.chat.v1.ChatService.DisbandGroup:output_type -> lark.chat.v1.DisbandGroupResponse
+	33, // 82: lark.chat.v1.ChatService.HideConversation:output_type -> lark.chat.v1.HideConversationResponse
+	35, // 83: lark.chat.v1.ChatService.SetMuted:output_type -> lark.chat.v1.SetMutedResponse
+	37, // 84: lark.chat.v1.ChatService.SetPinned:output_type -> lark.chat.v1.SetPinnedResponse
+	39, // 85: lark.chat.v1.ChatService.ListMembers:output_type -> lark.chat.v1.ListMembersResponse
+	41, // 86: lark.chat.v1.ChatService.AddMembers:output_type -> lark.chat.v1.AddMembersResponse
+	43, // 87: lark.chat.v1.ChatService.RemoveMember:output_type -> lark.chat.v1.RemoveMemberResponse
+	45, // 88: lark.chat.v1.ChatService.LeaveConversation:output_type -> lark.chat.v1.LeaveConversationResponse
+	47, // 89: lark.chat.v1.ChatService.SetMemberRole:output_type -> lark.chat.v1.SetMemberRoleResponse
+	49, // 90: lark.chat.v1.ChatService.TransferOwnership:output_type -> lark.chat.v1.TransferOwnershipResponse
+	51, // 91: lark.chat.v1.ChatService.SetMemberSilence:output_type -> lark.chat.v1.SetMemberSilenceResponse
+	76, // 92: lark.chat.v1.ChatService.SetGroupSilence:output_type -> lark.chat.v1.Conversation
+	54, // 93: lark.chat.v1.ChatService.CreateUpload:output_type -> lark.chat.v1.CreateUploadResponse
+	56, // 94: lark.chat.v1.ChatService.GetDownloadURL:output_type -> lark.chat.v1.GetDownloadURLResponse
+	58, // 95: lark.chat.v1.ChatService.StartStream:output_type -> lark.chat.v1.StartStreamResponse
+	60, // 96: lark.chat.v1.ChatService.AppendStream:output_type -> lark.chat.v1.AppendStreamResponse
+	62, // 97: lark.chat.v1.ChatService.FinishStream:output_type -> lark.chat.v1.FinishStreamResponse
+	79, // 98: lark.chat.v1.ChatService.AbortStream:output_type -> lark.chat.v1.Stream
+	65, // 99: lark.chat.v1.ChatService.ListStreams:output_type -> lark.chat.v1.ListStreamsResponse
+	79, // 100: lark.chat.v1.ChatService.GetStream:output_type -> lark.chat.v1.Stream
+	67, // [67:101] is the sub-list for method output_type
+	33, // [33:67] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_lark_chat_v1_chat_proto_init() }
@@ -3889,14 +4278,14 @@ func file_lark_chat_v1_chat_proto_init() {
 		return
 	}
 	file_lark_chat_v1_resources_proto_init()
-	file_lark_chat_v1_chat_proto_msgTypes[21].OneofWrappers = []any{}
+	file_lark_chat_v1_chat_proto_msgTypes[25].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lark_chat_v1_chat_proto_rawDesc), len(file_lark_chat_v1_chat_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   61,
+			NumEnums:      4,
+			NumMessages:   65,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -68,6 +68,8 @@ type Config struct {
 	Attributes Attributes `toml:"attributes" env:"ATTRIBUTES" reload:"restart"`
 	// Streams are messages that their senders write a piece at a time.
 	Streams Streams `toml:"streams" env:"STREAMS" reload:"restart"`
+	// Search finds messages by their words.
+	Search  Search  `toml:"search" env:"SEARCH" reload:"restart"`
 	Filter  Filter  `toml:"filter" env:"FILTER" reload:"restart"`
 	Limits  Limits  `toml:"limits" env:"LIMITS" reload:"restart"`
 	Uploads Uploads `toml:"uploads" env:"UPLOADS" reload:"restart"`
@@ -411,6 +413,21 @@ type Streams struct {
 	AppendWindow time.Duration `toml:"append_window" env:"APPEND_WINDOW" default:"10s"`
 }
 
+// Search indexes the words of messages in the database, so that users can
+// search the messages they may read.
+type Search struct {
+	// Enabled turns searches on, and the indexing of messages as they are
+	// written. Off, messages are not indexed and searches are refused.
+	Enabled bool `toml:"enabled" env:"ENABLED"`
+	// Timeout is how long one search may take.
+	Timeout time.Duration `toml:"timeout" env:"TIMEOUT" default:"3s"`
+	// Interval is how often each replica looks for messages that are not
+	// indexed, such as those from before search was on, and indexes them
+	// batch_size at a time.
+	Interval  time.Duration `toml:"interval" env:"INTERVAL" default:"10s"`
+	BatchSize int           `toml:"batch_size" env:"BATCH_SIZE" default:"200"`
+}
+
 // Filter checks texts against word lists.
 type Filter struct {
 	// Mode is mask, reject or off.
@@ -432,6 +449,10 @@ type Limits struct {
 	// limit off.
 	TypingRate   int           `toml:"typing_rate" env:"TYPING_RATE" default:"30"`
 	TypingWindow time.Duration `toml:"typing_window" env:"TYPING_WINDOW" default:"10s"`
+	// SearchRate is how many searches a user may make per search_window,
+	// across replicas. Zero turns the limit off.
+	SearchRate   int           `toml:"search_rate" env:"SEARCH_RATE" default:"30"`
+	SearchWindow time.Duration `toml:"search_window" env:"SEARCH_WINDOW" default:"10s"`
 	// Stream is the JetStream stream that counts sends.
 	Stream string `toml:"stream" env:"STREAM" default:"lark_limits"`
 }
@@ -725,6 +746,17 @@ func (c *Config) Validate() error {
 	}
 	if c.Limits.TypingRate < 0 || c.Limits.TypingRate > 0 && c.Limits.TypingWindow <= 0 {
 		p.add("limits.typing_rate", "must not be negative, with a positive typing_window")
+	}
+	if c.Limits.SearchRate < 0 || c.Limits.SearchRate > 0 && c.Limits.SearchWindow <= 0 {
+		p.add("limits.search_rate", "must not be negative, with a positive search_window")
+	}
+	if s := c.Search; s.Enabled {
+		if s.Timeout <= 0 || s.Interval <= 0 {
+			p.add("search.timeout", "timeout and interval must be positive")
+		}
+		if s.BatchSize < 1 || s.BatchSize > 1000 {
+			p.add("search.batch_size", "must be 1 to 1000")
+		}
 	}
 	if a := c.Attributes; a.MaxCount < 1 || a.MaxKeyBytes < 1 || a.MaxValueBytes < 1 {
 		p.add("attributes", "max_count, max_key_bytes and max_value_bytes must be positive")

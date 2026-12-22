@@ -20,6 +20,7 @@ require (
 	github.com/luminyra/ioc v0.4.0
 	github.com/luminyra/lark/api v0.4.1
 	github.com/luminyra/lark/event v0.3.0
+	github.com/luminyra/lore v0.2.0
 	github.com/luminyra/memo v0.9.2
 	github.com/luminyra/memo/nats v0.3.1
 	github.com/luminyra/moor v0.4.1

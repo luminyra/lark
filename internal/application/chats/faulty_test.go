@@ -400,3 +400,17 @@ func (s faultyStore) DeleteStreamsBefore(ctx context.Context, t time.Time) (int6
 	}
 	return s.next.DeleteStreamsBefore(ctx, t)
 }
+
+func (s faultyStore) SearchMessages(ctx context.Context, app, user string, f chats.MessageFilter, limit int) ([]chat.Message, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.SearchMessages(ctx, app, user, f, limit)
+}
+
+func (s faultyStore) IndexMessages(ctx context.Context, limit int) (int, error) {
+	if err := s.f.fail(); err != nil {
+		return 0, err
+	}
+	return s.next.IndexMessages(ctx, limit)
+}

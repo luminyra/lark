@@ -36,6 +36,7 @@ func TestEveryMethodNeedsACaller(t *testing.T) {
 	calls := map[string]func() error{
 		"SendMessage":              func() error { _, err := s.SendMessage(ctx, nil); return err },
 		"PullMessages":             func() error { _, err := s.PullMessages(ctx, nil); return err },
+		"SearchMessages":           func() error { _, err := s.SearchMessages(ctx, nil); return err },
 		"MarkRead":                 func() error { _, err := s.MarkRead(ctx, nil); return err },
 		"Typing":                   func() error { _, err := s.Typing(ctx, nil); return err },
 		"Sync":                     func() error { _, err := s.Sync(ctx, nil); return err },

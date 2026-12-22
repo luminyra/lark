@@ -81,11 +81,20 @@ CREATE TABLE messages (
     recalled        BOOLEAN NOT NULL DEFAULT false,
     edited_at       TIMESTAMPTZ NULL,
     created_at      TIMESTAMPTZ NOT NULL,
+    -- With search on, the words of the message as lark splits them, and
+    -- c:<conversation_id>, which keeps a search of one conversation from
+    -- reading the matches of every other. NULL when not indexed.
+    terms           TSVECTOR NULL,
     PRIMARY KEY (conversation_id, seq)
 );
 CREATE UNIQUE INDEX messages_id ON messages (id);
 CREATE UNIQUE INDEX messages_client ON messages (conversation_id, sender_id, client_msg_id) WHERE client_msg_id IS NOT NULL;
 CREATE INDEX messages_edits ON messages (conversation_id, target_seq, kind) WHERE target_seq > 0;
+-- Without a pending list, so that no send waits to flush it and no search
+-- reads through it.
+CREATE INDEX messages_terms ON messages USING gin (terms) WITH (fastupdate = off) WHERE terms IS NOT NULL;
+-- What the search indexer has left to do. It is empty with search on.
+CREATE INDEX messages_unindexed ON messages (id) WHERE terms IS NULL AND NOT recalled AND kind BETWEEN 1 AND 6;
 CREATE INDEX messages_attachment ON messages (conversation_id, (content->'attachment'->>'key')) WHERE NOT recalled AND content->'attachment'->>'key' IS NOT NULL;
 CREATE INDEX messages_thumbnail ON messages (conversation_id, (content->'attachment'->>'thumbnail_key')) WHERE NOT recalled AND content->'attachment'->>'thumbnail_key' IS NOT NULL;
 

@@ -29,6 +29,10 @@ var (
 	ErrContactDenied  = sentinel("LARK_CONTACT_DENIED", "You cannot message this user.")
 	ErrAccessConflict = sentinel("LARK_ACCESS_CONFLICT", "Another decision has this revision.")
 	ErrMemberSilenced = sentinel("LARK_MEMBER_SILENCED", "You cannot speak in this group for now.")
+	// ErrSearchOff says that the operator did not turn searching on.
+	ErrSearchOff = sentinel("LARK_SEARCH_UNAVAILABLE", "Search is not available.")
+	// ErrSearchTooBroad says that a search did not end within its time.
+	ErrSearchTooBroad = sentinel("LARK_SEARCH_TOO_BROAD", "The search took too long. Add words, or narrow it to a conversation or a time.")
 	ErrGroupSilenced  = sentinel("LARK_GROUP_SILENCED", "Only the owner and admins can speak in this group for now.")
 )
 

@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/luminyra/beam/apns"
 	"github.com/luminyra/beam/fcm"
@@ -64,6 +65,9 @@ func TestLoad(t *testing.T) {
 	if e := cfg.Events; e.Enabled || e.SubjectPrefix != "lark.events" || e.Stream != "LARK_EVENTS" || e.MaxAge.Hours() != 168 || !e.IncludeContent ||
 		e.Interval.Seconds() != 1 || e.Concurrency != 2 || e.Retention.Hours() != 1 {
 		t.Errorf("events %+v", e)
+	}
+	if s := cfg.Search; s.Enabled || s.Timeout != 3*time.Second || s.Interval != 10*time.Second || s.BatchSize != 200 || cfg.Limits.SearchRate != 30 || cfg.Limits.SearchWindow != 10*time.Second {
+		t.Errorf("search %+v %+v", s, cfg.Limits)
 	}
 	if ids := cfg.AppIDs(); len(ids) != 1 || ids[0] != "app-1" || cfg.SecretKeys()["app-1"] != "sk_1" {
 		t.Errorf("apps %v", ids)
@@ -196,6 +200,9 @@ func TestValidate(t *testing.T) {
 		"filter mode":      func(c *Config) { c.Filter.Mode = "loud" },
 		"send rate":        func(c *Config) { c.Limits.SendRate = 1 },
 		"typing rate":      func(c *Config) { c.Limits.TypingRate = -1 },
+		"search rate":      func(c *Config) { c.Limits.SearchRate = 1 },
+		"search timeout":   func(c *Config) { c.Search = Search{Enabled: true, Interval: 1, BatchSize: 1} },
+		"search batch":     func(c *Config) { c.Search = Search{Enabled: true, Timeout: 1, Interval: 1, BatchSize: 1001} },
 		"sync":             func(c *Config) { c.Sync.Retention = 1 },
 		"on delete":        func(c *Config) { c.Users.OnDelete = "keep" },
 		"attributes":       func(c *Config) { c.Attributes.MaxKeyBytes = 0 },

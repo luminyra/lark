@@ -110,6 +110,18 @@ func (c *chat) ListConversations(_ context.Context, req *chatv1.ListConversation
 	return &chatv1.ListConversationsResponse{Conversations: []*chatv1.Conversation{{ConversationId: 3}}}, nil
 }
 
+// SearchMessages serves the hits 3 to 1, two at a time.
+func (c *chat) SearchMessages(_ context.Context, req *chatv1.SearchMessagesRequest) (*chatv1.SearchMessagesResponse, error) {
+	if req.GetQuery() != "tea" {
+		return nil, errors.New("no such query")
+	}
+	hit := func(seq int64) *chatv1.SearchHit { return &chatv1.SearchHit{Message: &chatv1.Message{Seq: seq}} }
+	if req.GetPageToken() == "" {
+		return &chatv1.SearchMessagesResponse{Hits: []*chatv1.SearchHit{hit(3), hit(2)}, NextPageToken: "p2"}, nil
+	}
+	return &chatv1.SearchMessagesResponse{Hits: []*chatv1.SearchHit{hit(1)}}, nil
+}
+
 func (c *chat) ListMembers(_ context.Context, req *chatv1.ListMembersRequest) (*chatv1.ListMembersResponse, error) {
 	if req.GetConversationId() == 404 {
 		return nil, errors.New("no such conversation")
@@ -305,6 +317,29 @@ func TestPages(t *testing.T) {
 	}
 	for range c.Conversations(context.Background(), 0) {
 		break
+	}
+	search := &chatv1.SearchMessagesRequest{Query: "tea"}
+	var hits []int64
+	for h, err := range c.Search(context.Background(), search) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		hits = append(hits, h.GetMessage().GetSeq())
+	}
+	if !slices.Equal(hits, []int64{3, 2, 1}) || search.GetPageToken() != "" {
+		t.Errorf("hits = %v, request %v", hits, search)
+	}
+	for h, err := range c.Search(context.Background(), &chatv1.SearchMessagesRequest{Query: "tea", PageToken: "p2"}) {
+		if err != nil || h.GetMessage().GetSeq() != 1 {
+			t.Errorf("from a page: %v, %v", h, err)
+		}
+	}
+	var refused error
+	for _, err := range c.Search(context.Background(), &chatv1.SearchMessagesRequest{}) {
+		refused = err
+	}
+	if refused == nil {
+		t.Error("want the error of SearchMessages")
 	}
 	var users []string
 	for m, err := range c.Members(context.Background(), 1, 0) {

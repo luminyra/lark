@@ -161,6 +161,8 @@ func (h *Handler) Reply(ctx context.Context, req dove.Message) (dove.Message, er
 		out, err = handle(ctx, req, caller, h.listStreams)
 	case chatv1.Command_COMMAND_GET_STREAM:
 		out, err = handle(ctx, req, caller, h.getStream)
+	case chatv1.Command_COMMAND_SEARCH_MESSAGES:
+		out, err = handle(ctx, req, caller, h.search)
 	default:
 		return dove.Message{}, errs.Wrap(ErrUnknownCommand, "method "+strconv.Itoa(method))
 	}
@@ -233,6 +235,20 @@ func (h *Handler) pull(ctx context.Context, caller chats.Caller, r *chatv1.PullM
 		return nil, err
 	}
 	return wire.Pull(res), nil
+}
+
+func (h *Handler) search(ctx context.Context, caller chats.Caller, r *chatv1.SearchMessagesRequest) (*chatv1.SearchMessagesResponse, error) {
+	in, err := wire.SearchInput(r)
+	if err != nil {
+		return nil, err
+	}
+	start := time.Now()
+	found, next, err := h.Chats.Search(ctx, caller, in)
+	h.Metrics.Search(ctx, "socket", time.Since(start), err)
+	if err != nil {
+		return nil, err
+	}
+	return wire.Found(found, next), nil
 }
 
 func (h *Handler) recall(ctx context.Context, caller chats.Caller, r *chatv1.RecallMessageRequest) (*chatv1.RecallMessageResponse, error) {

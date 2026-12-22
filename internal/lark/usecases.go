@@ -73,6 +73,7 @@ func registerUseCases(c *ioc.Container) {
 				MaxCount: cfg.Attributes.MaxCount, MaxKeyBytes: cfg.Attributes.MaxKeyBytes, MaxValueBytes: cfg.Attributes.MaxValueBytes,
 			},
 			Streams: chats.StreamRules{IdleTimeout: cfg.Streams.IdleTimeout, Retention: cfg.Streams.Retention, MaxActive: cfg.Streams.MaxActive},
+			Search:  chats.SearchRules{Enabled: cfg.Search.Enabled, Timeout: cfg.Search.Timeout},
 			Apps:    cfg.Policies(),
 			Groups: chat.GroupRules{
 				MaxMembers: cfg.Groups.MaxMembers, MembersCanAdd: cfg.Groups.MembersCanAdd, MembersCanMentionAll: cfg.Groups.MembersCanMentionAll,
@@ -98,8 +99,8 @@ func registerUseCases(c *ioc.Container) {
 		if words := c.Need[wordList](); words.Live != nil {
 			options.Filter = filter.Filter{Live: words.Live, Mode: cfg.Filter.Mode}
 		}
-		if cfg.Limits.SendRate > 0 || cfg.Limits.TypingRate > 0 || cfg.Streams.AppendRate > 0 {
-			window := max(cfg.Limits.SendWindow, cfg.Limits.TypingWindow, cfg.Streams.AppendWindow)
+		if cfg.Limits.SendRate > 0 || cfg.Limits.TypingRate > 0 || cfg.Streams.AppendRate > 0 || cfg.Search.Enabled && cfg.Limits.SearchRate > 0 {
+			window := max(cfg.Limits.SendWindow, cfg.Limits.TypingWindow, cfg.Streams.AppendWindow, cfg.Limits.SearchWindow)
 			counters, err := resilnats.NewCounterStore(context.Background(), resilnats.CounterConfig{JetStream: c.Need[jetstream.JetStream](), Stream: cfg.Limits.Stream, MaxWindow: window})
 			if err != nil {
 				return nil, fmt.Errorf("limits: %w", err)
@@ -120,6 +121,11 @@ func registerUseCases(c *ioc.Container) {
 					return nil, err
 				}
 			}
+			if cfg.Search.Enabled && cfg.Limits.SearchRate > 0 {
+				if options.SearchLimit, err = sharedLimit(counters, "search", cfg.Limits.SearchRate, cfg.Limits.SearchWindow, metrics, logger); err != nil {
+					return nil, err
+				}
+			}
 		}
 		if cfg.Storage != nil {
 			bucket, err := silo.New(*cfg.Storage)
@@ -132,7 +138,7 @@ func registerUseCases(c *ioc.Container) {
 	})
 }
 
-// sharedLimit counts each user's calls of a kind, send or append, across
+// sharedLimit counts each user's calls of a kind, such as send, across
 // replicas in the JetStream stream of counters.
 func sharedLimit(counters resil.CounterStore, name string, rate int, window time.Duration, metrics *otelresil.Metrics, logger *slog.Logger) (chats.Limiter, error) {
 	limiter, err := resil.NewSharedLimiter(counters, name, metrics.SharedLimiterConfig(name, resil.SharedLimiterConfig{

@@ -244,6 +244,8 @@ type settings struct {
 	// extra is TOML tables appended to the configuration, such as an events
 	// section.
 	extra string
+	// limits is TOML lines appended to the limits table.
+	limits string
 	// app is TOML keys added to app-1's table, such as its policies.
 	app string
 	// maxMembers is groups.max_members, 6 when 0.
@@ -370,6 +372,7 @@ reload = "50ms"
 [limits]
 send_rate = %[11]d
 send_window = "1s"
+%[21]s
 
 [storage]
 endpoint = "http://127.0.0.1:9000"
@@ -387,7 +390,7 @@ level = "debug"
 [lifecycle]
 shutdown_timeout = "10s"
 `, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, dbtest.URL(t), natsURL, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
-		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers, s.messages, s.users) + s.extra
+		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers, s.messages, s.users, s.limits) + s.extra
 	path := filepath.Join(dir, "lark.toml")
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)

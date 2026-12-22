@@ -82,6 +82,8 @@ enum Command {
   COMMAND_LIST_STREAMS = 65568; // 0x00010020
   // GetStreamRequest, answered with Stream.
   COMMAND_GET_STREAM = 65569; // 0x00010021
+  // SearchMessagesRequest, answered with SearchMessagesResponse.
+  COMMAND_SEARCH_MESSAGES = 65570; // 0x00010022
 
   // Pushes, 0x00018xxx.
 

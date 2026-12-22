@@ -146,6 +146,11 @@ func registerService(c *ioc.Container) {
 			srv.Worker("housekeeping", func(ctx context.Context) error { return housekeep(ctx, service, cfg.Sync.Housekeeping, logger) }),
 			srv.Worker("streams", func(ctx context.Context) error { return sweepStreams(ctx, service, cfg.Streams.Sweep, logger) }),
 		)
+		if cfg.Search.Enabled {
+			lifecycle.Add(srv.Worker("search index", func(ctx context.Context) error {
+				return indexMessages(ctx, service.IndexMessages, cfg.Search.BatchSize, cfg.Search.Interval, logger)
+			}))
+		}
 		if cfg.Events.Enabled {
 			lifecycle.Add(srv.Serve("events", newEventRelay(c)))
 		}
@@ -287,6 +292,29 @@ func sweepStreams(ctx context.Context, service *chats.Service, every time.Durati
 			}
 		}
 	}
+}
+
+// indexMessages indexes the messages that are not, a batch at a time until
+// none is left, then looks again every interval. After each batch it rests
+// as long as the batch took, so that a long backlog takes at most half of a
+// database connection.
+func indexMessages(ctx context.Context, index func(context.Context, int) (int, error), batch int, every time.Duration, logger *slog.Logger) error {
+	for ctx.Err() == nil {
+		start := time.Now()
+		n, err := index(ctx, batch)
+		wait := every
+		switch {
+		case err != nil && ctx.Err() == nil:
+			logger.WarnContext(ctx, "messages not indexed for search", slog.Any("error", err))
+		case n == batch:
+			wait = min(every, time.Since(start))
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(wait):
+		}
+	}
+	return nil
 }
 
 func housekeep(ctx context.Context, service *chats.Service, every time.Duration, logger *slog.Logger) error {

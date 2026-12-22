@@ -229,6 +229,44 @@ func Pull(r chats.PullResult) *chatv1.PullMessagesResponse {
 	return &chatv1.PullMessagesResponse{Messages: Messages(r.Messages), MaxSeq: r.MaxSeq, HasMore: r.HasMore}
 }
 
+// SearchInput returns the search that a request asks for.
+func SearchInput(r *chatv1.SearchMessagesRequest) (chats.SearchInput, error) {
+	in := chats.SearchInput{
+		Query: r.GetQuery(), ConversationID: r.GetConversationId(), SenderID: r.GetSenderId(),
+		Size: int(r.GetPageSize()), Token: r.GetPageToken(),
+	}
+	for _, k := range r.GetKinds() {
+		in.Kinds = append(in.Kinds, chat.Enum[chat.Kind](k))
+	}
+	for _, b := range []struct {
+		field string
+		at    *timestamppb.Timestamp
+		to    *time.Time
+	}{{"start_time", r.GetStartTime(), &in.From}, {"end_time", r.GetEndTime(), &in.Until}} {
+		if b.at == nil {
+			continue
+		}
+		if !b.at.IsValid() {
+			return in, chat.Invalid(b.field, b.field+" is not a valid time")
+		}
+		*b.to = b.at.AsTime()
+	}
+	return in, nil
+}
+
+// Found converts a page of a search.
+func Found(found []chat.Found, next string) *chatv1.SearchMessagesResponse {
+	pb := &chatv1.SearchMessagesResponse{NextPageToken: next}
+	for _, f := range found {
+		hit := &chatv1.SearchHit{Message: Message(f.Message)}
+		for _, h := range f.Highlights {
+			hit.Highlights = append(hit.Highlights, &chatv1.Highlight{Field: chatv1.SearchField(h.Field), Start: count32(h.Start), End: count32(h.End)})
+		}
+		pb.Hits = append(pb.Hits, hit)
+	}
+	return pb
+}
+
 // Upload converts a presigned upload.
 func Upload(u chats.Upload) *chatv1.CreateUploadResponse {
 	return &chatv1.CreateUploadResponse{

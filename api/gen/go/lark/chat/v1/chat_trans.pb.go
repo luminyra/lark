@@ -22,6 +22,8 @@ func RegisterChatServiceTrans(gw *rest.Gateway, impl ChatServiceServer) error {
 			rest.Unary("POST /v1/conversations/{conversation_id}/messages", client.SendMessage, rest.Body("*")),
 			rest.Unary("POST /v1/messages", client.SendMessage, rest.Body("*")),
 			rest.Unary("GET /v1/conversations/{conversation_id}/messages", client.PullMessages),
+			rest.Unary("POST /v1/messages:search", client.SearchMessages, rest.Body("*")),
+			rest.Unary("POST /v1/conversations/{conversation_id}/messages:search", client.SearchMessages, rest.Body("*")),
 			rest.Unary("POST /v1/conversations/{conversation_id}:markRead", client.MarkRead, rest.Body("*")),
 			rest.Unary("POST /v1/conversations/{conversation_id}:clearHistory", client.ClearHistory, rest.Body("*")),
 			rest.Unary("POST /v1/conversations/{conversation_id}:typing", client.Typing, rest.Body("*")),

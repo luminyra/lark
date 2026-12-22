@@ -51,12 +51,13 @@ const visibleMessageColumns = `conversation_id, seq, id, sender_id, kind, client
  target_seq, reply_to_seq, stream_id, msg_count, recalled, edited_at, created_at`
 
 func (s *Store) InsertMessage(ctx context.Context, m chat.Message) error {
-	_, err := s.db.Exec(ctx, "INSERT INTO messages ("+messageColumns+`)
-		VALUES (@c, @seq, @id, @sender, @kind, @client, @content, @target, @reply, @stream, @count, @recalled, @edited, @created)`, cask.Args{
+	_, err := s.db.Exec(ctx, "INSERT INTO messages ("+messageColumns+`, terms)
+		VALUES (@c, @seq, @id, @sender, @kind, @client, @content, @target, @reply, @stream, @count, @recalled, @edited, @created, @terms::TEXT::TSVECTOR)`, cask.Args{
 		"c": m.ConversationID, "seq": m.Seq, "id": m.ID, "sender": m.SenderID, "kind": int16(m.Kind),
 		"client": sql.NullString{String: m.ClientMsgID, Valid: m.ClientMsgID != ""}, "content": cask.JSON[chat.Content]{V: m.Content},
 		"target": m.TargetSeq, "reply": m.ReplyToSeq, "stream": m.StreamID, "count": m.MsgCount, "recalled": m.Recalled,
 		"edited": sql.NullTime{Time: m.EditedAt, Valid: !m.EditedAt.IsZero()}, "created": m.CreatedAt,
+		"terms": s.terms(m),
 	})
 	return err
 }
@@ -80,10 +81,11 @@ func (s *Store) MessageByClientID(ctx context.Context, conversation int64, sende
 
 func (s *Store) UpdateMessage(ctx context.Context, m chat.Message) error {
 	_, err := s.db.Exec(ctx, `
-		UPDATE messages SET content = @content, recalled = @recalled, edited_at = @edited
+		UPDATE messages SET content = @content, recalled = @recalled, edited_at = @edited, terms = @terms::TEXT::TSVECTOR
 		WHERE conversation_id = @c AND seq = @seq`, cask.Args{
 		"c": m.ConversationID, "seq": m.Seq, "content": cask.JSON[chat.Content]{V: m.Content}, "recalled": m.Recalled,
 		"edited": sql.NullTime{Time: m.EditedAt, Valid: !m.EditedAt.IsZero()},
+		"terms":  s.terms(m),
 	})
 	if err == nil && m.Recalled {
 		_, err = s.db.Exec(ctx, `UPDATE messages SET content = '{}' WHERE conversation_id = @c AND target_seq > 0 AND target_seq = @seq AND kind = @edit`, cask.Args{"c": m.ConversationID, "seq": m.Seq, "edit": chat.Edit})

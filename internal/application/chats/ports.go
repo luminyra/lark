@@ -105,6 +105,14 @@ type Store interface {
 	// Messages reads up to limit messages from seq from, inclusive, up, or
 	// down when backward, never below floor.
 	Messages(ctx context.Context, conversation, from, floor int64, limit int, backward bool) ([]chat.Message, error)
+	// SearchMessages reads up to limit messages that match f, the newest
+	// first by ID, of those that user may read: of the conversations of app
+	// that they are in, from their floor in each.
+	SearchMessages(ctx context.Context, app, user string, f MessageFilter, limit int) ([]chat.Message, error)
+	// IndexMessages gives up to limit messages that have no search terms
+	// theirs, the newest first, skipping those that another transaction
+	// holds, and returns how many it did.
+	IndexMessages(ctx context.Context, limit int) (int, error)
 	// CountAt returns the MsgCount of the newest message at or below seq.
 	CountAt(ctx context.Context, conversation, seq int64) (int64, error)
 	// Anonymize removes the user's ID from their messages in a
@@ -207,6 +215,24 @@ type ViewPosition struct {
 // AttributeFilter keeps the conversations whose attribute Key is Value.
 type AttributeFilter struct {
 	Key, Value string
+}
+
+// MessageFilter says which messages SearchMessages finds.
+type MessageFilter struct {
+	// Phrases must all be in a message: each is terms at consecutive
+	// positions.
+	Phrases [][]string
+	// ConversationID, unless 0, is the only conversation to search.
+	ConversationID int64
+	// SenderID, unless empty, is the only sender.
+	SenderID string
+	// Kinds are the kinds to find; none finds all of them.
+	Kinds []chat.Kind
+	// From and Until, unless zero, bound the time of sending: at or after
+	// From, and before Until.
+	From, Until time.Time
+	// Before, unless 0, finds only messages with a lower ID.
+	Before int64
 }
 
 // IDs issues unique, time-ordered IDs, as ordo.Generator does.

@@ -13,6 +13,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 - **Agents as members.** Members are ward users, ward's machines or IDs your backend gives its agents. Agents send, read and are mentioned like users, but get no push notifications.
 - **Conversation attributes.** The app's backend keeps small key/value metadata on a conversation, such as which agent answers in it. Clients read it and filter their list by it, and changes reach devices in order with the messages.
 - **Recall and edit.** Senders take back a message within `messages.recall_window` and correct a text within `messages.edit_window`. Group moderators recall anything. Both are numbered events, so every device sees them in order.
+- **Message search.** With `search.enabled`, users search the messages they may read by their words, in all their conversations or in one, by sender, kind and time. Chinese, Japanese and Korean need no dictionary. The index is in PostgreSQL and commits with each message.
 - **Read positions and receipts.** Each member has a read position. Unread counts follow from it, and the other side of a direct conversation sees it move.
 - **Incremental sync.** A device keeps an opaque cursor. One call returns what changed for its user since then: joins, removals, mutes, reads on other devices, and the conversations with new messages up to their newest number.
 - **Delivered after commit.** Frames and notifications are written in the transaction of the change that needs them and sent right after it commits, in commit order for each conversation. A message that rolled back is never seen.
@@ -28,7 +29,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 
 ## Contents
 
-- [Status](#status) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Conversations](#conversations) · [Messages](#messages) · [Unread counts](#unread-counts) · [Syncing](#syncing)
+- [Status](#status) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Conversations](#conversations) · [Messages](#messages) · [Searching](#searching) · [Unread counts](#unread-counts) · [Syncing](#syncing)
 - [Delivery](#delivery) · [Push notifications](#push-notifications) · [Hearing from ward](#hearing-from-ward) · [Telling other backends](#telling-other-backends) · [API](#api) · [Errors](#errors) · [Configuration](#configuration) · [Operating lark](#operating-lark) · [Limitations](#limitations) · [Development](#development)
 
 ## Status
@@ -180,6 +181,26 @@ The word filter checks the whole text after each append. With `mask`, devices se
 Devices get each change as a frame, in commit order with the conversation's messages; see [Delivery](#delivery). A `StreamNotice` carries the stream, without its text, when it starts and when it ends: `FINISHED` with the message's `seq`, after the `MessagePush` of that message, or `ABORTED`, `EXPIRED` or `REJECTED`. A `StreamDelta` carries a piece, its `index`, and `expire_time`. A device that comes in mid-stream, or sees an index skip, reads the text so far with `ListStreams`, the conversation's active streams, or `GetStream`, which also reads a stream that ended, for `streams.retention`. A device shows the finished message, which names the stream in `stream_id`, in place of the stream. A stream whose sender leaves the conversation expires; a deleted user's streams are deleted with `users.on_delete: anonymize`.
 
 `SYSTEM`, `RECALL` and `EDIT` are lark's own kinds, and clients never send them. A new recall erases the message’s content and the text of every earlier edit. Downloads require a key referenced by an unrecalled message at or after the member’s join sequence or by the current group picture. Previously issued URLs remain valid until expiry. A recall also removes the attachment reference and posts a `RECALL` event that names it. An edit replaces a text and posts an `EDIT` event. Both events are numbered like messages, so a device that pulls a range sees what happened to it.
+
+## Searching
+
+With `search.enabled`, `SearchMessages` finds messages by their words among those the caller may read, in all their conversations or, with `conversation_id`, in one:
+
+| Field | Meaning |
+| --- | --- |
+| `query` | Up to 200 characters. A message matches when its text, caption, file name and custom fallback text together have every word, in any order |
+| `sender_id`, `kinds`, `start_time`, `end_time` | Only messages of this sender, of these kinds, sent at or after `start_time` and before `end_time` |
+| `page_size`, `page_token` | Up to 50 hits, 20 by default. The newest come first; a page token stays right while messages arrive. Pass the same request with each token |
+
+Each hit is the message as `PullMessages` returns it, with `highlights`: the field, and where in it a word starts and ends, in UTF-16 code units, as JavaScript, Dart, Java and Swift's `NSString` count them. Ranges are in order and do not overlap.
+
+**Words.** Letters and digits outside the CJK scripts make words, compared whole: without case, accents or full-width forms, and with common English plurals reduced, so `query` finds “Queries” but `deploy` does not find “deployment”. A run of Chinese, Japanese or Korean characters matches wherever it is written that way, from one character up, so `数据库` finds “讨论数据库迁移” but not “数据的库存”. Everything else, emoji and punctuation included, separates words, and a query of nothing else is refused.
+
+**Who finds what.** A search finds what `PullMessages` gives the same member at that moment: messages of conversations they are in now, hidden ones included, after they joined and after what they cleared, and only in the caller's app. An edited message is found by its new words, as the message it changed; a recalled one is not found, and its words leave the index with the recall. Messages of an anonymized sender are found with an empty `sender_id`, and not by the sender. System messages and events are not searched, nor are a custom message's `data` or attachments' keys and contents. Naming a conversation the caller is not in fails with `LARK_NOT_MEMBER`.
+
+**The index.** lark splits texts with the tokenizer of [lore](https://github.com/luminyra/lore) and keeps the terms with the message, in a `tsvector` column under a GIN index. It does not use lore's own store: that copies texts to tables of its own and filters by labels, which cannot say from which message on each member may read. In `messages`, the terms change in the transaction that changes the message, and one statement matches them and checks the caller's row in `members`. Messages from before search was turned on, or written by a replica that has it off, are indexed in the background, the newest first, `search.batch_size` at a time, and are found once they are. With search off nothing is indexed and searches fail with `LARK_SEARCH_UNAVAILABLE`.
+
+A search that takes longer than `search.timeout` is stopped and fails with `LARK_SEARCH_TOO_BROAD`; `limits.search_rate` bounds searches per user. Both transports carry the query in the request body, and lark logs none.
 
 ## Unread counts
 
@@ -384,6 +405,7 @@ The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1)
 | `0x0001001f` | AbortStream | `AbortStreamRequest` → `Stream` |
 | `0x00010020` | ListStreams | `ListStreamsRequest` → `ListStreamsResponse` |
 | `0x00010021` | GetStream | `GetStreamRequest` → `Stream` |
+| `0x00010022` | SearchMessages | `SearchMessagesRequest` → `SearchMessagesResponse` |
 
 `AdminService` is not among them: see [AdminService](#adminservice).
 
@@ -418,7 +440,7 @@ msg, err = st.Finish(ctx)
 for m, err := range client.History(lark.AsUser(ctx, token), 7340, 0, true, 50) { … }
 ```
 
-- `Dial` connects over TLS unless `Insecure` is set. `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead: with a discoverer, `Address` may be `disc:///lark`, and [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds tracing, a default deadline, retries of idempotent methods and a breaker. `client.Chat` is the whole `ChatService`; `SendText` sends a text, `StartStream` writes one a piece at a time, and `History`, `Conversations`, `ConversationsWith`, which filters by an attribute, and `Members` walk the paged lists as iterators.
+- `Dial` connects over TLS unless `Insecure` is set. `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead: with a discoverer, `Address` may be `disc:///lark`, and [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds tracing, a default deadline, retries of idempotent methods and a breaker. `client.Chat` is the whole `ChatService`; `SendText` sends a text, `StartStream` writes one a piece at a time, and `History`, `Conversations`, `ConversationsWith`, which filters by an attribute, `Members` and `Search` walk the paged lists as iterators.
 - `AsUser` sends a ward access token. `As` names an app and a user or agent, and the client signs the identity with `IdentitySecret`, the way pier and quay do, so lark must list that secret in `auth.gateway_secrets`. Whoever holds it can act as any user of lark's apps: keep it to trusted backends.
 - `ClientConfig.AdminKey` sets the app's admin key, and `client.Admin` is `AdminService` called with it; `SetDirectAccess` and `SetAttributes` are its shortcuts. Without a key, `Admin` fails with `ErrNoAdminKey`.
 - `Events`, `Dove`, `NewConsumer` and `Subjects` receive lark's [events](#telling-other-backends) from NATS with the types of `lark/event`: subscribe with dove/nats to `lark.Subjects("", app)` and run `lark.NewConsumer`.
@@ -436,6 +458,7 @@ The whole service, `lark.chat.v1.ChatService`, is also served over gRPC on `grpc
 | --- | --- |
 | `POST /v1/conversations/{id}/messages`, `POST /v1/messages` | SendMessage, to a conversation or to `peer_id` |
 | `GET /v1/conversations/{id}/messages?from=&limit=&backward=` | PullMessages |
+| `POST /v1/messages:search`, `POST /v1/conversations/{id}/messages:search` | SearchMessages, everywhere or in one conversation |
 | `POST /v1/conversations/{id}:markRead`, `:typing` | MarkRead, Typing |
 | `POST /v1/sync` | Sync |
 | `POST /v1/conversations/{id}/messages/{seq}:recall`, `:edit` | RecallMessage, EditMessage |
@@ -490,7 +513,9 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 | `LARK_GROUP_FULL` | 400 | The group is at `groups.max_members` |
 | `LARK_CURSOR_EXPIRED` | 400 | The cursor is older than `sync.retention`: list conversations again |
 | `LARK_UPLOADS_UNAVAILABLE` | 400 | No `storage` is configured |
-| `LARK_RATE_LIMITED` | 429 | Over `limits.send_rate` |
+| `LARK_RATE_LIMITED` | 429 | Over `limits.send_rate`, or `limits.search_rate` for searches |
+| `LARK_SEARCH_UNAVAILABLE` | 400 | `search.enabled` is off |
+| `LARK_SEARCH_TOO_BROAD` | 504 | The search took longer than `search.timeout`: add words, or name a conversation |
 | `LARK_CONTACT_DENIED` | 403 | The app's backend has not allowed, or has denied, the pair to talk |
 | `LARK_MEMBER_SILENCED`, `LARK_GROUP_SILENCED` | 403 | The caller, or everyone but the owner and admins, is silenced |
 | `LARK_NOT_A_USER` | 403 | An admin key called a user's method |
@@ -544,9 +569,12 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `streams.idle_timeout`, `streams.sweep` | `1m`, `5s` | How long a [stream](#streaming) lives without an append, and how often each replica looks for those past it |
 | `streams.retention`, `streams.max_active` | `1h`, `4` | How long an ended stream stays readable, and active streams per sender per conversation |
 | `streams.append_rate`, `streams.append_window` | `100`, `10s` | Appends per user, across replicas; 0 turns it off. Starting a stream counts against `limits.send_rate` |
+| `search.enabled`, `search.timeout` | off, `3s` | [Searching](#searching), and how long one search may take |
+| `search.interval`, `search.batch_size` | `10s`, `200` | How often each replica looks for messages not indexed yet, and how many it indexes in a transaction, up to 1,000 |
 | `filter.mode`, `filter.words`, `filter.reload` | `off`, none, `1m` | `mask` or `reject`, and globs of [comb](https://github.com/luminyra/comb) word list files |
 | `limits.send_rate`, `limits.send_window` | `20`, `10s` | Sends, edits and recalls per user, across replicas |
 | `limits.typing_rate`, `limits.typing_window` | `30`, `10s` | Typing notices per user, across replicas; lark drops the rest before any lookup, and the call still succeeds. 0 turns it off |
+| `limits.search_rate`, `limits.search_window` | `30`, `10s` | Searches per user, across replicas. 0 turns it off |
 | `uploads.<kind>.max_size`, `.content_types` | per kind | 20 MiB for images and audio, 100 MiB for files, 200 MiB for videos |
 | `storage` | none | A [silo](https://github.com/luminyra/silo) bucket. Without one, uploads are off |
 | `sync.margin`, `sync.retention` | `1m`, `720h` | See [Syncing](#syncing) |
@@ -566,6 +594,18 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 
 **Throughput.** Sends to one conversation are serialized by its row lock for as long as a send's transaction lasts, typically a few milliseconds, so a single conversation takes in the order of a few hundred messages a second, however many replicas run. Different conversations do not wait for each other. A change that reaches many users, such as adding members, locks their logs one after another in the order of their IDs.
 
+**Search.** Indexing a message is part of its transaction. `TestSearchScale`, with 500,000 short messages in 1,000 conversations on a laptop shared with other work, measured these; they are a baseline, not a promise:
+
+| | Median | 95th percentile |
+| --- | --- | --- |
+| Send, search off | 1.2 to 1.6 ms | 1.8 to 2.0 ms |
+| Send, search on | 1.6 to 1.7 ms | 2.1 to 2.5 ms |
+| Search 200 conversations, a rare word or none | 1.1 to 1.7 ms | 1.2 to 2.0 ms |
+| Search 200 conversations, a word that a quarter of the messages have | 92 ms | 131 ms |
+| Search one conversation of 50,000 messages | 0.8 to 2.4 ms | 1.4 to 2.8 ms |
+
+The backlog of 500,000 messages took a minute to index without the rests: between batches, the background indexer rests as long as the last one took, up to `search.interval`, so it uses at most about half of one connection for each replica. A search reads every match in the caller's conversations to find the newest, so a frequent word in many long conversations is the slow case. The index `messages_terms` is written directly, without GIN's pending list, whose flushes would stall single sends.
+
 **Database.** lark creates its tables at start from one migration, `0001_init`. Until 1.0 that migration changes in place instead of gaining new ones, so drop and recreate the database when you upgrade. A send takes one connection for its transaction, and each relay up to `delivery.concurrency`, `push.concurrency` or, with events on, `events.concurrency` more, so set `database.max_open_conns`, 20 by default, above them together plus the sends and reads a replica serves at once; lark refuses a pool no larger than the relays' share.
 
 | Table | Holds |
@@ -573,7 +613,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `conversations` | Each conversation with `max_seq`, `msg_count`, `member_count`, its last activity and its `attributes`, as JSON |
 | `members` | Role, read position (`read_seq`, `read_count`), `join_seq`, muted, hidden, `silenced_until`, `cleared_through` and `pinned_at` |
 | `direct_access` | Each app's decisions on pairs of users, by the pair's key, with the revision |
-| `messages` | Keyed by conversation and `seq`, with the snowflake `id`, `client_msg_id` (unique per sender), `reply_to_seq`, `stream_id` and the content, mentions included, as JSON |
+| `messages` | Keyed by conversation and `seq`, with the snowflake `id`, `client_msg_id` (unique per sender), `reply_to_seq`, `stream_id` and the content, mentions included, as JSON. With search on, `terms` are the words of the content |
 | `streams` | Each stream's text as its sender wrote it, `next_index`, state, expiry and, once finished, its message's `seq`; ended streams are deleted after `streams.retention` |
 | `user_changes` | Each user's numbered change log, kept for `sync.retention` |
 | `user_logs` | The newest number of each user's change log |
@@ -597,8 +637,9 @@ Push delivery fetches unread counts in batches of up to 1,000 users and runs up 
 | `lark_push_results_total` | `provider`, `status` | `sent`, `unregistered`, `retryable` or `failed` |
 | `lark_push_skipped_total` | `reason` | `online`, `muted`, `machine`, `no_targets`, or `stale` for a retry whose recipient left or muted the conversation meanwhile |
 | `lark_sync_duration_seconds` | `transport`, `result` | Syncs |
+| `lark_search_duration_seconds` | `transport`, `result` | Searches |
 | `cache_requests_total` | `cache_name="push_targets"`, `cache_result` | Push token lookups, `hit` or `miss`; with `cache_loads_total`, `cache_evictions_total` and `cache_entries` ([otelmemo](https://github.com/luminyra/obs/tree/main/otelmemo)) |
-| `resil_calls_total` | `resil_policy="send"` or `"append"`, `resil_outcome`, `resil_reason` | Send and stream append limit decisions, `success` or `rejected` with `limited` ([otelresil](https://github.com/luminyra/obs/tree/main/otelresil)) |
+| `resil_calls_total` | `resil_policy="send"`, `"append"` or `"search"`, `resil_outcome`, `resil_reason` | Send, stream append and search limit decisions, `success` or `rejected` with `limited` ([otelresil](https://github.com/luminyra/obs/tree/main/otelresil)) |
 | `resil_store_errors_total` | `resil_policy="send"` or `"append"` | Failures of the limits' JetStream counters |
 | `resil_retries_total` | `resil_policy` | Outbox retries, `delivery`, `push` or `events` |
 | `writ_call_duration_seconds` | `writ_operation`, `writ_kind`, `error_type` | Commands, such as `chats.Send`, `chats.CreateGroup` or `chats.SetDirectAccess`, with their own spans ([otelwrit](https://github.com/luminyra/writ/tree/main/otelwrit)) |
@@ -620,7 +661,9 @@ Push delivery fetches unread counts in batches of up to 1,000 users and runs up 
 - A stream's deltas reach conversations up to `delivery.full_push_limit` members; in larger ones, devices hear that it started and ended and read its text with `GetStream`. Deltas are frames, at most once: a device that misses one sees the next index skip and reads the stream.
 - Streams are text alone, and a stream's pieces are not events for other backends; its finished message is.
 - Attributes are one level of strings, and `ListConversations` filters by one of them at a time, with an exact match.
-- There is no message search, no history beyond PostgreSQL, and no end-to-end encryption.
+- Search matches whole words, not parts of words outside the CJK scripts, has no operators, typo tolerance or ranking, and orders hits by time alone. It reads the first 64 KiB of a message's texts, up to 16,383 words or CJK characters, and the first 256 places of one word in a message. Traditional and simplified Chinese are different characters to it. It does not read inside attachments, or a custom message's `data`.
+- Turning search off keeps the terms already indexed; an edit or a recall meanwhile removes them. Clear them with `UPDATE messages SET terms = NULL` to get the space back.
+- There is no history beyond PostgreSQL, and no end-to-end encryption.
 - Clearing history hides it from the member's own reads; it does not delete messages, take back downloaded files or revoke presigned URLs before they expire.
 - Mention counts in summaries scan the unread range of each conversation of the page through the primary key. A member who leaves tens of thousands of messages unread in many conversations makes the page slower; there is no mention index.
 - `TestCapacityAroundFullPushLimit` measures groups of 199 to 500 members on one machine with an embedded NATS; it is a baseline, not a capacity promise.
@@ -641,7 +684,7 @@ make help         # Every target
 
 The use cases live in `internal/application/chats`. Each one that writes is a writ command in a file of its own, such as `send_message.go`: an input that validates itself, a handler that runs in the transaction of its context and raises domain events with `writ.Raise`, and frames through `delivery.Events`, which raises them too, and the method of `Service` that the transports call. `commands.go` builds them all with the same layers. `internal/adapter/feed` maps the domain events to the bodies of the [event](event) module; its golden test holds the subjects, headers and bodies byte for byte.
 
-The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, recall and edit, streams, attributes, agents and ward's machines as members, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, and lark's own events as a backend consumes them.
+The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, recall and edit, search, streams, attributes, agents and ward's machines as members, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, and lark's own events as a backend consumes them.
 
 ## License
 

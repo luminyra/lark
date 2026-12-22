@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	ChatService_SendMessage_FullMethodName              = "/lark.chat.v1.ChatService/SendMessage"
 	ChatService_PullMessages_FullMethodName             = "/lark.chat.v1.ChatService/PullMessages"
+	ChatService_SearchMessages_FullMethodName           = "/lark.chat.v1.ChatService/SearchMessages"
 	ChatService_MarkRead_FullMethodName                 = "/lark.chat.v1.ChatService/MarkRead"
 	ChatService_ClearHistory_FullMethodName             = "/lark.chat.v1.ChatService/ClearHistory"
 	ChatService_Typing_FullMethodName                   = "/lark.chat.v1.ChatService/Typing"
@@ -72,6 +73,11 @@ type ChatServiceClient interface {
 	// PullMessages reads a conversation's messages by sequence number. Also
 	// over pier.
 	PullMessages(ctx context.Context, in *PullMessagesRequest, opts ...grpc.CallOption) (*PullMessagesResponse, error)
+	// SearchMessages finds the messages that contain every word of a query
+	// among those the caller may read, the newest first: in all of their
+	// conversations, or in one. It fails with LARK_SEARCH_UNAVAILABLE unless
+	// search.enabled is set. Also over pier.
+	SearchMessages(ctx context.Context, in *SearchMessagesRequest, opts ...grpc.CallOption) (*SearchMessagesResponse, error)
 	// MarkRead moves the caller's read position forward. Also over pier.
 	MarkRead(ctx context.Context, in *MarkReadRequest, opts ...grpc.CallOption) (*MarkReadResponse, error)
 	// ClearHistory clears the caller's own history of a conversation through
@@ -193,6 +199,16 @@ func (c *chatServiceClient) PullMessages(ctx context.Context, in *PullMessagesRe
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PullMessagesResponse)
 	err := c.cc.Invoke(ctx, ChatService_PullMessages_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) SearchMessages(ctx context.Context, in *SearchMessagesRequest, opts ...grpc.CallOption) (*SearchMessagesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SearchMessagesResponse)
+	err := c.cc.Invoke(ctx, ChatService_SearchMessages_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -527,6 +543,11 @@ type ChatServiceServer interface {
 	// PullMessages reads a conversation's messages by sequence number. Also
 	// over pier.
 	PullMessages(context.Context, *PullMessagesRequest) (*PullMessagesResponse, error)
+	// SearchMessages finds the messages that contain every word of a query
+	// among those the caller may read, the newest first: in all of their
+	// conversations, or in one. It fails with LARK_SEARCH_UNAVAILABLE unless
+	// search.enabled is set. Also over pier.
+	SearchMessages(context.Context, *SearchMessagesRequest) (*SearchMessagesResponse, error)
 	// MarkRead moves the caller's read position forward. Also over pier.
 	MarkRead(context.Context, *MarkReadRequest) (*MarkReadResponse, error)
 	// ClearHistory clears the caller's own history of a conversation through
@@ -639,6 +660,9 @@ func (UnimplementedChatServiceServer) SendMessage(context.Context, *SendMessageR
 }
 func (UnimplementedChatServiceServer) PullMessages(context.Context, *PullMessagesRequest) (*PullMessagesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method PullMessages not implemented")
+}
+func (UnimplementedChatServiceServer) SearchMessages(context.Context, *SearchMessagesRequest) (*SearchMessagesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SearchMessages not implemented")
 }
 func (UnimplementedChatServiceServer) MarkRead(context.Context, *MarkReadRequest) (*MarkReadResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method MarkRead not implemented")
@@ -786,6 +810,24 @@ func _ChatService_PullMessages_Handler(srv interface{}, ctx context.Context, dec
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ChatServiceServer).PullMessages(ctx, req.(*PullMessagesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_SearchMessages_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SearchMessagesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).SearchMessages(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_SearchMessages_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).SearchMessages(ctx, req.(*SearchMessagesRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1362,6 +1404,10 @@ var ChatService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PullMessages",
 			Handler:    _ChatService_PullMessages_Handler,
+		},
+		{
+			MethodName: "SearchMessages",
+			Handler:    _ChatService_SearchMessages_Handler,
 		},
 		{
 			MethodName: "MarkRead",

@@ -18,5 +18,7 @@ func TestMetrics(t *testing.T) {
 		m.Skipped(ctx, "online", 0)
 		m.Sync(ctx, "http", time.Millisecond, nil)
 		m.Sync(ctx, "http", time.Millisecond, errors.New("x"))
+		m.Search(ctx, "http", time.Millisecond, nil)
+		m.Search(ctx, "socket", time.Millisecond, errors.New("x"))
 	}
 }

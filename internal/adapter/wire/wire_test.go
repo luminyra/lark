@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"errors"
 	"math"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/domain/chat"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestCount32(t *testing.T) {
@@ -17,6 +19,33 @@ func TestCount32(t *testing.T) {
 		if got := count32(n); got != want {
 			t.Fatalf("count32(%d) = %d, want %d", n, got, want)
 		}
+	}
+}
+
+func TestSearch(t *testing.T) {
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	in, err := SearchInput(&chatv1.SearchMessagesRequest{
+		Query: "tea", ConversationId: 4, SenderId: "ada", Kinds: []chatv1.MessageKind{chatv1.MessageKind_MESSAGE_KIND_FILE, 300},
+		StartTime: timestamppb.New(at), EndTime: timestamppb.New(at.Add(time.Hour)), PageSize: 5, PageToken: "p",
+	})
+	if err != nil || in.Query != "tea" || in.ConversationID != 4 || in.SenderID != "ada" || in.Size != 5 || in.Token != "p" ||
+		len(in.Kinds) != 2 || in.Kinds[0] != chat.File || in.Kinds[1].Counts() || !in.From.Equal(at) || !in.Until.Equal(at.Add(time.Hour)) {
+		t.Fatalf("input %+v, %v", in, err)
+	}
+	if in, err := SearchInput(&chatv1.SearchMessagesRequest{Query: "tea"}); err != nil || !in.From.IsZero() || !in.Until.IsZero() {
+		t.Fatalf("no times: %+v, %v", in, err)
+	}
+	if _, err := SearchInput(&chatv1.SearchMessagesRequest{StartTime: &timestamppb.Timestamp{Nanos: -1}}); !errors.Is(err, chat.ErrInvalid) {
+		t.Fatalf("invalid time: %v", err)
+	}
+	pb := Found([]chat.Found{{
+		Message:    chat.Message{ID: 9, Kind: chat.File},
+		Highlights: []chat.Highlight{{Field: chat.FieldFileName, Start: 1, End: 4}},
+	}}, "next")
+	hit := pb.GetHits()[0]
+	if pb.GetNextPageToken() != "next" || hit.GetMessage().GetMessageId() != 9 || hit.GetHighlights()[0].GetField() != chatv1.SearchField_SEARCH_FIELD_FILE_NAME ||
+		hit.GetHighlights()[0].GetStart() != 1 || hit.GetHighlights()[0].GetEnd() != 4 {
+		t.Fatalf("found %v", pb)
 	}
 }
 

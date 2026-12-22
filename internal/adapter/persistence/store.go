@@ -17,12 +17,30 @@ import (
 )
 
 // Store implements chats.Store.
-type Store struct{ db *cask.DB }
+type Store struct {
+	db *cask.DB
+	// index writes the search terms of messages with them.
+	index bool
+}
+
+// Option changes a Store.
+type Option func(*Store)
+
+// Indexed makes a Store index messages for SearchMessages as it writes
+// them. Without it, a message that is written has no terms until
+// IndexMessages gives it some.
+func Indexed(on bool) Option { return func(s *Store) { s.index = on } }
 
 var _ chats.Store = (*Store)(nil)
 
 // New keeps lark's data in db, which must be migrated with migrations.FS.
-func New(db *cask.DB) *Store { return &Store{db: db} }
+func New(db *cask.DB, options ...Option) *Store {
+	s := &Store{db: db}
+	for _, o := range options {
+		o(s)
+	}
+	return s
+}
 
 func (s *Store) Tx(ctx context.Context, fn func(ctx context.Context) error) error {
 	return s.db.Tx(ctx, fn)

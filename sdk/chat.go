@@ -1,10 +1,12 @@
 package lark
 
 import (
+	"cmp"
 	"context"
 	"iter"
 
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 // Text is a text message to send.
@@ -85,6 +87,20 @@ func (c *Client) Conversations(ctx context.Context, pageSize int32) iter.Seq2[*c
 	return pages(func(token string) ([]*chatv1.Conversation, string, error) {
 		resp, err := c.Chat.ListConversations(ctx, &chatv1.ListConversationsRequest{PageSize: pageSize, PageToken: token})
 		return resp.GetConversations(), resp.GetNextPageToken(), err
+	})
+}
+
+// Search yields the messages that a search finds among those the caller may
+// read, the newest first, a page of r's page_size at a time from r's
+// page_token, and stops at the first error, which it yields. It does not
+// change r.
+func (c *Client) Search(ctx context.Context, r *chatv1.SearchMessagesRequest) iter.Seq2[*chatv1.SearchHit, error] {
+	first := r.GetPageToken()
+	return pages(func(token string) ([]*chatv1.SearchHit, string, error) {
+		req := proto.CloneOf(r)
+		req.PageToken = cmp.Or(token, first)
+		resp, err := c.Chat.SearchMessages(ctx, req)
+		return resp.GetHits(), resp.GetNextPageToken(), err
 	})
 }
 

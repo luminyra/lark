@@ -122,6 +122,15 @@ max_active = 4  # active streams per sender per conversation
 append_rate = 100  # appends per user per append_window, across replicas; 0 is off
 append_window = "10s"
 
+# Searching the messages a user may read by their words. On, lark indexes
+# messages in the database as they are written, and those from before in the
+# background.
+[search]
+enabled = false
+timeout = "3s"  # how long one search may take
+interval = "10s"  # how often each replica looks for messages not indexed yet
+batch_size = 200  # messages indexed at a time
+
 [filter]
 mode = "off"
 
@@ -130,6 +139,8 @@ send_rate = 20
 send_window = "10s"
 typing_rate = 30  # typing notices per user per typing_window, across replicas; the rest are dropped; 0 is off
 typing_window = "10s"
+search_rate = 30  # searches per user per search_window, across replicas; 0 is off
+search_window = "10s"
 
 # [storage]
 # endpoint = "http://minio:9000"

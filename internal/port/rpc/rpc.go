@@ -69,6 +69,8 @@ var statuses = map[string]trans.Code{
 	"LARK_STREAM_ENDED":           trans.FailedPrecondition,
 	"LARK_STREAM_OUT_OF_ORDER":    trans.Aborted,
 	"LARK_TOO_MANY_STREAMS":       trans.ResourceExhausted,
+	"LARK_SEARCH_UNAVAILABLE":     trans.FailedPrecondition,
+	"LARK_SEARCH_TOO_BROAD":       trans.DeadlineExceeded,
 }
 
 // ToPublic turns lark's domain errors into trans errors, whose reason is
@@ -245,6 +247,24 @@ func (s *Server) PullMessages(ctx context.Context, r *chatv1.PullMessagesRequest
 		return nil, err
 	}
 	return wire.Pull(res), nil
+}
+
+func (s *Server) SearchMessages(ctx context.Context, r *chatv1.SearchMessagesRequest) (*chatv1.SearchMessagesResponse, error) {
+	caller, err := s.Auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in, err := wire.SearchInput(r)
+	if err != nil {
+		return nil, err
+	}
+	start := time.Now()
+	found, next, err := s.Chats.Search(ctx, caller, in)
+	s.Metrics.Search(ctx, "http", time.Since(start), err)
+	if err != nil {
+		return nil, err
+	}
+	return wire.Found(found, next), nil
 }
 
 func (s *Server) MarkRead(ctx context.Context, r *chatv1.MarkReadRequest) (*chatv1.MarkReadResponse, error) {

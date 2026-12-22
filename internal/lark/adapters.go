@@ -108,7 +108,9 @@ func registerAdapters(c *ioc.Container) {
 		}
 		return db, nil
 	})
-	c.Provide(func(c *ioc.Container) (*persistence.Store, error) { return persistence.New(c.Need[*cask.DB]()), nil })
+	c.Provide(func(c *ioc.Container) (*persistence.Store, error) {
+		return persistence.New(c.Need[*cask.DB](), persistence.Indexed(c.Need[Config]().Search.Enabled)), nil
+	})
 	c.Provide(func(c *ioc.Container) (frameOutbox, error) {
 		box, err := outbox.New(c.Need[*cask.DB]().Pool(), outbox.Config{Table: "lark_delivery", Dialect: outbox.Postgres})
 		return frameOutbox{box}, err
