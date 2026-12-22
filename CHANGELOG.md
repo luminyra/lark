@@ -21,7 +21,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The consumers of ward's events log their failures with `source`, `"ward events"`, and `subject`, in the words of dove, and stop within `lifecycle.shutdown_timeout`. They stopped after at most 10 seconds each.
 - An invalid setting under `apps[].push` or `auth.jwks` is reported on its own, by its full name, such as `apps[0].push.apns.key_id`.
 - event: the types and functions that every event package shares come from `github.com/luminyra/dove/envelope`, now the module's only dependency. The bodies, subjects and names are the same. `Type` and `Message` are aliases, so methods cannot be declared on them, and the text of `ErrMalformed` no longer starts with `lark/event: `.
-- Needs unreleased versions of beam, cask/casktest, dove, dove/envelope, dove/nats, trans, trans/rpc, veto and ward/sdk.
+- Needs unreleased versions of beam, cask/casktest, dove, dove/envelope, dove/nats, trans, trans/rpc and veto.
 
 ### Fixed
 
