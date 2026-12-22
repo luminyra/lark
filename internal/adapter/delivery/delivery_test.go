@@ -586,8 +586,8 @@ func TestPushBadges(t *testing.T) {
 	var staged []dove.Message
 	p := newPush(s, c, b, &unregisterer{}, &staged)
 	m := msg(t, TopicNotify, notice{
-		NotifyEvent: chats.NotifyEvent{App: "app", ConversationID: 1, Seq: 2, SenderID: "sender", Kind: chat.Text},
-		Foreground:  []Session{{User: "open", Session: "s"}},
+		App: "app", ConversationID: 1, Seq: 2, SenderID: "sender", Kind: chat.Text,
+		Foreground: []Session{{User: "open", Session: "s"}},
 	})
 	if err := p.Publish(t.Context(), m); !errors.Is(err, errDown) || len(b.sent) != 0 || len(staged) != 0 {
 		t.Fatalf("without badges: sent %d, staged %d, %v", len(b.sent), len(staged), err)
