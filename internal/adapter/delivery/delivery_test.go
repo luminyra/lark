@@ -55,6 +55,7 @@ type store struct {
 	badge      int64
 	badgeEr    error
 	badgeCalls int
+	badgeUsers []string
 }
 
 func (s *store) Members(context.Context, int64) ([]chat.Membership, error) { return s.members, s.err }
@@ -66,6 +67,7 @@ func (s *store) UserName(_ context.Context, _, user string) (string, error) {
 }
 func (s *store) Badges(_ context.Context, _ string, users []string) (map[string]int64, error) {
 	s.badgeCalls++
+	s.badgeUsers = users
 	out := make(map[string]int64)
 	for _, u := range users {
 		out[u] = s.badge
@@ -567,6 +569,39 @@ func TestMemberRetry(t *testing.T) {
 	c.failed = ""
 	if err := p.Publish(t.Context(), staged[0]); err != nil || len(b.targets) != 3 || b.targets[2].Token != "c" {
 		t.Fatalf("retry %+v %v", b.targets, err)
+	}
+}
+
+// TestPushBadges: only the recipients with a device to notify are counted
+// unread messages for, and nothing is sent or staged before the counts are
+// read, since the relay then retries the whole notification.
+func TestPushBadges(t *testing.T) {
+	s := &store{conv: chat.Conversation{ID: 1, Type: chat.Group}, members: members("sender", "phone", "none", "open", "voip", "lost"), badge: 3, badgeEr: errDown}
+	c := &cache{failed: "lost", targets: map[string][]ward.Target{
+		"phone": {{Provider: "fcm", Token: "p"}},
+		"open":  {{Provider: "fcm", Token: "o", SessionID: "s"}},
+		"voip":  {{Provider: "apns_voip", Token: "v"}},
+	}}
+	b := &sender{}
+	var staged []dove.Message
+	p := newPush(s, c, b, &unregisterer{}, &staged)
+	m := msg(t, TopicNotify, notice{
+		NotifyEvent: chats.NotifyEvent{App: "app", ConversationID: 1, Seq: 2, SenderID: "sender", Kind: chat.Text},
+		Foreground:  []Session{{User: "open", Session: "s"}},
+	})
+	if err := p.Publish(t.Context(), m); !errors.Is(err, errDown) || len(b.sent) != 0 || len(staged) != 0 {
+		t.Fatalf("without badges: sent %d, staged %d, %v", len(b.sent), len(staged), err)
+	}
+	s.badgeEr = nil
+	if err := p.Publish(t.Context(), m); err != nil || len(b.sent) != 1 || *b.sent[0].Badge != 3 || len(staged) != 1 {
+		t.Fatalf("sent %+v, staged %d, %v", b.sent, len(staged), err)
+	}
+	if !slices.Equal(s.badgeUsers, []string{"phone"}) {
+		t.Errorf("counted the unread messages of %v, want phone's", s.badgeUsers)
+	}
+	s.badgeCalls, c.targets = 0, nil
+	if err := p.Publish(t.Context(), m); err != nil || s.badgeCalls != 0 {
+		t.Errorf("counted unread messages for nobody: %v", err)
 	}
 }
 

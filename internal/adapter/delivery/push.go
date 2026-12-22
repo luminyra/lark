@@ -239,28 +239,42 @@ func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) 
 	if err != nil {
 		return err
 	}
-	badges, err := p.Store.Badges(ctx, e.App, users)
-	if err != nil {
-		return err
+	devices := make([]found, len(users))
+	each(users, func(i int, user string) { devices[i] = p.find(ctx, e.App, user, foreground) })
+	var reachable []string
+	for i, f := range devices {
+		if len(f.targets) > 0 {
+			reachable = append(reachable, users[i])
+		}
 	}
-	// All common lookups are complete before the first send. Each failed
-	// lookup below can now be retried without repeating other recipients.
-	var wg sync.WaitGroup
+	var badges map[string]int64
+	if len(reachable) > 0 {
+		if badges, err = p.Store.Badges(ctx, e.App, reachable); err != nil {
+			return err
+		}
+	}
+	// Every query is complete before the first send or staged retry, so that
+	// a failed one fails the notification while it can still be retried as a
+	// whole.
 	var delivered atomic.Bool
-	slots := make(chan struct{}, 8)
 	failures := make([]error, len(users))
-	for i, user := range users {
-		slots <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-slots }()
-			sent, err := p.send(ctx, e, user, n, sender, foreground, badges[user], attempt)
+	each(users, func(i int, user string) {
+		f := devices[i]
+		switch {
+		case f.err != nil:
+			failures[i] = p.retryMember(ctx, e, user, attempt, f.err)
+		case len(f.targets) == 0:
+			p.Metrics.Skipped(ctx, f.skipped, 1)
+		default:
+			n := n
+			n.Badge = new(int(badges[user]))
+			sent, err := p.handle(ctx, &e.NotifyEvent, user, n, attempt, sender.Send(ctx, n, f.targets...))
 			if sent {
 				delivered.Store(true)
 			}
 			failures[i] = err
-		})
-	}
-	wg.Wait()
+		}
+	})
 	err = errors.Join(failures...)
 	if err != nil && delivered.Load() {
 		// Retrying the whole notification would notify again those who
@@ -309,43 +323,58 @@ func senderName(t ward.Target) string {
 	return t.Provider
 }
 
-// send sends n to the devices of user, and reports whether any of them
-// got it.
-func (p *Push) send(ctx context.Context, e notice, user string, n beam.Notification, sender Sender, foreground map[Session]bool, badge int64, attempt int) (bool, error) {
-	app := e.App
+// each runs fn for every user, eight at a time.
+func each(users []string, fn func(i int, user string)) {
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 8)
+	for i, user := range users {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			fn(i, user)
+		})
+	}
+	wg.Wait()
+}
+
+// found are the devices of a user to notify, or why there are none.
+type found struct {
+	targets []beam.Target
+	skipped string
+	err     error
+}
+
+// find looks up the devices of user that do not have the app in the
+// foreground.
+func (p *Push) find(ctx context.Context, app, user string, foreground map[Session]bool) found {
 	all, err := p.Targets.Get(ctx, app, user)
 	if err != nil {
-		if attempt >= cmp.Or(p.MaxAttempts, 5) {
-			p.logger().WarnContext(ctx, "push recipient lookup given up", slog.Any("error", err))
-			return false, nil
-		}
-		if p.Stage == nil {
-			return false, err
-		}
-		e.Foreground = slices.DeleteFunc(slices.Clone(e.Foreground), func(s Session) bool { return s.User != user })
-		return false, p.stageRetry(ctx, retry{App: app, User: user, Member: &e, Attempt: attempt + 1}, p.now().Add(retryDelay(attempt)))
+		return found{err: err}
 	}
-	var targets []beam.Target
-	online := false
+	f := found{skipped: "no_targets"}
 	for _, t := range all {
 		switch {
 		case t.Provider == "apns_voip":
 		case foreground[Session{User: user, Session: t.SessionID}]:
-			online = true
+			f.skipped = "online"
 		default:
-			targets = append(targets, beam.Target{Provider: senderName(t), Token: t.Token})
+			f.targets = append(f.targets, beam.Target{Provider: senderName(t), Token: t.Token})
 		}
 	}
-	if len(targets) == 0 {
-		reason := "no_targets"
-		if online {
-			reason = "online"
-		}
-		p.Metrics.Skipped(ctx, reason, 1)
-		return false, nil
+	return f
+}
+
+// retryMember stages e again for user alone, whose lookup failed with err.
+func (p *Push) retryMember(ctx context.Context, e notice, user string, attempt int, err error) error {
+	if attempt >= cmp.Or(p.MaxAttempts, 5) {
+		p.logger().WarnContext(ctx, "push recipient lookup given up", slog.Any("error", err))
+		return nil
 	}
-	n.Badge = new(int(badge))
-	return p.handle(ctx, &e.NotifyEvent, user, n, attempt, sender.Send(ctx, n, targets...))
+	if p.Stage == nil {
+		return err
+	}
+	e.Foreground = slices.DeleteFunc(slices.Clone(e.Foreground), func(s Session) bool { return s.User != user })
+	return p.stageRetry(ctx, retry{App: e.App, User: user, Member: &e, Attempt: attempt + 1}, p.now().Add(retryDelay(attempt)))
 }
 
 // handle acts on the results of a send of e's notification n: it forgets
