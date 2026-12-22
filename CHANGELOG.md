@@ -14,6 +14,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - sdk: `Client.Search` walks the hits of a search. `Client.React` and `Client.Unreact` add and remove a reaction, and `Client.Reactions` walks who reacted.
 - **Breaking:** `0001_init` changes in place: `messages` gains `terms` and two indexes, and there is a new table `reactions`. A database made by an earlier version fails cask's checksum check: drop and recreate it, or dump its data, let this version create the schema in a fresh database, and restore the data into it.
 
+### Fixed
+
+- lark creates its events stream again when the stream is deleted while lark runs. Events stayed in the outbox until a restart.
+
 ## [0.15.3] - 2026-12-22
 
 Released as `v0.15.3`.

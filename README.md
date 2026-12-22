@@ -329,7 +329,7 @@ Every data starts with `appId`, `conversationId` and `conversationType`, `direct
 | | |
 | --- | --- |
 | Subject | `<events.subject_prefix>.<app>.<type>`, such as `lark.events.<app>.message.created`. Subscribe to `lark.events.<app>.>` for one app's events, `lark.events.<app>.message.>` for its messages, or `lark.events.>` for every app |
-| Stream | `events.stream`, `LARK_EVENTS`, which lark creates over `<prefix>.>` when it first publishes and finds none, keeping events `events.max_age`, 7 days, and dropping a copy published again within two minutes. An existing stream is left as it is |
+| Stream | `events.stream`, `LARK_EVENTS`, which lark creates over `<prefix>.>` when it publishes and finds none, keeping events `events.max_age`, 7 days, and dropping a copy published again within two minutes. An existing stream is left as it is |
 | Headers | `Lark-Event-Type`, the type; `Lark-App-Id`, the app; `Lark-Conversation-Id`, the conversation; `Dove-Id`, the event's ID; `Dove-Key`, `c:<conversation>` |
 | Body | `type`, `timestamp` and `data` |
 
