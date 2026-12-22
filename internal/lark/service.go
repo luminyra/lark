@@ -25,6 +25,7 @@ import (
 	"github.com/luminyra/lark/internal/adapter/ward"
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/domain/chat"
+	"github.com/luminyra/lark/internal/port/api"
 	"github.com/luminyra/lark/internal/port/rpc"
 	"github.com/luminyra/lark/internal/port/socket"
 	"github.com/luminyra/obs/oteldove"
@@ -198,6 +199,11 @@ func registerService(c *ioc.Container) {
 	})
 }
 
+// newAPI returns the methods of ChatService, metered as transport's.
+func newAPI(c *ioc.Container, transport string) *api.API {
+	return &api.API{Chats: c.Need[*chats.Service](), Metrics: c.Need[*meter.Metrics](), Transport: transport}
+}
+
 // newServer serves lark.chat.v1.ChatService over gRPC and HTTP/JSON, for
 // callers with ward's access tokens or a gateway's signed identity.
 func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
@@ -218,12 +224,11 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),
 		TrustedProxies:  cfg.HTTP.TrustedProxies,
 	})
-	service := c.Need[*chats.Service]()
-	if err := chatv1.RegisterChatServiceTrans(server.Gateway(), &rpc.Server{Chats: service, Auth: auth, Metrics: c.Need[*meter.Metrics]()}); err != nil {
+	if err := chatv1.RegisterChatServiceTrans(server.Gateway(), &rpc.Server{API: newAPI(c, "http"), Auth: auth}); err != nil {
 		return nil, err
 	}
 	// gRPC alone: the service declares no HTTP binding.
-	err := chatv1.RegisterAdminServiceTrans(server.Gateway(), &rpc.AdminServer{Chats: service, Auth: auth})
+	err := chatv1.RegisterAdminServiceTrans(server.Gateway(), &rpc.AdminServer{Chats: c.Need[*chats.Service](), Auth: auth})
 	return server, err
 }
 
@@ -235,7 +240,7 @@ func newResponder(c *ioc.Container) (*dove.Responder, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &socket.Handler{Chats: c.Need[*chats.Service](), Apps: cfg.AppIDs(), Metrics: c.Need[*meter.Metrics]()}
+	h := &socket.Handler{API: newAPI(c, "socket"), Apps: cfg.AppIDs()}
 	if len(cfg.Auth.GatewaySecrets) > 0 {
 		h.Gateway = c.Need[*wardsdk.Verifier]()
 	}

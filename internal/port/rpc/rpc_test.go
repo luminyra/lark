@@ -42,11 +42,6 @@ func TestCallerNeedsClaims(t *testing.T) {
 	if _, err := (Auth{Apps: []string{"app"}}).Caller(context.Background()); err == nil {
 		t.Error("caller without claims")
 	}
-	for k, want := range map[chat.Kind]string{chat.Text: "text", chat.Image: "image", chat.File: "file", chat.Audio: "audio", chat.Video: "video", chat.Custom: "custom", chat.Edit: "other"} {
-		if got := KindName(k); got != want {
-			t.Errorf("KindName(%d) = %q", k, got)
-		}
-	}
 }
 
 func TestEveryMethodNeedsACaller(t *testing.T) {

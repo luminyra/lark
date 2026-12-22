@@ -7,13 +7,10 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-	"time"
 
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
-	"github.com/luminyra/lark/internal/adapter/meter"
-	"github.com/luminyra/lark/internal/adapter/wire"
 	"github.com/luminyra/lark/internal/application/chats"
-	"github.com/luminyra/lark/internal/domain/chat"
+	"github.com/luminyra/lark/internal/port/api"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/trans"
 	"github.com/luminyra/trans/rpc/mw"
@@ -147,462 +144,168 @@ func Middleware(auth Auth, logger *slog.Logger) []mw.Server {
 	}
 }
 
-// Server implements ChatService with the use cases.
+// Server serves ChatService with API, as the user that Auth finds.
 type Server struct {
 	chatv1.UnimplementedChatServiceServer
-	Chats   *chats.Service
-	Auth    Auth
-	Metrics *meter.Metrics
+	API  *api.API
+	Auth Auth
 }
 
 var _ chatv1.ChatServiceServer = (*Server)(nil)
 
-func (s *Server) SendMessage(ctx context.Context, r *chatv1.SendMessageRequest) (*chatv1.SendMessageResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
+// call runs method as the user who made the call.
+func call[In, Out any](ctx context.Context, auth Auth, r In, method func(context.Context, chats.Caller, In) (*Out, error)) (*Out, error) {
+	caller, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
-	m, duplicate, err := s.Chats.Send(ctx, caller, wire.Draft(r))
-	if err != nil {
-		return nil, err
-	}
-	if !duplicate {
-		s.Metrics.Sent(ctx, KindName(m.Kind), "http")
-	}
-	return &chatv1.SendMessageResponse{Message: wire.Message(m), Duplicate: duplicate}, nil
+	return method(ctx, caller, r)
 }
 
-// KindName labels a message kind in metrics.
-func KindName(k chat.Kind) string {
-	switch k {
-	case chat.Text:
-		return "text"
-	case chat.Image:
-		return "image"
-	case chat.File:
-		return "file"
-	case chat.Audio:
-		return "audio"
-	case chat.Video:
-		return "video"
-	case chat.Custom:
-		return "custom"
-	}
-	return "other"
+func (s *Server) SendMessage(ctx context.Context, r *chatv1.SendMessageRequest) (*chatv1.SendMessageResponse, error) {
+	return call(ctx, s.Auth, r, s.API.SendMessage)
 }
 
 func (s *Server) PullMessages(ctx context.Context, r *chatv1.PullMessagesRequest) (*chatv1.PullMessagesResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	res, err := s.Chats.Pull(ctx, caller, r.GetConversationId(), r.GetFromSeq(), int(r.GetLimit()), r.GetDirection() == chatv1.Direction_DIRECTION_BACKWARD)
-	if err != nil {
-		return nil, err
-	}
-	return wire.Pull(res), nil
+	return call(ctx, s.Auth, r, s.API.PullMessages)
 }
 
 func (s *Server) SearchMessages(ctx context.Context, r *chatv1.SearchMessagesRequest) (*chatv1.SearchMessagesResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	in, err := wire.SearchInput(r)
-	if err != nil {
-		return nil, err
-	}
-	start := time.Now()
-	found, next, err := s.Chats.Search(ctx, caller, in)
-	s.Metrics.Search(ctx, "http", time.Since(start), err)
-	if err != nil {
-		return nil, err
-	}
-	return wire.Found(found, next), nil
+	return call(ctx, s.Auth, r, s.API.SearchMessages)
 }
 
 func (s *Server) MarkRead(ctx context.Context, r *chatv1.MarkReadRequest) (*chatv1.MarkReadResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	seq, unread, err := s.Chats.MarkRead(ctx, caller, r.GetConversationId(), r.GetSeq())
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.MarkReadResponse{ReadSeq: seq, UnreadCount: unread}, nil
+	return call(ctx, s.Auth, r, s.API.MarkRead)
 }
 
 func (s *Server) ClearHistory(ctx context.Context, r *chatv1.ClearHistoryRequest) (*chatv1.ClearHistoryResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	cleared, err := s.Chats.ClearHistory(ctx, caller, r.GetConversationId(), r.GetThroughSeq())
-	if err != nil {
-		return nil, err
-	}
-	return wire.Cleared(cleared), nil
+	return call(ctx, s.Auth, r, s.API.ClearHistory)
 }
 
 func (s *Server) Typing(ctx context.Context, r *chatv1.TypingRequest) (*chatv1.TypingResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.TypingResponse{}, s.Chats.Typing(ctx, caller, r.GetConversationId(), r.GetTyping())
+	return call(ctx, s.Auth, r, s.API.Typing)
 }
 
 func (s *Server) Sync(ctx context.Context, r *chatv1.SyncRequest) (*chatv1.SyncResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	start := time.Now()
-	res, err := s.Chats.Sync(ctx, caller, r.GetCursor(), int(r.GetLimit()))
-	s.Metrics.Sync(ctx, "http", time.Since(start), err)
-	if err != nil {
-		return nil, err
-	}
-	return wire.Sync(res), nil
+	return call(ctx, s.Auth, r, s.API.Sync)
 }
 
 func (s *Server) RecallMessage(ctx context.Context, r *chatv1.RecallMessageRequest) (*chatv1.RecallMessageResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	m, err := s.Chats.Recall(ctx, caller, r.GetConversationId(), r.GetSeq())
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.RecallMessageResponse{Event: wire.Message(m)}, nil
+	return call(ctx, s.Auth, r, s.API.RecallMessage)
 }
 
 func (s *Server) EditMessage(ctx context.Context, r *chatv1.EditMessageRequest) (*chatv1.EditMessageResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	m, err := s.Chats.Edit(ctx, caller, r.GetConversationId(), r.GetSeq(), wire.Edit(r))
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.EditMessageResponse{Event: wire.Message(m)}, nil
+	return call(ctx, s.Auth, r, s.API.EditMessage)
 }
 
 func (s *Server) AddReaction(ctx context.Context, r *chatv1.AddReactionRequest) (*chatv1.AddReactionResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	res, err := s.Chats.AddReaction(ctx, caller, r.GetConversationId(), r.GetSeq(), r.GetEmoji())
-	if err != nil {
-		return nil, err
-	}
-	event, counts := wire.Reacted(res)
-	return &chatv1.AddReactionResponse{Event: event, Reactions: counts}, nil
+	return call(ctx, s.Auth, r, s.API.AddReaction)
 }
 
 func (s *Server) RemoveReaction(ctx context.Context, r *chatv1.RemoveReactionRequest) (*chatv1.RemoveReactionResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	res, err := s.Chats.RemoveReaction(ctx, caller, r.GetConversationId(), r.GetSeq(), r.GetEmoji())
-	if err != nil {
-		return nil, err
-	}
-	event, counts := wire.Reacted(res)
-	return &chatv1.RemoveReactionResponse{Event: event, Reactions: counts}, nil
+	return call(ctx, s.Auth, r, s.API.RemoveReaction)
 }
 
 func (s *Server) ListReactions(ctx context.Context, r *chatv1.ListReactionsRequest) (*chatv1.ListReactionsResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	list, next, err := s.Chats.ListReactions(ctx, caller, r.GetConversationId(), r.GetSeq(), r.GetEmoji(), int(r.GetPageSize()), r.GetPageToken())
-	if err != nil {
-		return nil, err
-	}
-	return wire.Reactions(list, next), nil
+	return call(ctx, s.Auth, r, s.API.ListReactions)
 }
 
 func (s *Server) CreateDirectConversation(ctx context.Context, r *chatv1.CreateDirectConversationRequest) (*chatv1.Conversation, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := s.Chats.CreateDirect(ctx, caller, r.GetPeerId())
-	if err != nil {
-		return nil, err
-	}
-	return wire.Conversation(v), nil
+	return call(ctx, s.Auth, r, s.API.CreateDirectConversation)
 }
 
 func (s *Server) CreateGroup(ctx context.Context, r *chatv1.CreateGroupRequest) (*chatv1.Conversation, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := s.Chats.CreateGroup(ctx, caller, chats.GroupInput{Name: r.GetName(), AvatarKey: r.GetAvatarKey(), MemberIDs: r.GetMemberIds()})
-	if err != nil {
-		return nil, err
-	}
-	return wire.Conversation(v), nil
+	return call(ctx, s.Auth, r, s.API.CreateGroup)
 }
 
 func (s *Server) GetConversation(ctx context.Context, r *chatv1.GetConversationRequest) (*chatv1.Conversation, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := s.Chats.GetView(ctx, caller, r.GetConversationId(), r.GetIncludeSummary())
-	if err != nil {
-		return nil, err
-	}
-	return wire.Conversation(v), nil
+	return call(ctx, s.Auth, r, s.API.GetConversation)
 }
 
 func (s *Server) ListConversations(ctx context.Context, r *chatv1.ListConversationsRequest) (*chatv1.ListConversationsResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	views, next, err := s.Chats.ListViews(ctx, caller, chats.ListQuery{
-		Size: int(r.GetPageSize()), Token: r.GetPageToken(), Order: wire.Order(r.GetOrder()), Summary: r.GetIncludeSummary(),
-		Filter: wire.Filter(r),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.ListConversationsResponse{Conversations: wire.Conversations(views), NextPageToken: next}, nil
+	return call(ctx, s.Auth, r, s.API.ListConversations)
 }
 
 func (s *Server) UpdateGroup(ctx context.Context, r *chatv1.UpdateGroupRequest) (*chatv1.Conversation, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := s.Chats.UpdateGroup(ctx, caller, r.GetConversationId(), r.Name, r.AvatarKey)
-	if err != nil {
-		return nil, err
-	}
-	return wire.Conversation(v), nil
+	return call(ctx, s.Auth, r, s.API.UpdateGroup)
 }
 
 func (s *Server) DisbandGroup(ctx context.Context, r *chatv1.DisbandGroupRequest) (*chatv1.DisbandGroupResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.DisbandGroupResponse{}, s.Chats.Disband(ctx, caller, r.GetConversationId())
+	return call(ctx, s.Auth, r, s.API.DisbandGroup)
 }
 
 func (s *Server) HideConversation(ctx context.Context, r *chatv1.HideConversationRequest) (*chatv1.HideConversationResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.HideConversationResponse{}, s.Chats.Hide(ctx, caller, r.GetConversationId())
+	return call(ctx, s.Auth, r, s.API.HideConversation)
 }
 
 func (s *Server) SetMuted(ctx context.Context, r *chatv1.SetMutedRequest) (*chatv1.SetMutedResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.SetMutedResponse{}, s.Chats.SetMuted(ctx, caller, r.GetConversationId(), r.GetMuted())
+	return call(ctx, s.Auth, r, s.API.SetMuted)
 }
 
 func (s *Server) SetPinned(ctx context.Context, r *chatv1.SetPinnedRequest) (*chatv1.SetPinnedResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	at, err := s.Chats.SetPinned(ctx, caller, r.GetConversationId(), r.GetPinned())
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.SetPinnedResponse{PinTime: wire.Timestamp(at)}, nil
+	return call(ctx, s.Auth, r, s.API.SetPinned)
 }
 
 func (s *Server) ListMembers(ctx context.Context, r *chatv1.ListMembersRequest) (*chatv1.ListMembersResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	members, next, err := s.Chats.ListMembers(ctx, caller, r.GetConversationId(), int(r.GetPageSize()), r.GetPageToken())
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.ListMembersResponse{Members: wire.Members(members), NextPageToken: next}, nil
+	return call(ctx, s.Auth, r, s.API.ListMembers)
 }
 
 func (s *Server) AddMembers(ctx context.Context, r *chatv1.AddMembersRequest) (*chatv1.AddMembersResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	added, err := s.Chats.AddMembers(ctx, caller, r.GetConversationId(), r.GetUserIds())
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.AddMembersResponse{AddedIds: added}, nil
+	return call(ctx, s.Auth, r, s.API.AddMembers)
 }
 
 func (s *Server) RemoveMember(ctx context.Context, r *chatv1.RemoveMemberRequest) (*chatv1.RemoveMemberResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.RemoveMemberResponse{}, s.Chats.RemoveMember(ctx, caller, r.GetConversationId(), r.GetUserId())
+	return call(ctx, s.Auth, r, s.API.RemoveMember)
 }
 
 func (s *Server) LeaveConversation(ctx context.Context, r *chatv1.LeaveConversationRequest) (*chatv1.LeaveConversationResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.LeaveConversationResponse{}, s.Chats.Leave(ctx, caller, r.GetConversationId())
+	return call(ctx, s.Auth, r, s.API.LeaveConversation)
 }
 
 func (s *Server) SetMemberRole(ctx context.Context, r *chatv1.SetMemberRoleRequest) (*chatv1.SetMemberRoleResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.SetMemberRoleResponse{}, s.Chats.SetRole(ctx, caller, r.GetConversationId(), r.GetUserId(), chat.Enum[chat.Role](r.GetRole()))
+	return call(ctx, s.Auth, r, s.API.SetMemberRole)
 }
 
 func (s *Server) TransferOwnership(ctx context.Context, r *chatv1.TransferOwnershipRequest) (*chatv1.TransferOwnershipResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.TransferOwnershipResponse{}, s.Chats.Transfer(ctx, caller, r.GetConversationId(), r.GetUserId())
+	return call(ctx, s.Auth, r, s.API.TransferOwnership)
 }
 
 func (s *Server) SetMemberSilence(ctx context.Context, r *chatv1.SetMemberSilenceRequest) (*chatv1.SetMemberSilenceResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	until, err := wire.SilenceUntil(r)
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.SetMemberSilenceResponse{}, s.Chats.SetMemberSilence(ctx, caller, r.GetConversationId(), r.GetUserId(), until)
+	return call(ctx, s.Auth, r, s.API.SetMemberSilence)
 }
 
 func (s *Server) SetGroupSilence(ctx context.Context, r *chatv1.SetGroupSilenceRequest) (*chatv1.Conversation, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	v, err := s.Chats.SetGroupSilence(ctx, caller, r.GetConversationId(), r.GetSilenceAll())
-	if err != nil {
-		return nil, err
-	}
-	return wire.Conversation(v), nil
+	return call(ctx, s.Auth, r, s.API.SetGroupSilence)
 }
 
 func (s *Server) CreateUpload(ctx context.Context, r *chatv1.CreateUploadRequest) (*chatv1.CreateUploadResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	u, err := s.Chats.CreateUpload(ctx, caller, wire.UploadInput(r))
-	if err != nil {
-		return nil, err
-	}
-	return wire.Upload(u), nil
+	return call(ctx, s.Auth, r, s.API.CreateUpload)
 }
 
 func (s *Server) GetDownloadURL(ctx context.Context, r *chatv1.GetDownloadURLRequest) (*chatv1.GetDownloadURLResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	url, expires, err := s.Chats.DownloadURL(ctx, caller, r.GetConversationId(), r.GetKey())
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.GetDownloadURLResponse{Url: url, ExpireTime: wire.Timestamp(expires)}, nil
+	return call(ctx, s.Auth, r, s.API.GetDownloadURL)
 }
 
 func (s *Server) StartStream(ctx context.Context, r *chatv1.StartStreamRequest) (*chatv1.StartStreamResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	st, duplicate, err := s.Chats.StartStream(ctx, caller, wire.StreamInput(r))
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.StartStreamResponse{Stream: wire.Stream(st), Duplicate: duplicate}, nil
+	return call(ctx, s.Auth, r, s.API.StartStream)
 }
 
 func (s *Server) AppendStream(ctx context.Context, r *chatv1.AppendStreamRequest) (*chatv1.AppendStreamResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	a, err := s.Chats.AppendStream(ctx, caller, r.GetConversationId(), r.GetStreamId(), int(r.GetIndex()), r.GetText())
-	if err != nil {
-		return nil, err
-	}
-	return wire.Appended(a), nil
+	return call(ctx, s.Auth, r, s.API.AppendStream)
 }
 
 func (s *Server) FinishStream(ctx context.Context, r *chatv1.FinishStreamRequest) (*chatv1.FinishStreamResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	m, duplicate, err := s.Chats.FinishStream(ctx, caller, r.GetConversationId(), r.GetStreamId(), int(r.GetNextIndex()))
-	if err != nil {
-		return nil, err
-	}
-	if !duplicate {
-		s.Metrics.Sent(ctx, KindName(m.Kind), "http")
-	}
-	return &chatv1.FinishStreamResponse{Message: wire.Message(m), Duplicate: duplicate}, nil
+	return call(ctx, s.Auth, r, s.API.FinishStream)
 }
 
 func (s *Server) AbortStream(ctx context.Context, r *chatv1.AbortStreamRequest) (*chatv1.Stream, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	st, err := s.Chats.AbortStream(ctx, caller, r.GetConversationId(), r.GetStreamId())
-	if err != nil {
-		return nil, err
-	}
-	return wire.Stream(st), nil
+	return call(ctx, s.Auth, r, s.API.AbortStream)
 }
 
 func (s *Server) ListStreams(ctx context.Context, r *chatv1.ListStreamsRequest) (*chatv1.ListStreamsResponse, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	list, err := s.Chats.Streams(ctx, caller, r.GetConversationId())
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.ListStreamsResponse{Streams: wire.Streams(list)}, nil
+	return call(ctx, s.Auth, r, s.API.ListStreams)
 }
 
 func (s *Server) GetStream(ctx context.Context, r *chatv1.GetStreamRequest) (*chatv1.Stream, error) {
-	caller, err := s.Auth.Caller(ctx)
-	if err != nil {
-		return nil, err
-	}
-	st, err := s.Chats.GetStream(ctx, caller, r.GetConversationId(), r.GetStreamId())
-	if err != nil {
-		return nil, err
-	}
-	return wire.Stream(st), nil
+	return call(ctx, s.Auth, r, s.API.GetStream)
 }
