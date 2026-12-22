@@ -5,8 +5,8 @@ go 1.27
 require (
 	github.com/luminyra/disc v0.5.2
 	github.com/luminyra/dove v0.5.2
-	github.com/luminyra/lark/api v0.4.1
-	github.com/luminyra/lark/event v0.3.0
+	github.com/luminyra/lark/api v0.4.2-0.20261222182005-f6e65e8a67dc
+	github.com/luminyra/lark/event v0.3.1-0.20261222182005-f6e65e8a67dc
 	github.com/luminyra/seal v0.9.2
 	github.com/luminyra/trans/rpc v0.7.1
 	google.golang.org/grpc v1.86.0

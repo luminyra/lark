@@ -18,8 +18,8 @@ require (
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.9.3
 	github.com/luminyra/ioc v0.4.0
-	github.com/luminyra/lark/api v0.4.1
-	github.com/luminyra/lark/event v0.3.0
+	github.com/luminyra/lark/api v0.4.2-0.20261222182005-f6e65e8a67dc
+	github.com/luminyra/lark/event v0.3.1-0.20261222182005-f6e65e8a67dc
 	github.com/luminyra/lore v0.2.0
 	github.com/luminyra/memo v0.9.2
 	github.com/luminyra/memo/nats v0.3.1
