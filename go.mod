@@ -35,7 +35,7 @@ require (
 	github.com/luminyra/ordo v0.2.0
 	github.com/luminyra/pier/api v0.1.1
 	github.com/luminyra/pier/sdk v0.2.2
-	github.com/luminyra/resil v0.8.0
+	github.com/luminyra/resil v0.8.1
 	github.com/luminyra/resil/nats v0.1.1
 	github.com/luminyra/seal v0.10.0
 	github.com/luminyra/silo v0.2.1
