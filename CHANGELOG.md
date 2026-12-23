@@ -10,7 +10,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Message search, off until `search.enabled` is set. `SearchMessages`, over pier (`0x00010022`), gRPC and HTTP, finds messages by their words among those the caller may read, in all their conversations or one, filtered by sender, kind and time, the newest first, with page tokens and highlighted positions. Chinese, Japanese and Korean need no dictionary. New settings `search.enabled`, `search.timeout`, `search.interval`, `search.batch_size`, `limits.search_rate` and `limits.search_window`; new errors `LARK_SEARCH_UNAVAILABLE` and `LARK_SEARCH_TOO_BROAD`; new metric `lark_search_duration_seconds`.
 - Emoji reactions, off until `reactions.enabled` is set. `AddReaction`, `RemoveReaction` and `ListReactions`, over pier (`0x00010023` to `0x00010025`), gRPC and HTTP. Each change is a numbered event of the new kind `REACTION`, delivered and synced as edits are, and `PullMessages` and `SearchMessages` return each message's `reactions` with their counts and the caller's own. Turn them on once every client knows the new kind. New settings `reactions.enabled`, `reactions.max_per_user` and `reactions.max_emojis`; new errors `LARK_REACTIONS_UNAVAILABLE`, `LARK_NOT_REACTABLE` and `LARK_TOO_MANY_REACTIONS`.
-- event: `message.reaction_added` and `message.reaction_removed`, with `ReactionData` and `Handlers.Reaction`.
 - sdk: `Client.Search` walks the hits of a search. `Client.React` and `Client.Unreact` add and remove a reaction, and `Client.Reactions` walks who reacted.
 - **Breaking:** `0001_init` changes in place: `messages` gains `terms` and two indexes, `members` gains an index, and there is a new table `reactions`. A database made by an earlier version fails cask's checksum check: recreate it, or stop lark, back the database up and run this on the database of v0.15.3, before the new version starts:
 
@@ -40,13 +39,24 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Housekeeping and the sweep of idle streams run at multiples of `sync.housekeeping` and `streams.sweep`, such as on the hour, on every replica at the same moment, instead of counting from each start. A failure is logged as `scheduled job failed`, at error level, with the job's name.
 - The consumers of ward's events log their failures with `source`, `"ward events"`, and `subject`, in the words of dove, and stop within `lifecycle.shutdown_timeout`. They stopped after at most 10 seconds each.
 - An invalid setting under `apps[].push` or `auth.jwks` is reported on its own, by its full name, such as `apps[0].push.apns.key_id`.
-- event: the types and functions that every event package shares come from `github.com/luminyra/dove/envelope`, now the module's only dependency. The bodies, subjects and names are the same. `Type` and `Message` are aliases, so methods cannot be declared on them, and the text of `ErrMalformed` no longer starts with `lark/event: `.
-- Needs unreleased versions of beam, cask/casktest, dove, dove/envelope, dove/nats, trans, trans/rpc and veto.
 
 ### Fixed
 
 - lark creates its events stream again when the stream is deleted while lark runs. Events stayed in the outbox until a restart.
 - sdk: `AsUser` replaces an authorization the context already carries. It added a second one, which lark refuses.
+
+## [event 0.4.0, api 0.5.0] - 2026-12-23
+
+Released as `event/v0.4.0`, `api/v0.5.0`.
+
+### Added
+
+- event: `message.reaction_added` and `message.reaction_removed`, with `ReactionData` and `Handlers.Reaction`.
+- api: `SearchMessages`, `AddReaction`, `RemoveReaction` and `ListReactions` of `ChatService`, with their messages.
+
+### Changed
+
+- event: the types and functions that every event package shares come from `github.com/luminyra/dove/envelope`, now the module's only dependency. The bodies, subjects and names are the same. `Type` and `Message` are aliases, so methods cannot be declared on them, and the text of `ErrMalformed` no longer starts with `lark/event: `.
 
 ## [0.15.3] - 2026-12-22
 
