@@ -10,7 +10,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Message search, off until `search.enabled` is set. `SearchMessages`, over pier (`0x00010022`), gRPC and HTTP, finds messages by their words among those the caller may read, in all their conversations or one, filtered by sender, kind and time, the newest first, with page tokens and highlighted positions. Chinese, Japanese and Korean need no dictionary. New settings `search.enabled`, `search.timeout`, `search.interval`, `search.batch_size`, `limits.search_rate` and `limits.search_window`; new errors `LARK_SEARCH_UNAVAILABLE` and `LARK_SEARCH_TOO_BROAD`; new metric `lark_search_duration_seconds`.
 - Emoji reactions, off until `reactions.enabled` is set. `AddReaction`, `RemoveReaction` and `ListReactions`, over pier (`0x00010023` to `0x00010025`), gRPC and HTTP. Each change is a numbered event of the new kind `REACTION`, delivered and synced as edits are, and `PullMessages` and `SearchMessages` return each message's `reactions` with their counts and the caller's own. Turn them on once every client knows the new kind. New settings `reactions.enabled`, `reactions.max_per_user` and `reactions.max_emojis`; new errors `LARK_REACTIONS_UNAVAILABLE`, `LARK_NOT_REACTABLE` and `LARK_TOO_MANY_REACTIONS`.
-- sdk: `Client.Search` walks the hits of a search. `Client.React` and `Client.Unreact` add and remove a reaction, and `Client.Reactions` walks who reacted.
 - **Breaking:** `0001_init` changes in place: `messages` gains `terms` and two indexes, `members` gains an index, and there is a new table `reactions`. A database made by an earlier version fails cask's checksum check: recreate it, or stop lark, back the database up and run this on the database of v0.15.3, before the new version starts:
 
   ```sql
@@ -43,6 +42,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - lark creates its events stream again when the stream is deleted while lark runs. Events stayed in the outbox until a restart.
+
+## [sdk 0.5.0] - 2026-12-23
+
+Released as `sdk/v0.5.0`.
+
+### Added
+
+- sdk: `Client.Search` walks the hits of a search. `Client.React` and `Client.Unreact` add and remove a reaction, and `Client.Reactions` walks who reacted.
+
+### Changed
+
+- sdk: requires lark/api v0.5.0 and lark/event v0.4.0.
+
+### Fixed
+
 - sdk: `AsUser` replaces an authorization the context already carries. It added a second one, which lark refuses.
 
 ## [event 0.4.0, api 0.5.0] - 2026-12-23

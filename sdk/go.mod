@@ -5,8 +5,8 @@ go 1.27
 require (
 	github.com/luminyra/disc v0.6.0
 	github.com/luminyra/dove v0.6.0
-	github.com/luminyra/lark/api v0.4.2-0.20261223063123-035c1ef7928f
-	github.com/luminyra/lark/event v0.3.1-0.20261223063123-035c1ef7928f
+	github.com/luminyra/lark/api v0.5.0
+	github.com/luminyra/lark/event v0.4.0
 	github.com/luminyra/seal v0.10.0
 	github.com/luminyra/trans/rpc v0.8.0
 	google.golang.org/grpc v1.86.0
@@ -24,7 +24,7 @@ require (
 	github.com/luminyra/rx v0.3.1 // indirect
 	github.com/luminyra/trans v0.8.0 // indirect
 	github.com/luminyra/trans/proto v0.3.4 // indirect
-	github.com/luminyra/trans/rest v0.6.1 // indirect
+	github.com/luminyra/trans/rest v0.7.0 // indirect
 	github.com/luminyra/veto v0.4.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
