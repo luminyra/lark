@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-23
+
+Released as `v0.16.0`.
+
 ### Added
 
 - Message search, off until `search.enabled` is set. `SearchMessages`, over pier (`0x00010022`), gRPC and HTTP, finds messages by their words among those the caller may read, in all their conversations or one, filtered by sender, kind and time, the newest first, with page tokens and highlighted positions. Chinese, Japanese and Korean need no dictionary. New settings `search.enabled`, `search.timeout`, `search.interval`, `search.batch_size`, `limits.search_rate` and `limits.search_window`; new errors `LARK_SEARCH_UNAVAILABLE` and `LARK_SEARCH_TOO_BROAD`; new metric `lark_search_duration_seconds`.

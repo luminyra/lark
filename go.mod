@@ -46,9 +46,9 @@ require (
 	github.com/luminyra/trans/rest v0.7.0
 	github.com/luminyra/trans/rpc v0.8.0
 	github.com/luminyra/veto v0.4.0
-	github.com/luminyra/ward/api v0.6.1-0.20261222214827-5d0e32ce7d93
-	github.com/luminyra/ward/event v0.2.1-0.20261222214827-5d0e32ce7d93
-	github.com/luminyra/ward/sdk v0.8.4-0.20261222214827-5d0e32ce7d93
+	github.com/luminyra/ward/api v0.7.0
+	github.com/luminyra/ward/event v0.3.0
+	github.com/luminyra/ward/sdk v0.9.0
 	github.com/luminyra/writ v0.5.0
 	github.com/luminyra/writ/otelwrit v0.3.0
 	github.com/luminyra/writ/writsql v0.6.0
