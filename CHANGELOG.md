@@ -12,12 +12,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Emoji reactions, off until `reactions.enabled` is set. `AddReaction`, `RemoveReaction` and `ListReactions`, over pier (`0x00010023` to `0x00010025`), gRPC and HTTP. Each change is a numbered event of the new kind `REACTION`, delivered and synced as edits are, and `PullMessages` and `SearchMessages` return each message's `reactions` with their counts and the caller's own. Turn them on once every client knows the new kind. New settings `reactions.enabled`, `reactions.max_per_user` and `reactions.max_emojis`; new errors `LARK_REACTIONS_UNAVAILABLE`, `LARK_NOT_REACTABLE` and `LARK_TOO_MANY_REACTIONS`.
 - event: `message.reaction_added` and `message.reaction_removed`, with `ReactionData` and `Handlers.Reaction`.
 - sdk: `Client.Search` walks the hits of a search. `Client.React` and `Client.Unreact` add and remove a reaction, and `Client.Reactions` walks who reacted.
-- **Breaking:** `0001_init` changes in place: `messages` gains `terms` and two indexes, and there is a new table `reactions`. A database made by an earlier version fails cask's checksum check: recreate it, or stop lark, back the database up and run this on the database of v0.15.3, before the new version starts:
+- **Breaking:** `0001_init` changes in place: `messages` gains `terms` and two indexes, `members` gains an index, and there is a new table `reactions`. A database made by an earlier version fails cask's checksum check: recreate it, or stop lark, back the database up and run this on the database of v0.15.3, before the new version starts:
 
   ```sql
   ALTER TABLE messages ADD COLUMN terms TSVECTOR NULL;
   CREATE INDEX messages_terms ON messages USING gin (terms) WITH (fastupdate = off) WHERE terms IS NOT NULL;
   CREATE INDEX messages_unindexed ON messages (id) WHERE terms IS NULL AND NOT recalled AND kind BETWEEN 1 AND 6;
+  CREATE INDEX members_joined ON members (conversation_id, joined_at, user_id);
   CREATE TABLE reactions (
       id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
       conversation_id BIGINT NOT NULL,
@@ -29,11 +30,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   );
   CREATE INDEX reactions_message ON reactions (conversation_id, seq, id);
   CREATE UNIQUE INDEX reactions_once ON reactions (conversation_id, seq, user_id, emoji) WHERE user_id <> '';
-  UPDATE cask_migrations SET checksum = 'cf38c54286c1455234d48bd4d056e90b1d3c1050665e019c8aac2b51edf23dce' WHERE version = 1;
+  UPDATE cask_migrations SET checksum = 'bd643ded57cca9f81df23ad02170ff0f1c3606872aae10e206f3bfdb5ae7c183' WHERE version = 1;
   ```
 
 ### Changed
 
+- `ListMembers` reads a page of a large group from an index, in the order members joined, instead of reading and sorting every member. In a group of 100,000 members, the query for a page of 100 takes about 0.02 ms instead of 15 or more.
 - A push notification counts unread messages only for the members it reaches: those without a device to notify, or with the app in the foreground, cost no count. In a group of 1,000 members with 100 conversations each, of whom a tenth are reachable, the queries and sends of a message take about 5 ms instead of 22.
 - Housekeeping and the sweep of idle streams run at multiples of `sync.housekeeping` and `streams.sweep`, such as on the hour, on every replica at the same moment, instead of counting from each start. A failure is logged as `scheduled job failed`, at error level, with the job's name.
 - The consumers of ward's events log their failures with `source`, `"ward events"`, and `subject`, in the words of dove, and stop within `lifecycle.shutdown_timeout`. They stopped after at most 10 seconds each.

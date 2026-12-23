@@ -260,10 +260,15 @@ func (s *Store) CountMembers(ctx context.Context, conversation int64, users []st
 }
 
 func (s *Store) MemberPage(ctx context.Context, conversation int64, after chats.MemberPosition, limit int) ([]chat.Membership, error) {
-	pos, err := s.db.List[memberPO](ctx, `
-		SELECT `+memberColumns+` FROM members m
-		WHERE m.conversation_id = @c AND (@after = '' OR (m.joined_at, m.user_id) > (@joined,@after))
-		ORDER BY m.joined_at, m.user_id LIMIT @limit`, cask.Args{"c": conversation, "after": after.UserID, "joined": after.JoinedAt, "limit": limit})
+	query := "SELECT " + memberColumns + " FROM members m WHERE m.conversation_id = @c"
+	args := cask.Args{"c": conversation, "limit": limit}
+	if after.UserID != "" {
+		// Not in one query with an OR, whose generic plan would read all
+		// the members before the page.
+		query += " AND (m.joined_at, m.user_id) > (@joined, @after)"
+		args["joined"], args["after"] = after.JoinedAt, after.UserID
+	}
+	pos, err := s.db.List[memberPO](ctx, query+" ORDER BY m.joined_at, m.user_id LIMIT @limit", args)
 	return members(pos), err
 }
 

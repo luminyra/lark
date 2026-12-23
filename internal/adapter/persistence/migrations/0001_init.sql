@@ -47,6 +47,8 @@ CREATE TABLE members (
     PRIMARY KEY (conversation_id, user_id)
 );
 CREATE INDEX members_user ON members (app_id, user_id);
+-- The pages of a conversation's members, in the order they joined.
+CREATE INDEX members_joined ON members (conversation_id, joined_at, user_id);
 CREATE INDEX members_hidden ON members (conversation_id) WHERE hidden;
 
 -- The decisions of an app's trusted backend on whether a pair of users,
