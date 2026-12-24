@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-24
+
+Released as `v0.17.0`.
+
 ### Added
 
 - `CreateGroup` takes a `client_group_id`, the client's own ID of the group, which makes it idempotent as `client_msg_id` makes sending: the same caller creating with the same ID, at once or later and on any replica, gets the first group as it is now. A caller who left it gets `LARK_NOT_MEMBER`, and a disbanded one answers the new error `LARK_GROUP_DISBANDED` for the new setting `groups.client_id_retention`, `720h` by default. Without the ID, each call makes a group, as before.
