@@ -83,8 +83,9 @@ message Conversation {
   // include_summary.
   ConversationSummary summary = 13;
   // The app backend's metadata of the conversation, such as agent=helper,
-  // which AdminService.SetConversationAttributes sets. Members read them;
-  // an ATTRIBUTES_CHANGED system message tells of each change.
+  // which AdminService.CreateGroup and SetConversationAttributes set.
+  // Members read them; an ATTRIBUTES_CHANGED system message tells of each
+  // change.
   map<string, string> attributes = 14;
 }
 
@@ -126,8 +127,8 @@ message Membership {
   // The first sequence number the user may read: messages before they
   // joined a group stay hidden.
   int64 join_seq = 5;
-  // The user hid the conversation from their list; the next message shows
-  // it again.
+  // The user hid the conversation from their list; the next message, or
+  // UnhideConversation, shows it again.
   bool hidden = 6;
   google.protobuf.Timestamp join_time = 7;
   // The user may not speak in the group until then. Unset, or past, when
@@ -138,6 +139,10 @@ message Membership {
   int64 cleared_through = 9;
   // When the user pinned the conversation; unset when it is not pinned.
   google.protobuf.Timestamp pin_time = 10;
+  // The user marked the conversation unread, with MarkUnread. Clients show
+  // it as unread even with unread_count 0, which stays the count of
+  // messages.
+  bool marked_unread = 11;
 }
 
 // Member is a member as the other members see them.
@@ -182,7 +187,8 @@ message Custom {
 // SystemEventType says what changed in a conversation.
 enum SystemEventType {
   SYSTEM_EVENT_TYPE_UNSPECIFIED = 0;
-  // actor_id made the group with user_ids.
+  // actor_id made the group with user_ids, and with attributes if the app's
+  // backend gave it some.
   SYSTEM_EVENT_TYPE_CREATED = 1;
   // actor_id added user_ids.
   SYSTEM_EVENT_TYPE_JOINED = 2;
@@ -217,6 +223,7 @@ message SystemEvent {
   bool silence_all = 7;
   // ATTRIBUTES_CHANGED: every attribute of the conversation after the
   // change, which replace those the client has; empty when none is left.
+  // CREATED: those the group was made with.
   map<string, string> attributes = 8;
 }
 
@@ -309,9 +316,11 @@ enum ChangeType {
   CHANGE_TYPE_ROLE_CHANGED = 4;
   // The user muted or unmuted the conversation.
   CHANGE_TYPE_MUTED = 5;
-  // The user read up to read_seq on some device.
+  // The user read up to read_seq on some device, which also ends a mark of
+  // MARKED_UNREAD. read_seq may be what it was.
   CHANGE_TYPE_READ = 6;
-  // The user hid the conversation.
+  // The user hid the conversation. The next message in it, or UNHIDDEN,
+  // shows it again.
   CHANGE_TYPE_HIDDEN = 7;
   // The owner disbanded the group.
   CHANGE_TYPE_DISBANDED = 8;
@@ -324,6 +333,11 @@ enum ChangeType {
   // The user pinned the conversation at pin_time, or unpinned it, with
   // pinned false.
   CHANGE_TYPE_PINNED = 11;
+  // The user marked the conversation unread. The next READ of it ends the
+  // mark.
+  CHANGE_TYPE_MARKED_UNREAD = 12;
+  // The user put the conversation, which they had hidden, back on their list.
+  CHANGE_TYPE_UNHIDDEN = 13;
 }
 
 // Change is an entry of a user's change log.

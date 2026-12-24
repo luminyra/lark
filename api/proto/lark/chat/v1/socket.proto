@@ -90,6 +90,10 @@ enum Command {
   COMMAND_REMOVE_REACTION = 65572; // 0x00010024
   // ListReactionsRequest, answered with ListReactionsResponse.
   COMMAND_LIST_REACTIONS = 65573; // 0x00010025
+  // MarkUnreadRequest, answered with MarkUnreadResponse.
+  COMMAND_MARK_UNREAD = 65574; // 0x00010026
+  // UnhideConversationRequest, answered with UnhideConversationResponse.
+  COMMAND_UNHIDE_CONVERSATION = 65575; // 0x00010027
 
   // Pushes, 0x00018xxx.
 

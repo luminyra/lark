@@ -23,6 +23,7 @@ const (
 	ChatService_PullMessages_FullMethodName             = "/lark.chat.v1.ChatService/PullMessages"
 	ChatService_SearchMessages_FullMethodName           = "/lark.chat.v1.ChatService/SearchMessages"
 	ChatService_MarkRead_FullMethodName                 = "/lark.chat.v1.ChatService/MarkRead"
+	ChatService_MarkUnread_FullMethodName               = "/lark.chat.v1.ChatService/MarkUnread"
 	ChatService_ClearHistory_FullMethodName             = "/lark.chat.v1.ChatService/ClearHistory"
 	ChatService_Typing_FullMethodName                   = "/lark.chat.v1.ChatService/Typing"
 	ChatService_Sync_FullMethodName                     = "/lark.chat.v1.ChatService/Sync"
@@ -38,6 +39,7 @@ const (
 	ChatService_UpdateGroup_FullMethodName              = "/lark.chat.v1.ChatService/UpdateGroup"
 	ChatService_DisbandGroup_FullMethodName             = "/lark.chat.v1.ChatService/DisbandGroup"
 	ChatService_HideConversation_FullMethodName         = "/lark.chat.v1.ChatService/HideConversation"
+	ChatService_UnhideConversation_FullMethodName       = "/lark.chat.v1.ChatService/UnhideConversation"
 	ChatService_SetMuted_FullMethodName                 = "/lark.chat.v1.ChatService/SetMuted"
 	ChatService_SetPinned_FullMethodName                = "/lark.chat.v1.ChatService/SetPinned"
 	ChatService_ListMembers_FullMethodName              = "/lark.chat.v1.ChatService/ListMembers"
@@ -81,8 +83,14 @@ type ChatServiceClient interface {
 	// conversations, or in one. It fails with LARK_SEARCH_UNAVAILABLE unless
 	// search.enabled is set. Also over pier.
 	SearchMessages(ctx context.Context, in *SearchMessagesRequest, opts ...grpc.CallOption) (*SearchMessagesResponse, error)
-	// MarkRead moves the caller's read position forward. Also over pier.
+	// MarkRead moves the caller's read position forward, and ends their mark
+	// of MarkUnread, whether the position moves or not. Also over pier.
 	MarkRead(ctx context.Context, in *MarkReadRequest, opts ...grpc.CallOption) (*MarkReadResponse, error)
+	// MarkUnread marks a conversation unread for the caller, on all their
+	// devices, until their next MarkRead of it or message in it. It moves no
+	// read position, and nobody else hears of it. Marking again changes
+	// nothing. Also over pier.
+	MarkUnread(ctx context.Context, in *MarkUnreadRequest, opts ...grpc.CallOption) (*MarkUnreadResponse, error)
 	// ClearHistory clears the caller's own history of a conversation through
 	// through_seq, which must not be past its newest message. It only moves
 	// forward, reads the conversation up to through_seq without a receipt,
@@ -112,19 +120,24 @@ type ChatServiceClient interface {
 	// CreateDirectConversation returns the caller's direct conversation with
 	// peer_id, creating it the first time.
 	CreateDirectConversation(ctx context.Context, in *CreateDirectConversationRequest, opts ...grpc.CallOption) (*Conversation, error)
-	// CreateGroup makes a group owned by the caller.
+	// CreateGroup makes a group owned by the caller. Creating with the same
+	// client_group_id again returns the first group.
 	CreateGroup(ctx context.Context, in *CreateGroupRequest, opts ...grpc.CallOption) (*Conversation, error)
 	GetConversation(ctx context.Context, in *GetConversationRequest, opts ...grpc.CallOption) (*Conversation, error)
 	// ListConversations lists the caller's conversations, most recently
-	// active first, hidden ones included.
+	// active first, without those they hid.
 	ListConversations(ctx context.Context, in *ListConversationsRequest, opts ...grpc.CallOption) (*ListConversationsResponse, error)
 	// UpdateGroup renames a group or changes its picture. Owners and admins.
 	UpdateGroup(ctx context.Context, in *UpdateGroupRequest, opts ...grpc.CallOption) (*Conversation, error)
 	// DisbandGroup deletes a group with its messages. The owner only.
 	DisbandGroup(ctx context.Context, in *DisbandGroupRequest, opts ...grpc.CallOption) (*DisbandGroupResponse, error)
 	// HideConversation takes a conversation off the caller's list until its
-	// next message.
+	// next message, or until UnhideConversation.
 	HideConversation(ctx context.Context, in *HideConversationRequest, opts ...grpc.CallOption) (*HideConversationResponse, error)
+	// UnhideConversation puts a conversation that the caller hid back on their
+	// list, where it was, on all their devices. One that is not hidden stays as
+	// it is. Also over pier.
+	UnhideConversation(ctx context.Context, in *UnhideConversationRequest, opts ...grpc.CallOption) (*UnhideConversationResponse, error)
 	// SetMuted turns push notifications of a conversation off or on for the
 	// caller.
 	SetMuted(ctx context.Context, in *SetMutedRequest, opts ...grpc.CallOption) (*SetMutedResponse, error)
@@ -233,6 +246,16 @@ func (c *chatServiceClient) MarkRead(ctx context.Context, in *MarkReadRequest, o
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(MarkReadResponse)
 	err := c.cc.Invoke(ctx, ChatService_MarkRead_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) MarkUnread(ctx context.Context, in *MarkUnreadRequest, opts ...grpc.CallOption) (*MarkUnreadResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MarkUnreadResponse)
+	err := c.cc.Invoke(ctx, ChatService_MarkUnread_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -383,6 +406,16 @@ func (c *chatServiceClient) HideConversation(ctx context.Context, in *HideConver
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(HideConversationResponse)
 	err := c.cc.Invoke(ctx, ChatService_HideConversation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) UnhideConversation(ctx context.Context, in *UnhideConversationRequest, opts ...grpc.CallOption) (*UnhideConversationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UnhideConversationResponse)
+	err := c.cc.Invoke(ctx, ChatService_UnhideConversation_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -592,8 +625,14 @@ type ChatServiceServer interface {
 	// conversations, or in one. It fails with LARK_SEARCH_UNAVAILABLE unless
 	// search.enabled is set. Also over pier.
 	SearchMessages(context.Context, *SearchMessagesRequest) (*SearchMessagesResponse, error)
-	// MarkRead moves the caller's read position forward. Also over pier.
+	// MarkRead moves the caller's read position forward, and ends their mark
+	// of MarkUnread, whether the position moves or not. Also over pier.
 	MarkRead(context.Context, *MarkReadRequest) (*MarkReadResponse, error)
+	// MarkUnread marks a conversation unread for the caller, on all their
+	// devices, until their next MarkRead of it or message in it. It moves no
+	// read position, and nobody else hears of it. Marking again changes
+	// nothing. Also over pier.
+	MarkUnread(context.Context, *MarkUnreadRequest) (*MarkUnreadResponse, error)
 	// ClearHistory clears the caller's own history of a conversation through
 	// through_seq, which must not be past its newest message. It only moves
 	// forward, reads the conversation up to through_seq without a receipt,
@@ -623,19 +662,24 @@ type ChatServiceServer interface {
 	// CreateDirectConversation returns the caller's direct conversation with
 	// peer_id, creating it the first time.
 	CreateDirectConversation(context.Context, *CreateDirectConversationRequest) (*Conversation, error)
-	// CreateGroup makes a group owned by the caller.
+	// CreateGroup makes a group owned by the caller. Creating with the same
+	// client_group_id again returns the first group.
 	CreateGroup(context.Context, *CreateGroupRequest) (*Conversation, error)
 	GetConversation(context.Context, *GetConversationRequest) (*Conversation, error)
 	// ListConversations lists the caller's conversations, most recently
-	// active first, hidden ones included.
+	// active first, without those they hid.
 	ListConversations(context.Context, *ListConversationsRequest) (*ListConversationsResponse, error)
 	// UpdateGroup renames a group or changes its picture. Owners and admins.
 	UpdateGroup(context.Context, *UpdateGroupRequest) (*Conversation, error)
 	// DisbandGroup deletes a group with its messages. The owner only.
 	DisbandGroup(context.Context, *DisbandGroupRequest) (*DisbandGroupResponse, error)
 	// HideConversation takes a conversation off the caller's list until its
-	// next message.
+	// next message, or until UnhideConversation.
 	HideConversation(context.Context, *HideConversationRequest) (*HideConversationResponse, error)
+	// UnhideConversation puts a conversation that the caller hid back on their
+	// list, where it was, on all their devices. One that is not hidden stays as
+	// it is. Also over pier.
+	UnhideConversation(context.Context, *UnhideConversationRequest) (*UnhideConversationResponse, error)
 	// SetMuted turns push notifications of a conversation off or on for the
 	// caller.
 	SetMuted(context.Context, *SetMutedRequest) (*SetMutedResponse, error)
@@ -722,6 +766,9 @@ func (UnimplementedChatServiceServer) SearchMessages(context.Context, *SearchMes
 func (UnimplementedChatServiceServer) MarkRead(context.Context, *MarkReadRequest) (*MarkReadResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method MarkRead not implemented")
 }
+func (UnimplementedChatServiceServer) MarkUnread(context.Context, *MarkUnreadRequest) (*MarkUnreadResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method MarkUnread not implemented")
+}
 func (UnimplementedChatServiceServer) ClearHistory(context.Context, *ClearHistoryRequest) (*ClearHistoryResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ClearHistory not implemented")
 }
@@ -766,6 +813,9 @@ func (UnimplementedChatServiceServer) DisbandGroup(context.Context, *DisbandGrou
 }
 func (UnimplementedChatServiceServer) HideConversation(context.Context, *HideConversationRequest) (*HideConversationResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method HideConversation not implemented")
+}
+func (UnimplementedChatServiceServer) UnhideConversation(context.Context, *UnhideConversationRequest) (*UnhideConversationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UnhideConversation not implemented")
 }
 func (UnimplementedChatServiceServer) SetMuted(context.Context, *SetMutedRequest) (*SetMutedResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetMuted not implemented")
@@ -910,6 +960,24 @@ func _ChatService_MarkRead_Handler(srv interface{}, ctx context.Context, dec fun
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ChatServiceServer).MarkRead(ctx, req.(*MarkReadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_MarkUnread_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MarkUnreadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).MarkUnread(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_MarkUnread_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).MarkUnread(ctx, req.(*MarkUnreadRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1180,6 +1248,24 @@ func _ChatService_HideConversation_Handler(srv interface{}, ctx context.Context,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ChatServiceServer).HideConversation(ctx, req.(*HideConversationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_UnhideConversation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UnhideConversationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).UnhideConversation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_UnhideConversation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).UnhideConversation(ctx, req.(*UnhideConversationRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1532,6 +1618,10 @@ var ChatService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _ChatService_MarkRead_Handler,
 		},
 		{
+			MethodName: "MarkUnread",
+			Handler:    _ChatService_MarkUnread_Handler,
+		},
+		{
 			MethodName: "ClearHistory",
 			Handler:    _ChatService_ClearHistory_Handler,
 		},
@@ -1590,6 +1680,10 @@ var ChatService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "HideConversation",
 			Handler:    _ChatService_HideConversation_Handler,
+		},
+		{
+			MethodName: "UnhideConversation",
+			Handler:    _ChatService_UnhideConversation_Handler,
 		},
 		{
 			MethodName: "SetMuted",

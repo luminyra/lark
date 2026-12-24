@@ -55,3 +55,17 @@ func TestChangeAttributes(t *testing.T) {
 		t.Errorf("no change: %v %v", changed, err)
 	}
 }
+
+func TestCheckAttributes(t *testing.T) {
+	l := AttributeLimits{MaxCount: 2, MaxKeyBytes: 8, MaxValueBytes: 8}
+	for _, ok := range []map[string]string{nil, {"a": "1", "b": "2"}} {
+		if err := l.CheckAttributes("attributes", ok); err != nil {
+			t.Errorf("%v: %v", ok, err)
+		}
+	}
+	for _, bad := range []map[string]string{{"a": "1", "b": "2", "c": "3"}, {"a b": "1"}, {"a": ""}} {
+		if err := l.CheckAttributes("attributes", bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%v: %v", bad, err)
+		}
+	}
+}

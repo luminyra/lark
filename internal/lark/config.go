@@ -349,6 +349,9 @@ type Groups struct {
 	// ReadReceipts sends read receipts in groups up to
 	// delivery.full_push_limit members, as in direct conversations.
 	ReadReceipts bool `toml:"read_receipts" env:"READ_RECEIPTS"`
+	// ClientIDRetention is how long lark remembers the client_group_id of a
+	// group after it was disbanded, and so refuses to make the group again.
+	ClientIDRetention time.Duration `toml:"client_id_retention" env:"CLIENT_ID_RETENTION" default:"720h"`
 }
 
 // Messages limits messages.
@@ -486,7 +489,8 @@ type Sync struct {
 	// Retention is how long change logs are kept; an older cursor
 	// expires.
 	Retention time.Duration `toml:"retention" env:"RETENTION" default:"720h"`
-	// Housekeeping is how often old change log entries are deleted.
+	// Housekeeping is how often old change log entries, and the rest that
+	// lark keeps for a time only, are deleted.
 	Housekeeping time.Duration `toml:"housekeeping" env:"HOUSEKEEPING" default:"1h"`
 }
 
@@ -666,6 +670,9 @@ func (c *Config) Validate() error {
 	p.Check("events", c.Events.validate())
 	if c.Groups.MaxMembers < 2 {
 		p.Addf("groups.max_members", "must be at least 2")
+	}
+	if c.Groups.ClientIDRetention <= 0 {
+		p.Addf("groups.client_id_retention", "must be positive")
 	}
 	p.Check("messages", c.Messages.validate())
 	p.Check("attributes", c.Attributes.validate())

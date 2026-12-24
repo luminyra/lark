@@ -42,6 +42,52 @@ func (c *Client) SendText(ctx context.Context, t Text) (msg *chatv1.Message, dup
 	return resp.GetMessage(), resp.GetDuplicate(), nil
 }
 
+// Group is a group to create.
+type Group struct {
+	Name string
+	// AvatarKey is the object key of its picture, from CreateUpload.
+	AvatarKey string
+	// MemberIDs are the members besides the owner.
+	MemberIDs []string
+	// ClientGroupID names the group, such as a UUID or the ID of what the
+	// group is for, so that a retry returns the first group instead of
+	// making another. Empty makes a new group each time.
+	ClientGroupID string
+}
+
+// CreateGroup makes a group owned by the caller. With a ClientGroupID that
+// the caller created a group with before, it returns that group as it is
+// now. That fails with LARK_NOT_MEMBER when the caller has left it, and with
+// LARK_GROUP_DISBANDED once it is gone.
+func (c *Client) CreateGroup(ctx context.Context, g Group) (*chatv1.Conversation, error) {
+	return c.Chat.CreateGroup(ctx, &chatv1.CreateGroupRequest{
+		Name: g.Name, AvatarKey: g.AvatarKey, MemberIds: g.MemberIDs, ClientGroupId: g.ClientGroupID,
+	})
+}
+
+// CreateGroupFor makes, with the client's admin key, a group of the key's
+// app that owner owns, with its attributes from the start, and reports
+// whether it was made before with the same ClientGroupID, in which case the
+// group is that one as it is now. The app's backends share their
+// ClientGroupIDs, apart from those of users.
+func (c *Client) CreateGroupFor(ctx context.Context, owner string, g Group, attributes map[string]string) (group *chatv1.Conversation, duplicate bool, err error) {
+	resp, err := c.Admin.CreateGroup(ctx, &chatv1.AdminServiceCreateGroupRequest{
+		OwnerId: owner, Name: g.Name, AvatarKey: g.AvatarKey, MemberIds: g.MemberIDs, Attributes: attributes, ClientGroupId: g.ClientGroupID,
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return resp.GetConversation(), resp.GetDuplicate(), nil
+}
+
+// MarkUnread marks a conversation unread for the caller, on all their
+// devices, until they mark it read or send a message in it. A retry is
+// harmless.
+func (c *Client) MarkUnread(ctx context.Context, conversationID int64) error {
+	_, err := c.Chat.MarkUnread(ctx, &chatv1.MarkUnreadRequest{ConversationId: conversationID})
+	return err
+}
+
 // History yields the messages of a conversation from the seq from, forward
 // or, with backward, back towards the first; from 0 backward starts at the
 // newest. It reads a page of limit at a time, 0 meaning lark's default, and

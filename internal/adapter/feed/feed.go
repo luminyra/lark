@@ -106,7 +106,7 @@ func (f Mapper) system(conv event.Conversation, m chat.Message, s chat.SystemEve
 		data := event.ConversationData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: s.ActorID, Name: s.Name, AvatarKey: s.AvatarKey, At: m.CreatedAt}
 		t = event.ConversationUpdated
 		if s.Type == chat.Created {
-			t, data.MemberIDs = event.ConversationCreated, append([]string{s.ActorID}, s.UserIDs...)
+			t, data.MemberIDs, data.Attributes = event.ConversationCreated, append([]string{s.ActorID}, s.UserIDs...), s.Attributes
 		}
 		return f.encode(t, conv, m.CreatedAt, data)
 	case chat.AttributesChanged:

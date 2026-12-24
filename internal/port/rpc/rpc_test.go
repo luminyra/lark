@@ -26,6 +26,7 @@ func TestToPublic(t *testing.T) {
 	}{
 		{chat.Invalid("text", "text is required"), trans.InvalidArgument, "LARK_INVALID_ARGUMENT", "text is required"},
 		{errs.Wrap(chat.ErrAccessConflict, secret), trans.Aborted, "LARK_ACCESS_CONFLICT", "Another decision has this revision."},
+		{errs.Wrap(chat.ErrGroupDisbanded, secret), trans.FailedPrecondition, "LARK_GROUP_DISBANDED", "The group was disbanded."},
 		{errs.New(secret, errs.Code.Attr("LARK_NOT_MEMBER")), trans.PermissionDenied, "LARK_NOT_MEMBER", ""},
 	} {
 		p := trans.Public(toPublic(tc.err))
@@ -52,6 +53,7 @@ func TestEveryMethodNeedsACaller(t *testing.T) {
 		"PullMessages":             func() error { _, err := s.PullMessages(ctx, nil); return err },
 		"SearchMessages":           func() error { _, err := s.SearchMessages(ctx, nil); return err },
 		"MarkRead":                 func() error { _, err := s.MarkRead(ctx, nil); return err },
+		"MarkUnread":               func() error { _, err := s.MarkUnread(ctx, nil); return err },
 		"Typing":                   func() error { _, err := s.Typing(ctx, nil); return err },
 		"Sync":                     func() error { _, err := s.Sync(ctx, nil); return err },
 		"RecallMessage":            func() error { _, err := s.RecallMessage(ctx, nil); return err },
@@ -65,6 +67,7 @@ func TestEveryMethodNeedsACaller(t *testing.T) {
 		"ListConversations":        func() error { _, err := s.ListConversations(ctx, nil); return err },
 		"UpdateGroup":              func() error { _, err := s.UpdateGroup(ctx, nil); return err },
 		"DisbandGroup":             func() error { _, err := s.DisbandGroup(ctx, nil); return err },
+		"UnhideConversation":       func() error { _, err := s.UnhideConversation(ctx, nil); return err },
 		"HideConversation":         func() error { _, err := s.HideConversation(ctx, nil); return err },
 		"SetMuted":                 func() error { _, err := s.SetMuted(ctx, nil); return err },
 		"ListMembers":              func() error { _, err := s.ListMembers(ctx, nil); return err },
@@ -94,6 +97,7 @@ func TestEveryAdminMethodNeedsAnAdmin(t *testing.T) {
 		"SetDirectAccess": func() error { _, err := s.SetDirectAccess(ctx, nil); return err },
 		"GetDirectAccess": func() error { _, err := s.GetDirectAccess(ctx, nil); return err },
 		"AddMembers":      func() error { _, err := s.AddMembers(ctx, nil); return err },
+		"CreateGroup":     func() error { _, err := s.CreateGroup(ctx, nil); return err },
 	}
 	for name, call := range calls {
 		if err := call(); !errors.Is(err, errNotAdmin) {

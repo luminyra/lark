@@ -87,7 +87,7 @@ type SystemEvent struct {
 	// SilenceAll is the group's setting after a SilenceChanged.
 	SilenceAll bool `json:"silence_all,omitempty"`
 	// Attributes are every attribute of the conversation after an
-	// AttributesChanged.
+	// AttributesChanged, and those a group was Created with.
 	Attributes map[string]string `json:"attributes,omitempty"`
 }
 
@@ -157,7 +157,8 @@ type Limits struct {
 	MaxMentions int
 }
 
-// MaxClientMsgID is the longest client message ID.
+// MaxClientMsgID is the longest client message ID, and the longest client
+// ID of a group.
 const MaxClientMsgID = 64
 
 // Draft is a message as its sender gives it.

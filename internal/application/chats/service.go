@@ -62,6 +62,9 @@ type Options struct {
 	// not.
 	AppendLimit Limiter
 	Groups      chat.GroupRules
+	// GroupIDRetention is how long the client ID of a group is remembered
+	// after the group was disbanded.
+	GroupIDRetention time.Duration
 	// Apps are the rules of each app; an app without an entry has the
 	// zero AppPolicy, lark's behaviour before apps had rules.
 	Apps map[string]AppPolicy
@@ -166,6 +169,7 @@ func New(o Options) (*Service, error) {
 	o.Streams.Retention = cmp.Or(o.Streams.Retention, time.Hour)
 	o.Streams.MaxActive = cmp.Or(o.Streams.MaxActive, 4)
 	o.Search.Timeout = cmp.Or(o.Search.Timeout, 3*time.Second)
+	o.GroupIDRetention = cmp.Or(o.GroupIDRetention, 30*24*time.Hour)
 	o.Reactions.MaxPerUser = cmp.Or(o.Reactions.MaxPerUser, 10)
 	o.Reactions.MaxEmojis = cmp.Or(o.Reactions.MaxEmojis, 50)
 	if o.Now == nil {

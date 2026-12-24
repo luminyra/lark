@@ -53,13 +53,8 @@ func (l AttributeLimits) CheckChange(set map[string]string, remove []string) err
 	if len(set) == 0 && len(remove) == 0 {
 		return Invalid("set", "set or remove an attribute")
 	}
-	for k, v := range set {
-		if err := l.CheckAttributeKey("set", k); err != nil {
-			return err
-		}
-		if err := l.CheckAttributeValue("set", v); err != nil {
-			return err
-		}
+	if err := l.checkEach("set", set); err != nil {
+		return err
 	}
 	for _, k := range remove {
 		if err := l.CheckAttributeKey("remove", k); err != nil {
@@ -70,6 +65,31 @@ func (l AttributeLimits) CheckChange(set map[string]string, remove []string) err
 		}
 	}
 	return nil
+}
+
+// CheckAttributes validates every attribute of a conversation, which a
+// request gives as field: their keys, their values and how many they are.
+func (l AttributeLimits) CheckAttributes(field string, attributes map[string]string) error {
+	if len(attributes) > l.MaxCount {
+		return l.tooMany(field)
+	}
+	return l.checkEach(field, attributes)
+}
+
+func (l AttributeLimits) checkEach(field string, attributes map[string]string) error {
+	for k, v := range attributes {
+		if err := l.CheckAttributeKey(field, k); err != nil {
+			return err
+		}
+		if err := l.CheckAttributeValue(field, v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (l AttributeLimits) tooMany(field string) error {
+	return Invalid(field, "a conversation has at most "+strconv.Itoa(l.MaxCount)+" attributes")
 }
 
 // ChangeAttributes returns current with the attributes of set added or
@@ -89,7 +109,7 @@ func (l AttributeLimits) ChangeAttributes(current, set map[string]string, remove
 	}
 	maps.Copy(next, set)
 	if len(next) > l.MaxCount {
-		return nil, false, Invalid("set", "a conversation has at most "+strconv.Itoa(l.MaxCount)+" attributes")
+		return nil, false, l.tooMany("set")
 	}
 	return next, !maps.Equal(current, next), nil
 }

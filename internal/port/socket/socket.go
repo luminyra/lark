@@ -164,6 +164,10 @@ func (h *Handler) Reply(ctx context.Context, req dove.Message) (dove.Message, er
 		out, err = handle(ctx, req, caller, h.API.RemoveReaction)
 	case chatv1.Command_COMMAND_LIST_REACTIONS:
 		out, err = handle(ctx, req, caller, h.API.ListReactions)
+	case chatv1.Command_COMMAND_MARK_UNREAD:
+		out, err = handle(ctx, req, caller, h.API.MarkUnread)
+	case chatv1.Command_COMMAND_UNHIDE_CONVERSATION:
+		out, err = handle(ctx, req, caller, h.API.UnhideConversation)
 	default:
 		return dove.Message{}, errs.Wrap(ErrUnknownCommand, "method "+strconv.Itoa(method))
 	}

@@ -4,6 +4,7 @@ package lark.chat.v1;
 
 import "google/protobuf/timestamp.proto";
 import "lark/chat/v1/chat.proto";
+import "lark/chat/v1/resources.proto";
 import "trans/v1/access.proto";
 
 option go_package = "github.com/luminyra/lark/api/gen/go/lark/chat/v1;chatv1";
@@ -35,6 +36,15 @@ service AdminService {
   // app's group_additions = "admin" requires. The group's size limit still
   // applies; the SYSTEM message that tells the members has no actor.
   rpc AddMembers(AdminServiceAddMembersRequest) returns (AddMembersResponse) {
+    option (trans.v1.access) = {scopes: "lark.admin"};
+  }
+
+  // CreateGroup makes a group for owner_id, in their name, with its members
+  // and attributes at once, so that the group is never seen without them.
+  // Members and attributes are the backend's to give, also with
+  // group_additions = "admin". The group's size limit still applies.
+  // Creating with the same client_group_id again returns the first group.
+  rpc CreateGroup(AdminServiceCreateGroupRequest) returns (AdminServiceCreateGroupResponse) {
     option (trans.v1.access) = {scopes: "lark.admin"};
   }
 
@@ -111,6 +121,32 @@ message DirectAccess {
 message AdminServiceAddMembersRequest {
   int64 conversation_id = 1;
   repeated string user_ids = 2;
+}
+
+message AdminServiceCreateGroupRequest {
+  // The group's owner, whom the CREATED message names as its actor.
+  string owner_id = 1;
+  string name = 2;
+  string avatar_key = 3;
+  // The other members.
+  repeated string member_ids = 4;
+  // The group's attributes, within the limits of SetConversationAttributes.
+  map<string, string> attributes = 5;
+  // The backend's ID of the group, such as the ID of what it is made for,
+  // at most 64 characters, which makes creating it idempotent. It names one
+  // group among those that the app's backends made, apart from the
+  // client_group_id of users: while the group exists, creating with the
+  // same ID returns it as it is now, whatever the other fields say, and
+  // once it is disbanded fails with LARK_GROUP_DISBANDED, for
+  // groups.client_id_retention. Empty makes a new group each time.
+  string client_group_id = 6;
+}
+
+message AdminServiceCreateGroupResponse {
+  // Without a membership: the backend is no member.
+  Conversation conversation = 1;
+  // The group was made before with the same client_group_id.
+  bool duplicate = 2;
 }
 
 message SetConversationAttributesRequest {

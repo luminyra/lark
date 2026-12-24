@@ -110,6 +110,20 @@ func (c *chat) ListConversations(_ context.Context, req *chatv1.ListConversation
 	return &chatv1.ListConversationsResponse{Conversations: []*chatv1.Conversation{{ConversationId: 3}}}, nil
 }
 
+func (c *chat) CreateGroup(_ context.Context, req *chatv1.CreateGroupRequest) (*chatv1.Conversation, error) {
+	if req.GetName() == "" {
+		return nil, errors.New("no name")
+	}
+	return &chatv1.Conversation{ConversationId: 5, Name: req.GetName() + "/" + req.GetClientGroupId() + "/" + req.GetAvatarKey() + "/" + strings.Join(req.GetMemberIds(), ",")}, nil
+}
+
+func (c *chat) MarkUnread(_ context.Context, req *chatv1.MarkUnreadRequest) (*chatv1.MarkUnreadResponse, error) {
+	if req.GetConversationId() == 404 {
+		return nil, errors.New("no such conversation")
+	}
+	return &chatv1.MarkUnreadResponse{}, nil
+}
+
 func (c *chat) AddReaction(_ context.Context, req *chatv1.AddReactionRequest) (*chatv1.AddReactionResponse, error) {
 	if req.GetSeq() == 404 {
 		return nil, errors.New("no such message")
@@ -156,6 +170,16 @@ type admin struct {
 	chatv1.UnimplementedAdminServiceServer
 	mu    sync.Mutex
 	calls []string
+}
+
+func (a *admin) CreateGroup(_ context.Context, req *chatv1.AdminServiceCreateGroupRequest) (*chatv1.AdminServiceCreateGroupResponse, error) {
+	if req.GetOwnerId() == "" {
+		return nil, errors.New("no owner")
+	}
+	return &chatv1.AdminServiceCreateGroupResponse{
+		Conversation: &chatv1.Conversation{ConversationId: 6, OwnerId: req.GetOwnerId(), Name: req.GetName(), Attributes: req.GetAttributes()},
+		Duplicate:    req.GetClientGroupId() == "again",
+	}, nil
 }
 
 func (a *admin) SetConversationAttributes(_ context.Context, req *chatv1.SetConversationAttributesRequest) (*chatv1.SetConversationAttributesResponse, error) {
@@ -408,6 +432,36 @@ func TestReactions(t *testing.T) {
 	}
 	if !slices.Equal(users, []string{"ada", "bob"}) {
 		t.Errorf("Reactions = %v", users)
+	}
+}
+
+func TestGroups(t *testing.T) {
+	_, addr := serve(t, make([]byte, 32))
+	c := dial(t, lark.ClientConfig{Address: addr, AdminKey: "lark_id_secret"})
+	ctx := context.Background()
+	g := lark.Group{Name: "Team", AvatarKey: "k", MemberIDs: []string{"bob", "eve"}, ClientGroupID: "g-1"}
+	if got, err := c.CreateGroup(ctx, g); err != nil || got.GetConversationId() != 5 || got.GetName() != "Team/g-1/k/bob,eve" {
+		t.Errorf("CreateGroup = %v, %v", got, err)
+	}
+	if _, err := c.CreateGroup(ctx, lark.Group{}); err == nil {
+		t.Error("want the error of CreateGroup")
+	}
+	attributes := map[string]string{"topic": "billing"}
+	for id, again := range map[string]bool{"first": false, "again": true} {
+		g.ClientGroupID = id
+		got, duplicate, err := c.CreateGroupFor(ctx, "ada", g, attributes)
+		if err != nil || duplicate != again || got.GetOwnerId() != "ada" || !maps.Equal(got.GetAttributes(), attributes) {
+			t.Errorf("CreateGroupFor %s = %v, %v, %v", id, got, duplicate, err)
+		}
+	}
+	if _, _, err := c.CreateGroupFor(ctx, "", g, nil); err == nil {
+		t.Error("want the error of AdminService.CreateGroup")
+	}
+	if err := c.MarkUnread(ctx, 1); err != nil {
+		t.Error(err)
+	}
+	if err := c.MarkUnread(ctx, 404); err == nil {
+		t.Error("want the error of MarkUnread")
 	}
 }
 

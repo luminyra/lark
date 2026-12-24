@@ -48,6 +48,7 @@ var toPublic = ErrorDomain.MapCodes(map[string]trans.Code{
 	"LARK_NOT_EDITABLE":           trans.FailedPrecondition,
 	"LARK_EDIT_EXPIRED":           trans.FailedPrecondition,
 	"LARK_GROUP_FULL":             trans.FailedPrecondition,
+	"LARK_GROUP_DISBANDED":        trans.FailedPrecondition,
 	"LARK_CONTENT_REJECTED":       trans.InvalidArgument,
 	"LARK_RATE_LIMITED":           trans.ResourceExhausted,
 	"LARK_TOO_LARGE":              trans.InvalidArgument,
@@ -178,6 +179,10 @@ func (s *Server) MarkRead(ctx context.Context, r *chatv1.MarkReadRequest) (*chat
 	return call(ctx, s.Auth, r, s.API.MarkRead)
 }
 
+func (s *Server) MarkUnread(ctx context.Context, r *chatv1.MarkUnreadRequest) (*chatv1.MarkUnreadResponse, error) {
+	return call(ctx, s.Auth, r, s.API.MarkUnread)
+}
+
 func (s *Server) ClearHistory(ctx context.Context, r *chatv1.ClearHistoryRequest) (*chatv1.ClearHistoryResponse, error) {
 	return call(ctx, s.Auth, r, s.API.ClearHistory)
 }
@@ -232,6 +237,10 @@ func (s *Server) UpdateGroup(ctx context.Context, r *chatv1.UpdateGroupRequest) 
 
 func (s *Server) DisbandGroup(ctx context.Context, r *chatv1.DisbandGroupRequest) (*chatv1.DisbandGroupResponse, error) {
 	return call(ctx, s.Auth, r, s.API.DisbandGroup)
+}
+
+func (s *Server) UnhideConversation(ctx context.Context, r *chatv1.UnhideConversationRequest) (*chatv1.UnhideConversationResponse, error) {
+	return call(ctx, s.Auth, r, s.API.UnhideConversation)
 }
 
 func (s *Server) HideConversation(ctx context.Context, r *chatv1.HideConversationRequest) (*chatv1.HideConversationResponse, error) {

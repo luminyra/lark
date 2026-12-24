@@ -22,6 +22,7 @@ const (
 	AdminService_SetDirectAccess_FullMethodName           = "/lark.chat.v1.AdminService/SetDirectAccess"
 	AdminService_GetDirectAccess_FullMethodName           = "/lark.chat.v1.AdminService/GetDirectAccess"
 	AdminService_AddMembers_FullMethodName                = "/lark.chat.v1.AdminService/AddMembers"
+	AdminService_CreateGroup_FullMethodName               = "/lark.chat.v1.AdminService/CreateGroup"
 	AdminService_SetConversationAttributes_FullMethodName = "/lark.chat.v1.AdminService/SetConversationAttributes"
 	AdminService_GetConversationAttributes_FullMethodName = "/lark.chat.v1.AdminService/GetConversationAttributes"
 )
@@ -51,6 +52,12 @@ type AdminServiceClient interface {
 	// app's group_additions = "admin" requires. The group's size limit still
 	// applies; the SYSTEM message that tells the members has no actor.
 	AddMembers(ctx context.Context, in *AdminServiceAddMembersRequest, opts ...grpc.CallOption) (*AddMembersResponse, error)
+	// CreateGroup makes a group for owner_id, in their name, with its members
+	// and attributes at once, so that the group is never seen without them.
+	// Members and attributes are the backend's to give, also with
+	// group_additions = "admin". The group's size limit still applies.
+	// Creating with the same client_group_id again returns the first group.
+	CreateGroup(ctx context.Context, in *AdminServiceCreateGroupRequest, opts ...grpc.CallOption) (*AdminServiceCreateGroupResponse, error)
 	// SetConversationAttributes sets and removes attributes of a
 	// conversation, the backend's own small key/value metadata of it, such as
 	// agent=helper. Keys in remove that it does not have are ignored, and a
@@ -102,6 +109,16 @@ func (c *adminServiceClient) AddMembers(ctx context.Context, in *AdminServiceAdd
 	return out, nil
 }
 
+func (c *adminServiceClient) CreateGroup(ctx context.Context, in *AdminServiceCreateGroupRequest, opts ...grpc.CallOption) (*AdminServiceCreateGroupResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminServiceCreateGroupResponse)
+	err := c.cc.Invoke(ctx, AdminService_CreateGroup_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *adminServiceClient) SetConversationAttributes(ctx context.Context, in *SetConversationAttributesRequest, opts ...grpc.CallOption) (*SetConversationAttributesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SetConversationAttributesResponse)
@@ -147,6 +164,12 @@ type AdminServiceServer interface {
 	// app's group_additions = "admin" requires. The group's size limit still
 	// applies; the SYSTEM message that tells the members has no actor.
 	AddMembers(context.Context, *AdminServiceAddMembersRequest) (*AddMembersResponse, error)
+	// CreateGroup makes a group for owner_id, in their name, with its members
+	// and attributes at once, so that the group is never seen without them.
+	// Members and attributes are the backend's to give, also with
+	// group_additions = "admin". The group's size limit still applies.
+	// Creating with the same client_group_id again returns the first group.
+	CreateGroup(context.Context, *AdminServiceCreateGroupRequest) (*AdminServiceCreateGroupResponse, error)
 	// SetConversationAttributes sets and removes attributes of a
 	// conversation, the backend's own small key/value metadata of it, such as
 	// agent=helper. Keys in remove that it does not have are ignored, and a
@@ -176,6 +199,9 @@ func (UnimplementedAdminServiceServer) GetDirectAccess(context.Context, *GetDire
 }
 func (UnimplementedAdminServiceServer) AddMembers(context.Context, *AdminServiceAddMembersRequest) (*AddMembersResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AddMembers not implemented")
+}
+func (UnimplementedAdminServiceServer) CreateGroup(context.Context, *AdminServiceCreateGroupRequest) (*AdminServiceCreateGroupResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateGroup not implemented")
 }
 func (UnimplementedAdminServiceServer) SetConversationAttributes(context.Context, *SetConversationAttributesRequest) (*SetConversationAttributesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetConversationAttributes not implemented")
@@ -258,6 +284,24 @@ func _AdminService_AddMembers_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AdminService_CreateGroup_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminServiceCreateGroupRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).CreateGroup(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_CreateGroup_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).CreateGroup(ctx, req.(*AdminServiceCreateGroupRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AdminService_SetConversationAttributes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SetConversationAttributesRequest)
 	if err := dec(in); err != nil {
@@ -312,6 +356,10 @@ var AdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AddMembers",
 			Handler:    _AdminService_AddMembers_Handler,
+		},
+		{
+			MethodName: "CreateGroup",
+			Handler:    _AdminService_CreateGroup_Handler,
 		},
 		{
 			MethodName: "SetConversationAttributes",

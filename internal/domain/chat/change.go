@@ -24,6 +24,12 @@ const (
 	// ChangePinned tells the user's devices that they pinned the
 	// conversation at PinnedAt, or, with it zero, unpinned it.
 	ChangePinned ChangeType = 11
+	// ChangeMarkedUnread tells the user's devices that they marked the
+	// conversation unread. The next ChangeRead of it ends the mark.
+	ChangeMarkedUnread ChangeType = 12
+	// ChangeUnhidden tells the user's devices that they put a conversation
+	// they had hidden back on their list.
+	ChangeUnhidden ChangeType = 13
 )
 
 // Change is an entry of a user's change log, numbered per user by Seq.

@@ -107,11 +107,11 @@ func TestSummaryAndPins(t *testing.T) {
 	}
 	v := chat.View{
 		Conversation: chat.Conversation{ID: 1},
-		Member:       chat.Membership{UserID: "u", PinnedAt: now, ClearedThrough: 3},
+		Member:       chat.Membership{UserID: "u", PinnedAt: now, ClearedThrough: 3, MarkedUnread: true},
 		Summary:      &chat.Summary{Last: &chat.Message{Seq: 5, Kind: chat.Text, EditedAt: now}, Mentions: 2, FirstMention: 4},
 	}
 	pb := Conversation(v)
-	if pb.GetMembership().GetPinTime() == nil || pb.GetMembership().GetClearedThrough() != 3 ||
+	if pb.GetMembership().GetPinTime() == nil || pb.GetMembership().GetClearedThrough() != 3 || !pb.GetMembership().GetMarkedUnread() ||
 		pb.GetSummary().GetUnreadMentionCount() != 2 || pb.GetSummary().GetFirstUnreadMentionSeq() != 4 ||
 		pb.GetSummary().GetLastMessage().GetSeq() != 5 || !pb.GetSummary().GetLastMessage().GetEdited() {
 		t.Fatalf("conversation %v", pb)

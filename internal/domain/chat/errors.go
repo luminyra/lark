@@ -38,6 +38,8 @@ var (
 	ErrNotReactable     = sentinel("LARK_NOT_REACTABLE", "You cannot react to this message.")
 	ErrTooManyReactions = sentinel("LARK_TOO_MANY_REACTIONS", "The message has as many reactions as it may.")
 	ErrGroupSilenced    = sentinel("LARK_GROUP_SILENCED", "Only the owner and admins can speak in this group for now.")
+	// ErrGroupDisbanded answers a retry of creating a group that is gone.
+	ErrGroupDisbanded = sentinel("LARK_GROUP_DISBANDED", "The group was disbanded.")
 )
 
 // Field names the request field an error is about.

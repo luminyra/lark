@@ -81,7 +81,8 @@ func registerUseCases(c *ioc.Container) {
 			Groups: chat.GroupRules{
 				MaxMembers: cfg.Groups.MaxMembers, MembersCanAdd: cfg.Groups.MembersCanAdd, MembersCanMentionAll: cfg.Groups.MembersCanMentionAll,
 			},
-			RecallWindow: cfg.Messages.RecallWindow, EditWindow: cfg.Messages.EditWindow,
+			GroupIDRetention: cfg.Groups.ClientIDRetention,
+			RecallWindow:     cfg.Messages.RecallWindow, EditWindow: cfg.Messages.EditWindow,
 			ModeratorsRecall: cfg.Messages.ModeratorsRecall, StrictMentions: cfg.Messages.StrictMentions, GroupReceipts: cfg.Groups.ReadReceipts,
 			LargeGroup: cfg.Delivery.FullPushLimit, HidePreviews: cfg.Push.HidePreviews,
 			AnonymizeDeleted: cfg.Users.OnDelete == "anonymize",

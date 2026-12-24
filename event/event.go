@@ -46,7 +46,7 @@ const (
 	// the owner's included. Its data is MembersData.
 	MembersRoleChanged Type = "members.role_changed"
 	// ConversationCreated tells of a direct conversation or group created,
-	// with its first members. Its data is ConversationData.
+	// with its first members and attributes. Its data is ConversationData.
 	ConversationCreated Type = "conversation.created"
 	// ConversationUpdated tells of a group renamed or given another
 	// picture. Its data is ConversationData.
@@ -287,7 +287,8 @@ type ConversationData struct {
 	MemberIDs []string `json:"memberIds,omitempty"`
 	// Attributes are every attribute of the conversation after
 	// conversation.attributes_changed, which replace those it had: none
-	// when empty.
+	// when empty. Of a group created, they are those that the app's backend
+	// made it with.
 	Attributes map[string]string `json:"attributes,omitempty"`
 	At         time.Time         `json:"at"`
 }

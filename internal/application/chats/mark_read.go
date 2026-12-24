@@ -9,9 +9,11 @@ import (
 
 // MarkRead moves the caller's read position up to Seq, or the newest
 // message when Seq is 0 or beyond it, and returns the position and unread
-// count after it. A position never moves back. Moving it is recorded in
-// the caller's change log for their other devices, and told to the other
-// member of a direct conversation, or of a small group with receipts on.
+// count after it. A position never moves back. It also ends the caller's mark
+// of MarkUnread, whether the position moves or not. Either is recorded in
+// the caller's change log for their other devices; the move alone is told to
+// the other member of a direct conversation, or of a small group with
+// receipts on.
 type MarkRead struct {
 	Caller
 	ConversationID int64
@@ -46,22 +48,43 @@ func (h markReadHandler) Handle(ctx context.Context, in MarkRead) (ReadPosition,
 	if seq == 0 || seq > c.MaxSeq {
 		seq = c.MaxSeq
 	}
-	if seq <= m.ReadSeq {
-		return ReadPosition{m.ReadSeq, m.Unread(c)}, nil
+	moved := false
+	if seq > m.ReadSeq {
+		count, err := s.o.Store.CountAt(ctx, c.ID, seq)
+		if err != nil {
+			return ReadPosition{}, err
+		}
+		// Another device may have moved it further meanwhile.
+		if moved, err = s.o.Store.MoveRead(ctx, c.ID, m.UserID, seq, count); err != nil {
+			return ReadPosition{}, err
+		}
+		if moved {
+			m.ReadSeq, m.ReadCount = seq, count
+		}
 	}
-	count, err := s.o.Store.CountAt(ctx, c.ID, seq)
-	if err != nil {
-		return ReadPosition{}, err
+	ended := false
+	if moved || m.MarkedUnread {
+		// The change of a move ends the mark on the caller's devices, so it
+		// ends here too, even one made since the membership was read.
+		if ended, err = s.o.Store.SetMarkedUnread(ctx, c.ID, m.UserID, false); err != nil {
+			return ReadPosition{}, err
+		}
 	}
-	// Another device may have moved it further meanwhile.
-	moved, err := s.o.Store.MoveRead(ctx, c.ID, m.UserID, seq, count)
-	if err != nil || !moved {
-		return ReadPosition{m.ReadSeq, m.Unread(c)}, err
+	if ended && !moved {
+		// The row is locked now: its position is the one to record.
+		if m, err = s.o.Store.Member(ctx, c.ID, m.UserID); err != nil {
+			return ReadPosition{}, err
+		}
 	}
-	m.ReadSeq, m.ReadCount = seq, count
 	read := ReadPosition{m.ReadSeq, m.Unread(c)}
+	if !moved && !ended {
+		return read, nil
+	}
 	if err := s.record(ctx, caller, change(c, caller.User, chat.ChangeRead, chat.ChangeData{ReadSeq: read.ReadSeq, Unread: read.Unread})); err != nil {
 		return ReadPosition{}, err
+	}
+	if !moved {
+		return read, nil
 	}
 	if c.IsGroup() && (!s.o.GroupReceipts || c.MemberCount > s.o.LargeGroup) {
 		return read, nil

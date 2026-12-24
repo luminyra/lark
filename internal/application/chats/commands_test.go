@@ -139,6 +139,10 @@ func TestValidate(t *testing.T) {
 		CreateDirect{ada, "ada"},
 		CreateGroup{ada, GroupInput{Name: ""}},
 		CreateGroup{ada, GroupInput{Name: "team", AvatarKey: "other/avatars/a"}},
+		CreateGroup{ada, GroupInput{Name: "team", ClientGroupID: "a b"}},
+		CreateGroup{ada, GroupInput{Name: "team", ClientGroupID: strings.Repeat("a", 65)}},
+		AdminCreateGroup{Admin{App: "app"}, "", GroupInput{Name: "team"}, nil},
+		AdminCreateGroup{Admin{App: "app"}, "ada", GroupInput{Name: "team", MemberIDs: []string{"a b"}}, nil},
 		UpdateGroup{Caller: ada, ConversationID: 0},
 		UpdateGroup{Caller: ada, ConversationID: 1, Name: &name},
 		AddMembers{ada, 1, []string{"ada"}},
@@ -160,7 +164,7 @@ func TestValidate(t *testing.T) {
 		AppendStream{Caller: ada},
 		FinishStream{Caller: ada},
 		AbortStream{Caller: ada},
-		Disband{ada, 0}, Hide{ada, 0}, SetMuted{ada, 0, true}, SetPinned{ada, 0, true}, Leave{ada, 0},
+		Disband{ada, 0}, Hide{ada, 0}, Unhide{ada, 0}, SetMuted{ada, 0, true}, SetPinned{ada, 0, true}, MarkUnread{ada, 0}, Leave{ada, 0},
 		SetGroupSilence{ada, 0, true}, SetAttributes{Admin{App: "app"}, 0, nil, nil},
 	} {
 		if err := in.Validate(); !errors.Is(err, chat.ErrInvalid) {
@@ -170,6 +174,8 @@ func TestValidate(t *testing.T) {
 	for _, in := range []interface{ Validate() error }{
 		CreateDirect{ada, "bob"},
 		CreateGroup{ada, GroupInput{Name: "team", MemberIDs: []string{"bob", "bob"}}},
+		CreateGroup{ada, GroupInput{Name: "team", ClientGroupID: strings.Repeat("a", 64)}},
+		AdminCreateGroup{Admin{App: "app"}, "ada", GroupInput{Name: "team"}, nil},
 		SendMessage{ada, SendInput{PeerID: "bob"}},
 		SendMessage{ada, SendInput{ConversationID: 1}},
 		UpdateGroup{Caller: ada, ConversationID: 1},

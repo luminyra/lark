@@ -223,7 +223,8 @@ type SystemEventType int32
 
 const (
 	SystemEventType_SYSTEM_EVENT_TYPE_UNSPECIFIED SystemEventType = 0
-	// actor_id made the group with user_ids.
+	// actor_id made the group with user_ids, and with attributes if the app's
+	// backend gave it some.
 	SystemEventType_SYSTEM_EVENT_TYPE_CREATED SystemEventType = 1
 	// actor_id added user_ids.
 	SystemEventType_SYSTEM_EVENT_TYPE_JOINED SystemEventType = 2
@@ -317,9 +318,11 @@ const (
 	ChangeType_CHANGE_TYPE_ROLE_CHANGED ChangeType = 4
 	// The user muted or unmuted the conversation.
 	ChangeType_CHANGE_TYPE_MUTED ChangeType = 5
-	// The user read up to read_seq on some device.
+	// The user read up to read_seq on some device, which also ends a mark of
+	// MARKED_UNREAD. read_seq may be what it was.
 	ChangeType_CHANGE_TYPE_READ ChangeType = 6
-	// The user hid the conversation.
+	// The user hid the conversation. The next message in it, or UNHIDDEN,
+	// shows it again.
 	ChangeType_CHANGE_TYPE_HIDDEN ChangeType = 7
 	// The owner disbanded the group.
 	ChangeType_CHANGE_TYPE_DISBANDED ChangeType = 8
@@ -332,6 +335,11 @@ const (
 	// The user pinned the conversation at pin_time, or unpinned it, with
 	// pinned false.
 	ChangeType_CHANGE_TYPE_PINNED ChangeType = 11
+	// The user marked the conversation unread. The next READ of it ends the
+	// mark.
+	ChangeType_CHANGE_TYPE_MARKED_UNREAD ChangeType = 12
+	// The user put the conversation, which they had hidden, back on their list.
+	ChangeType_CHANGE_TYPE_UNHIDDEN ChangeType = 13
 )
 
 // Enum value maps for ChangeType.
@@ -349,20 +357,24 @@ var (
 		9:  "CHANGE_TYPE_SILENCED",
 		10: "CHANGE_TYPE_CLEARED",
 		11: "CHANGE_TYPE_PINNED",
+		12: "CHANGE_TYPE_MARKED_UNREAD",
+		13: "CHANGE_TYPE_UNHIDDEN",
 	}
 	ChangeType_value = map[string]int32{
-		"CHANGE_TYPE_UNSPECIFIED":  0,
-		"CHANGE_TYPE_JOINED":       1,
-		"CHANGE_TYPE_LEFT":         2,
-		"CHANGE_TYPE_REMOVED":      3,
-		"CHANGE_TYPE_ROLE_CHANGED": 4,
-		"CHANGE_TYPE_MUTED":        5,
-		"CHANGE_TYPE_READ":         6,
-		"CHANGE_TYPE_HIDDEN":       7,
-		"CHANGE_TYPE_DISBANDED":    8,
-		"CHANGE_TYPE_SILENCED":     9,
-		"CHANGE_TYPE_CLEARED":      10,
-		"CHANGE_TYPE_PINNED":       11,
+		"CHANGE_TYPE_UNSPECIFIED":   0,
+		"CHANGE_TYPE_JOINED":        1,
+		"CHANGE_TYPE_LEFT":          2,
+		"CHANGE_TYPE_REMOVED":       3,
+		"CHANGE_TYPE_ROLE_CHANGED":  4,
+		"CHANGE_TYPE_MUTED":         5,
+		"CHANGE_TYPE_READ":          6,
+		"CHANGE_TYPE_HIDDEN":        7,
+		"CHANGE_TYPE_DISBANDED":     8,
+		"CHANGE_TYPE_SILENCED":      9,
+		"CHANGE_TYPE_CLEARED":       10,
+		"CHANGE_TYPE_PINNED":        11,
+		"CHANGE_TYPE_MARKED_UNREAD": 12,
+		"CHANGE_TYPE_UNHIDDEN":      13,
 	}
 )
 
@@ -487,8 +499,9 @@ type Conversation struct {
 	// include_summary.
 	Summary *ConversationSummary `protobuf:"bytes,13,opt,name=summary,proto3" json:"summary,omitempty"`
 	// The app backend's metadata of the conversation, such as agent=helper,
-	// which AdminService.SetConversationAttributes sets. Members read them;
-	// an ATTRIBUTES_CHANGED system message tells of each change.
+	// which AdminService.CreateGroup and SetConversationAttributes set.
+	// Members read them; an ATTRIBUTES_CHANGED system message tells of each
+	// change.
 	Attributes    map[string]string `protobuf:"bytes,14,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -790,8 +803,8 @@ type Membership struct {
 	// The first sequence number the user may read: messages before they
 	// joined a group stay hidden.
 	JoinSeq int64 `protobuf:"varint,5,opt,name=join_seq,json=joinSeq,proto3" json:"join_seq,omitempty"`
-	// The user hid the conversation from their list; the next message shows
-	// it again.
+	// The user hid the conversation from their list; the next message, or
+	// UnhideConversation, shows it again.
 	Hidden   bool                   `protobuf:"varint,6,opt,name=hidden,proto3" json:"hidden,omitempty"`
 	JoinTime *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=join_time,json=joinTime,proto3" json:"join_time,omitempty"`
 	// The user may not speak in the group until then. Unset, or past, when
@@ -801,7 +814,11 @@ type Membership struct {
 	// for none. The user reads from max(join_seq, cleared_through + 1).
 	ClearedThrough int64 `protobuf:"varint,9,opt,name=cleared_through,json=clearedThrough,proto3" json:"cleared_through,omitempty"`
 	// When the user pinned the conversation; unset when it is not pinned.
-	PinTime       *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=pin_time,json=pinTime,proto3" json:"pin_time,omitempty"`
+	PinTime *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=pin_time,json=pinTime,proto3" json:"pin_time,omitempty"`
+	// The user marked the conversation unread, with MarkUnread. Clients show
+	// it as unread even with unread_count 0, which stays the count of
+	// messages.
+	MarkedUnread  bool `protobuf:"varint,11,opt,name=marked_unread,json=markedUnread,proto3" json:"marked_unread,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -904,6 +921,13 @@ func (x *Membership) GetPinTime() *timestamppb.Timestamp {
 		return x.PinTime
 	}
 	return nil
+}
+
+func (x *Membership) GetMarkedUnread() bool {
+	if x != nil {
+		return x.MarkedUnread
+	}
+	return false
 }
 
 // Member is a member as the other members see them.
@@ -1169,6 +1193,7 @@ type SystemEvent struct {
 	SilenceAll bool `protobuf:"varint,7,opt,name=silence_all,json=silenceAll,proto3" json:"silence_all,omitempty"`
 	// ATTRIBUTES_CHANGED: every attribute of the conversation after the
 	// change, which replace those the client has; empty when none is left.
+	// CREATED: those the group was made with.
 	Attributes    map[string]string `protobuf:"bytes,8,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2140,7 +2165,7 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\x04text\x18\x04 \x01(\tR\x04text\x12;\n" +
 	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12\x16\n" +
-	"\x06edited\x18\x06 \x01(\bR\x06edited\"\x95\x03\n" +
+	"\x06edited\x18\x06 \x01(\bR\x06edited\"\xba\x03\n" +
 	"\n" +
 	"Membership\x12&\n" +
 	"\x04role\x18\x01 \x01(\x0e2\x12.lark.chat.v1.RoleR\x04role\x12\x19\n" +
@@ -2153,7 +2178,8 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\rsilence_until\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\fsilenceUntil\x12'\n" +
 	"\x0fcleared_through\x18\t \x01(\x03R\x0eclearedThrough\x125\n" +
 	"\bpin_time\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\apinTime\"\xc3\x01\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\apinTime\x12#\n" +
+	"\rmarked_unread\x18\v \x01(\bR\fmarkedUnread\"\xc3\x01\n" +
 	"\x06Member\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12&\n" +
 	"\x04role\x18\x02 \x01(\x0e2\x12.lark.chat.v1.RoleR\x04role\x127\n" +
@@ -2323,7 +2349,7 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\x1fSYSTEM_EVENT_TYPE_OWNER_CHANGED\x10\x06\x12\"\n" +
 	"\x1eSYSTEM_EVENT_TYPE_ROLE_CHANGED\x10\a\x12%\n" +
 	"!SYSTEM_EVENT_TYPE_SILENCE_CHANGED\x10\b\x12(\n" +
-	"$SYSTEM_EVENT_TYPE_ATTRIBUTES_CHANGED\x10\t*\xb9\x02\n" +
+	"$SYSTEM_EVENT_TYPE_ATTRIBUTES_CHANGED\x10\t*\xf2\x02\n" +
 	"\n" +
 	"ChangeType\x12\x1b\n" +
 	"\x17CHANGE_TYPE_UNSPECIFIED\x10\x00\x12\x16\n" +
@@ -2338,7 +2364,9 @@ const file_lark_chat_v1_resources_proto_rawDesc = "" +
 	"\x14CHANGE_TYPE_SILENCED\x10\t\x12\x17\n" +
 	"\x13CHANGE_TYPE_CLEARED\x10\n" +
 	"\x12\x16\n" +
-	"\x12CHANGE_TYPE_PINNED\x10\v*\xae\x01\n" +
+	"\x12CHANGE_TYPE_PINNED\x10\v\x12\x1d\n" +
+	"\x19CHANGE_TYPE_MARKED_UNREAD\x10\f\x12\x18\n" +
+	"\x14CHANGE_TYPE_UNHIDDEN\x10\r*\xae\x01\n" +
 	"\vStreamState\x12\x1c\n" +
 	"\x18STREAM_STATE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13STREAM_STATE_ACTIVE\x10\x01\x12\x19\n" +

@@ -100,6 +100,7 @@ include_content = true  # false leaves what messages say out
 [groups]
 max_members = 1000
 members_can_mention_all = false  # true lets every member mention everyone, not just the owner and admins
+client_id_retention = "720h"  # how long a disbanded group's client_group_id stays taken
 
 [messages]
 max_mentions = 50  # users one message may mention

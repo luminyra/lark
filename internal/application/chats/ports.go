@@ -41,8 +41,17 @@ type Store interface {
 	// UpdatedAt to the transaction's time when touch is set.
 	UpdateConversation(ctx context.Context, c chat.Conversation, touch bool) error
 	// DeleteConversation deletes a conversation with its members and
-	// messages.
+	// messages, and records in its claim, if it has one, that it is gone.
 	DeleteConversation(ctx context.Context, id int64) error
+	// ClaimGroup claims clientID, the ID that creator, or with "" a backend
+	// of app, gives a group, for the group with id, unless it is claimed
+	// already, and returns the claim in force: with id when it is the new
+	// one. Claims of the same ID take turns, each until its transaction ends,
+	// and the group of the claim returned is not disbanded until then.
+	ClaimGroup(ctx context.Context, app, creator, clientID string, id int64) (chat.GroupClaim, error)
+	// DeleteGroupClaimsBefore deletes the claims of the groups disbanded
+	// before t.
+	DeleteGroupClaimsBefore(ctx context.Context, t time.Time) (int64, error)
 
 	// Member reads a membership, or fails with chat.ErrNotMember.
 	Member(ctx context.Context, conversation int64, user string) (chat.Membership, error)
@@ -85,10 +94,14 @@ type Store interface {
 	// unpins it, unless it is so already, and reports the pin time after it
 	// and whether it changed.
 	SetPinned(ctx context.Context, conversation int64, user string, pinned bool) (time.Time, bool, error)
+	// SetMarkedUnread marks a conversation unread for a member, or ends
+	// their mark, and reports whether that changed it.
+	SetMarkedUnread(ctx context.Context, conversation int64, user string, marked bool) (bool, error)
 	// ConversationIDs returns the IDs of every conversation the user is in.
 	ConversationIDs(ctx context.Context, app, user string) ([]int64, error)
 	// Badge sums the unread counts of the user's conversations that are not
-	// muted.
+	// muted, where one without unread messages that the user marked unread
+	// counts as one.
 	Badge(ctx context.Context, app, user string) (int64, error)
 
 	InsertMessage(ctx context.Context, m chat.Message) error
@@ -195,9 +208,10 @@ type Store interface {
 	PutUser(ctx context.Context, app, user, name string, at time.Time) error
 	// UserName returns a user's display name, or "".
 	UserName(ctx context.Context, app, user string) (string, error)
-	// DeleteUser forgets a user and their change log. The log's head stays,
-	// so that its numbers never repeat, and so does a mark that they were
-	// deleted at, for PutUser, until DeleteUserMarksBefore.
+	// DeleteUser forgets a user, their change log and the client IDs of the
+	// groups they made. The log's head stays, so that its numbers never
+	// repeat, and so does a mark that they were deleted at, for PutUser,
+	// until DeleteUserMarksBefore.
 	DeleteUser(ctx context.Context, app, user string, at time.Time) error
 	// DeleteUserMarksBefore deletes what DeleteUser left of the users
 	// deleted before t.

@@ -442,3 +442,24 @@ func (s faultyStore) Reactions(ctx context.Context, conversation, seq int64, emo
 	}
 	return s.next.Reactions(ctx, conversation, seq, emoji, after, limit)
 }
+
+func (s faultyStore) ClaimGroup(ctx context.Context, app, creator, clientID string, id int64) (chat.GroupClaim, error) {
+	if err := s.f.fail(); err != nil {
+		return chat.GroupClaim{}, err
+	}
+	return s.next.ClaimGroup(ctx, app, creator, clientID, id)
+}
+
+func (s faultyStore) DeleteGroupClaimsBefore(ctx context.Context, t time.Time) (int64, error) {
+	if err := s.f.fail(); err != nil {
+		return 0, err
+	}
+	return s.next.DeleteGroupClaimsBefore(ctx, t)
+}
+
+func (s faultyStore) SetMarkedUnread(ctx context.Context, conversation int64, user string, marked bool) (bool, error) {
+	if err := s.f.fail(); err != nil {
+		return false, err
+	}
+	return s.next.SetMarkedUnread(ctx, conversation, user, marked)
+}

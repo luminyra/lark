@@ -41,6 +41,10 @@ func (a *API) MarkRead(ctx context.Context, caller chats.Caller, r *chatv1.MarkR
 	return &chatv1.MarkReadResponse{ReadSeq: seq, UnreadCount: unread}, nil
 }
 
+func (a *API) MarkUnread(ctx context.Context, caller chats.Caller, r *chatv1.MarkUnreadRequest) (*chatv1.MarkUnreadResponse, error) {
+	return &chatv1.MarkUnreadResponse{}, a.Chats.MarkUnread(ctx, caller, r.GetConversationId())
+}
+
 func (a *API) ClearHistory(ctx context.Context, caller chats.Caller, r *chatv1.ClearHistoryRequest) (*chatv1.ClearHistoryResponse, error) {
 	cleared, err := a.Chats.ClearHistory(ctx, caller, r.GetConversationId(), r.GetThroughSeq())
 	if err != nil {
@@ -136,7 +140,9 @@ func (a *API) CreateDirectConversation(ctx context.Context, caller chats.Caller,
 }
 
 func (a *API) CreateGroup(ctx context.Context, caller chats.Caller, r *chatv1.CreateGroupRequest) (*chatv1.Conversation, error) {
-	v, err := a.Chats.CreateGroup(ctx, caller, chats.GroupInput{Name: r.GetName(), AvatarKey: r.GetAvatarKey(), MemberIDs: r.GetMemberIds()})
+	v, err := a.Chats.CreateGroup(ctx, caller, chats.GroupInput{
+		Name: r.GetName(), AvatarKey: r.GetAvatarKey(), MemberIDs: r.GetMemberIds(), ClientGroupID: r.GetClientGroupId(),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -172,6 +178,10 @@ func (a *API) UpdateGroup(ctx context.Context, caller chats.Caller, r *chatv1.Up
 
 func (a *API) DisbandGroup(ctx context.Context, caller chats.Caller, r *chatv1.DisbandGroupRequest) (*chatv1.DisbandGroupResponse, error) {
 	return &chatv1.DisbandGroupResponse{}, a.Chats.Disband(ctx, caller, r.GetConversationId())
+}
+
+func (a *API) UnhideConversation(ctx context.Context, caller chats.Caller, r *chatv1.UnhideConversationRequest) (*chatv1.UnhideConversationResponse, error) {
+	return &chatv1.UnhideConversationResponse{}, a.Chats.Unhide(ctx, caller, r.GetConversationId())
 }
 
 func (a *API) HideConversation(ctx context.Context, caller chats.Caller, r *chatv1.HideConversationRequest) (*chatv1.HideConversationResponse, error) {

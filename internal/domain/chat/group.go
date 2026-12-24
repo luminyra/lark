@@ -51,6 +51,24 @@ func CheckName(name string) (string, error) {
 	return name, nil
 }
 
+// CheckClientGroupID validates the client's ID of a group: none, or up to
+// MaxClientMsgID characters without spaces.
+func CheckClientGroupID(id string) error {
+	if id == "" {
+		return nil
+	}
+	return checkClientID("client_group_id", id)
+}
+
+// GroupClaim is the group that was first created with a client ID. It
+// outlives the group for a while, so that a late retry does not create the
+// group again.
+type GroupClaim struct {
+	ConversationID int64
+	// Disbanded says that the group is gone.
+	Disbanded bool
+}
+
 // CheckUser validates a user ID that a request names.
 func CheckUser(field, id string) error {
 	if id == "" || len(id) > MaxUserID || strings.ContainsFunc(id, isSpaceOrControl) {

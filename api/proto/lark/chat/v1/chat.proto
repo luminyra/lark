@@ -54,10 +54,23 @@ service ChatService {
     option (trans.v1.access) = {};
   }
 
-  // MarkRead moves the caller's read position forward. Also over pier.
+  // MarkRead moves the caller's read position forward, and ends their mark
+  // of MarkUnread, whether the position moves or not. Also over pier.
   rpc MarkRead(MarkReadRequest) returns (MarkReadResponse) {
     option (google.api.http) = {
       post: "/v1/conversations/{conversation_id}:markRead"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // MarkUnread marks a conversation unread for the caller, on all their
+  // devices, until their next MarkRead of it or message in it. It moves no
+  // read position, and nobody else hears of it. Marking again changes
+  // nothing. Also over pier.
+  rpc MarkUnread(MarkUnreadRequest) returns (MarkUnreadResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}:markUnread"
       body: "*"
     };
     option (trans.v1.access) = {};
@@ -152,7 +165,8 @@ service ChatService {
     option (trans.v1.access) = {};
   }
 
-  // CreateGroup makes a group owned by the caller.
+  // CreateGroup makes a group owned by the caller. Creating with the same
+  // client_group_id again returns the first group.
   rpc CreateGroup(CreateGroupRequest) returns (Conversation) {
     option (google.api.http) = {
       post: "/v1/conversations:group"
@@ -167,7 +181,7 @@ service ChatService {
   }
 
   // ListConversations lists the caller's conversations, most recently
-  // active first, hidden ones included.
+  // active first, without those they hid.
   rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse) {
     option (google.api.http) = {get: "/v1/conversations"};
     option (trans.v1.access) = {};
@@ -192,10 +206,21 @@ service ChatService {
   }
 
   // HideConversation takes a conversation off the caller's list until its
-  // next message.
+  // next message, or until UnhideConversation.
   rpc HideConversation(HideConversationRequest) returns (HideConversationResponse) {
     option (google.api.http) = {
       post: "/v1/conversations/{conversation_id}:hide"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // UnhideConversation puts a conversation that the caller hid back on their
+  // list, where it was, on all their devices. One that is not hidden stays as
+  // it is. Also over pier.
+  rpc UnhideConversation(UnhideConversationRequest) returns (UnhideConversationResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}:unhide"
       body: "*"
     };
     option (trans.v1.access) = {};
@@ -512,6 +537,12 @@ message MarkReadResponse {
   int64 unread_count = 2;
 }
 
+message MarkUnreadRequest {
+  int64 conversation_id = 1;
+}
+
+message MarkUnreadResponse {}
+
 message ClearHistoryRequest {
   int64 conversation_id = 1;
   // The last sequence number to clear, at most the conversation's max_seq.
@@ -629,6 +660,13 @@ message CreateGroupRequest {
   string avatar_key = 2;
   // The other members; the caller is the owner.
   repeated string member_ids = 3;
+  // The caller's ID of the group, such as a UUID, at most 64 characters,
+  // which makes creating it idempotent: while the group exists, creating
+  // with the same ID returns it as it is now, whatever the other fields
+  // say. If the caller left it, that fails with LARK_NOT_MEMBER, and once
+  // it is disbanded with LARK_GROUP_DISBANDED, for
+  // groups.client_id_retention. Empty makes a new group each time.
+  string client_group_id = 4;
 }
 
 message GetConversationRequest {
@@ -684,6 +722,12 @@ message HideConversationRequest {
 }
 
 message HideConversationResponse {}
+
+message UnhideConversationRequest {
+  int64 conversation_id = 1;
+}
+
+message UnhideConversationResponse {}
 
 message SetMutedRequest {
   int64 conversation_id = 1;

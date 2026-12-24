@@ -42,7 +42,7 @@ func Conversation(v chat.View) *chatv1.Conversation {
 		pb.Membership = &chatv1.Membership{
 			Role: chatv1.Role(m.Role), ReadSeq: m.ReadSeq, UnreadCount: m.Unread(v.Conversation), Muted: m.Muted,
 			JoinSeq: m.JoinSeq, Hidden: m.Hidden, JoinTime: Timestamp(m.JoinedAt), SilenceUntil: Timestamp(m.SilencedUntil),
-			ClearedThrough: m.ClearedThrough, PinTime: Timestamp(m.PinnedAt),
+			ClearedThrough: m.ClearedThrough, PinTime: Timestamp(m.PinnedAt), MarkedUnread: m.MarkedUnread,
 		}
 	}
 	if v.Summary != nil {

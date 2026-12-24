@@ -111,7 +111,7 @@ func (h finishStreamHandler) Handle(ctx context.Context, in FinishStream) (Finis
 	if err != nil {
 		return Finished{}, err
 	}
-	if _, err := s.o.Store.MoveRead(ctx, c.ID, m.UserID, sent.Seq, c.MsgCount); err != nil {
+	if err := s.readOwn(ctx, caller, c, m, sent.Seq); err != nil {
 		return Finished{}, err
 	}
 	st.Seq = sent.Seq

@@ -110,6 +110,23 @@ func TestReactions(t *testing.T) {
 	}
 }
 
+// TestCreatedWithAttributes checks that receivers hear of the attributes
+// that a group is made with.
+func TestCreatedWithAttributes(t *testing.T) {
+	attributes := map[string]string{"topic": "billing"}
+	msgs, err := (feed.Mapper{}).Map(t.Context(), chat.Posted("app-1", chat.Group, chat.Message{
+		ID: 9, ConversationID: 42, Seq: 1, SenderID: "ada", Kind: chat.System,
+		Content: chat.Content{System: &chat.SystemEvent{Type: chat.Created, ActorID: "ada", Name: "team", Attributes: attributes}},
+	}))
+	if err != nil || len(msgs) != 1 {
+		t.Fatal(msgs, err)
+	}
+	got, err := event.Decode[event.ConversationData]("id", msgs[0].Payload)
+	if err != nil || got.Type != event.ConversationCreated || !maps.Equal(got.Data.Attributes, attributes) {
+		t.Fatalf("%+v, %v", got, err)
+	}
+}
+
 // otherEvent is an event that tells nothing to other backends.
 type otherEvent struct{ writ.EventMeta }
 

@@ -186,8 +186,38 @@ func (s *Store) UpdateConversation(ctx context.Context, c chat.Conversation, tou
 }
 
 func (s *Store) DeleteConversation(ctx context.Context, id int64) error {
-	_, err := s.db.Exec(ctx, "DELETE FROM conversations WHERE id = @id", cask.Args{"id": id})
-	return err
+	return s.db.Tx(ctx, func(ctx context.Context) error {
+		if _, err := s.db.Exec(ctx, "DELETE FROM conversations WHERE id = @id", cask.Args{"id": id}); err != nil {
+			return err
+		}
+		_, err := s.db.Exec(ctx, "UPDATE client_groups SET disbanded_at = now() WHERE conversation_id = @id", cask.Args{"id": id})
+		return err
+	})
+}
+
+// ClaimGroup waits for a transaction that claims the same client ID, and
+// then sees its claim. The update, which changes nothing, returns the claim
+// that is there and holds it locked, so the group it names cannot be
+// disbanded before the transaction ends.
+func (s *Store) ClaimGroup(ctx context.Context, app, creator, clientID string, id int64) (chat.GroupClaim, error) {
+	type claimPO struct {
+		ConversationID int64 `db:"conversation_id"`
+		Disbanded      bool  `db:"disbanded"`
+	}
+	po, err := s.db.Get[claimPO](ctx, `
+		INSERT INTO client_groups (app_id, creator_id, client_group_id, conversation_id) VALUES (@app, @u, @client, @id)
+		ON CONFLICT (app_id, creator_id, client_group_id) DO UPDATE SET conversation_id = client_groups.conversation_id
+		RETURNING conversation_id, disbanded_at IS NOT NULL AS disbanded`,
+		cask.Args{"app": app, "u": creator, "client": clientID, "id": id})
+	return chat.GroupClaim{ConversationID: po.ConversationID, Disbanded: po.Disbanded}, err
+}
+
+func (s *Store) DeleteGroupClaimsBefore(ctx context.Context, t time.Time) (int64, error) {
+	result, err := s.db.Exec(ctx, "DELETE FROM client_groups WHERE disbanded_at < @t", cask.Args{"t": t})
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 type memberPO struct {
@@ -204,9 +234,10 @@ type memberPO struct {
 	SilencedUntil  sql.NullTime `db:"silenced_until"`
 	ClearedThrough int64        `db:"cleared_through"`
 	PinnedAt       sql.NullTime `db:"pinned_at"`
+	MarkedUnread   bool         `db:"marked_unread"`
 }
 
-var memberNames = []string{"conversation_id", "user_id", "app_id", "role", "read_seq", "read_count", "join_seq", "muted", "hidden", "joined_at", "silenced_until", "cleared_through", "pinned_at"}
+var memberNames = []string{"conversation_id", "user_id", "app_id", "role", "read_seq", "read_count", "join_seq", "muted", "hidden", "joined_at", "silenced_until", "cleared_through", "pinned_at", "marked_unread"}
 
 var memberColumns = columns("m", "", memberNames)
 
@@ -215,6 +246,7 @@ func (po memberPO) domain() chat.Membership {
 		ConversationID: po.ConversationID, App: po.App, UserID: po.UserID, Role: chat.Enum[chat.Role](po.Role),
 		ReadSeq: po.ReadSeq, ReadCount: po.ReadCount, JoinSeq: po.JoinSeq, Muted: po.Muted, Hidden: po.Hidden,
 		JoinedAt: po.JoinedAt.UTC(), SilencedUntil: po.SilencedUntil.Time.UTC(), ClearedThrough: po.ClearedThrough,
+		MarkedUnread: po.MarkedUnread,
 	}
 	if !po.SilencedUntil.Valid {
 		m.SilencedUntil = time.Time{}
@@ -368,6 +400,18 @@ func (s *Store) SetPinned(ctx context.Context, conversation int64, user string, 
 	return at.Time.UTC(), true, nil
 }
 
+func (s *Store) SetMarkedUnread(ctx context.Context, conversation int64, user string, marked bool) (bool, error) {
+	result, err := s.db.Exec(ctx, `
+		UPDATE members SET marked_unread = @marked
+		WHERE conversation_id = @c AND user_id = @u AND marked_unread <> @marked`,
+		cask.Args{"c": conversation, "u": user, "marked": marked})
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
 func (s *Store) DeleteMember(ctx context.Context, conversation int64, user string) error {
 	_, err := s.db.Exec(ctx, "DELETE FROM members WHERE conversation_id = @c AND user_id = @u", cask.Args{"c": conversation, "u": user})
 	return err
@@ -417,9 +461,13 @@ func (s *Store) ConversationIDs(ctx context.Context, app, user string) ([]int64,
 		cask.Args{"app": app, "u": user})
 }
 
+// badge is what a member's conversation adds to their badge: its unread
+// messages, or one when it has none and the member marked it unread.
+const badge = "greatest(c.msg_count - m.read_count, m.marked_unread::INT, 0)"
+
 func (s *Store) Badge(ctx context.Context, app, user string) (int64, error) {
 	return s.db.Get[int64](ctx, `
-		SELECT coalesce(sum(greatest(c.msg_count - m.read_count, 0)), 0)::BIGINT
+		SELECT coalesce(sum(`+badge+`), 0)::BIGINT
 		FROM members m JOIN conversations c ON c.id = m.conversation_id
 		WHERE m.app_id = @app AND m.user_id = @u AND NOT m.muted`, cask.Args{"app": app, "u": user})
 }
@@ -442,7 +490,7 @@ func (s *Store) Activity(ctx context.Context, app, user string, since, until tim
 	return out, err
 }
 
-// Badges sums unmuted unread messages for a group of recipients.
+// Badges reads the Badge of each of a group of recipients.
 func (s *Store) Badges(ctx context.Context, app string, users []string) (map[string]int64, error) {
 	type row struct {
 		User  string `db:"user_id"`
@@ -451,7 +499,7 @@ func (s *Store) Badges(ctx context.Context, app string, users []string) (map[str
 	badges := make(map[string]int64, len(users))
 	for len(users) > 0 {
 		n := min(1000, len(users))
-		rows, err := s.db.List[row](ctx, `SELECT m.user_id,sum(greatest(c.msg_count-m.read_count,0))::BIGINT AS badge
+		rows, err := s.db.List[row](ctx, `SELECT m.user_id,sum(`+badge+`)::BIGINT AS badge
  FROM members m JOIN conversations c ON c.id=m.conversation_id
  WHERE m.app_id=@app AND m.user_id IN (@users) AND NOT m.muted GROUP BY m.user_id`, cask.Args{"app": app, "users": users[:n]})
 		if err != nil {

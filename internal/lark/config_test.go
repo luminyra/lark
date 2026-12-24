@@ -60,7 +60,7 @@ func TestLoad(t *testing.T) {
 	}
 	if cfg.Delivery.FullPushLimit != 200 || cfg.NATS.Subject != "chat" || cfg.Users.OnDelete != "remove" || cfg.IDs.Node != -1 ||
 		cfg.Ward.TargetsTTL.Minutes() != 1 || cfg.Delivery.Concurrency != 4 || cfg.Push.Concurrency != 4 ||
-		cfg.Attributes.MaxCount != 16 || cfg.Streams.IdleTimeout.Minutes() != 1 || len(cfg.Users.MachinePrefixes) != 1 || cfg.Users.MachinePrefixes[0] != "machine_" {
+		cfg.Attributes.MaxCount != 16 || cfg.Groups.ClientIDRetention != 720*time.Hour || cfg.Streams.IdleTimeout.Minutes() != 1 || len(cfg.Users.MachinePrefixes) != 1 || cfg.Users.MachinePrefixes[0] != "machine_" {
 		t.Errorf("defaults %+v", cfg)
 	}
 	if e := cfg.Events; e.Enabled || e.SubjectPrefix != "lark.events" || e.Stream != "LARK_EVENTS" || e.MaxAge.Hours() != 168 || !e.IncludeContent ||
@@ -123,7 +123,7 @@ func valid() Config {
 		Internal:   Internal{Addr: ":9100"},
 		Delivery:   Delivery{FullPushLimit: 1, Interval: 1, BatchSize: 1, Concurrency: 1},
 		Push:       Push{Interval: 1, Concurrency: 1},
-		Groups:     Groups{MaxMembers: 2},
+		Groups:     Groups{MaxMembers: 2, ClientIDRetention: 1},
 		Messages:   Messages{MaxTextBytes: 1, MaxCustomBytes: 1, MaxMentions: 1},
 		Filter:     Filter{Mode: "off"},
 		Attributes: Attributes{MaxCount: 1, MaxKeyBytes: 1, MaxValueBytes: 1},
@@ -197,6 +197,7 @@ func TestValidate(t *testing.T) {
 		"concurrency":      func(c *Config) { c.Delivery.Concurrency = 0 },
 		"pool":             func(c *Config) { c.Push.Concurrency = 19 },
 		"max members":      func(c *Config) { c.Groups.MaxMembers = 1 },
+		"client group ids": func(c *Config) { c.Groups.ClientIDRetention = 0 },
 		"text bytes":       func(c *Config) { c.Messages.MaxTextBytes = 0 },
 		"mentions":         func(c *Config) { c.Messages.MaxMentions = 0 },
 		"windows":          func(c *Config) { c.Messages.RecallWindow = -1 },

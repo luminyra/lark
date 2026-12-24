@@ -8,7 +8,7 @@ import (
 
 // setFlag changes a flag of the caller's own membership of a conversation
 // with set, which reports whether it changed, and records the change for
-// the caller's devices: what Hide and SetMuted share.
+// the caller's devices: what Hide, Unhide and SetMuted share.
 func (s *Service) setFlag(ctx context.Context, caller Caller, id int64, t chat.ChangeType, set func(*chat.Membership) bool) error {
 	c, m, err := s.member(ctx, caller, id, false)
 	if err != nil || !set(&m) {

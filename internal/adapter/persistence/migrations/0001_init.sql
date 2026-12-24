@@ -44,12 +44,30 @@ CREATE TABLE members (
     -- Pinned to the top of the member's list, most recently pinned first.
     pinned_at       TIMESTAMPTZ NULL,
     joined_at       TIMESTAMPTZ NOT NULL,
+    -- The member marked the conversation unread, until they mark it read or
+    -- send a message.
+    marked_unread   BOOLEAN NOT NULL DEFAULT false,
     PRIMARY KEY (conversation_id, user_id)
 );
 CREATE INDEX members_user ON members (app_id, user_id);
 -- The pages of a conversation's members, in the order they joined.
 CREATE INDEX members_joined ON members (conversation_id, joined_at, user_id);
 CREATE INDEX members_hidden ON members (conversation_id) WHERE hidden;
+
+-- The groups created with a client's ID, so that a retry finds the first
+-- one. creator_id is empty for those that the app's backends made. A row
+-- outlives its group for groups.client_id_retention, and so names it
+-- without a foreign key.
+CREATE TABLE client_groups (
+    app_id          TEXT NOT NULL,
+    creator_id      TEXT NOT NULL,
+    client_group_id TEXT NOT NULL,
+    conversation_id BIGINT NOT NULL,
+    disbanded_at    TIMESTAMPTZ NULL,
+    PRIMARY KEY (app_id, creator_id, client_group_id)
+);
+CREATE INDEX client_groups_conversation ON client_groups (conversation_id);
+CREATE INDEX client_groups_disbanded ON client_groups (disbanded_at) WHERE disbanded_at IS NOT NULL;
 
 -- The decisions of an app's trusted backend on whether a pair of users,
 -- named by their direct_key, may talk directly. A denial is kept, with its

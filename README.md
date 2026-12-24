@@ -6,7 +6,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 
 - **Direct conversations and groups.** A direct conversation is unique to a pair of users. A group has a name, a picture and an owner, and owners and admins add, remove, promote and mute. Every user ID is a [ward](https://github.com/luminyra/ward) user, and each ward app has conversations of its own.
 - **Numbered messages.** Each conversation numbers its messages 1, 2, 3, … without gaps, in the transaction that stores them, so a device knows exactly what it misses from the highest number it has. Message IDs are [ordo](https://github.com/luminyra/ordo) snowflakes, unique across conversations.
-- **Sent once.** A client names each message with its own ID. A send retried after a lost answer returns the first message and does not post it again.
+- **Sent once.** A client names each message with its own ID. A send retried after a lost answer returns the first message and does not post it again. Groups are created once in the same way.
 - **Text, pictures, files, voice, video and your own kinds.** Attachments are uploaded straight to an S3-compatible bucket with presigned URLs. A message refers to the attachment by key and never carries the bytes.
 - **Mentions and replies.** A message names the users, or agents, it addresses by ID, or everyone in a group, and may answer an earlier message by its number. Clients and backends read both as fields and never parse `@name` out of the text. A mentioned member gets a push notification even with the conversation muted.
 - **Streaming messages.** A sender, such as an agent, writes a text a piece at a time. The members' connected devices watch it grow, and finishing it posts one ordinary numbered message. Numbered pieces make retried appends land once, and an idle stream expires.
@@ -15,7 +15,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 - **Recall and edit.** Senders take back a message within `messages.recall_window` and correct a text within `messages.edit_window`. Group moderators recall anything. Both are numbered events, so every device sees them in order.
 - **Reactions.** With `reactions.enabled`, members add emoji to a message and take them back. Each change is a numbered event, and reading a message gives its counts and which emoji are the caller's own.
 - **Message search.** With `search.enabled`, users search the messages they may read by their words, in all their conversations or in one, by sender, kind and time. Chinese, Japanese and Korean need no dictionary. The index is in PostgreSQL and commits with each message.
-- **Read positions and receipts.** Each member has a read position. Unread counts follow from it, and the other side of a direct conversation sees it move.
+- **Read positions and receipts.** Each member has a read position. Unread counts follow from it, and the other side of a direct conversation sees it move. A member marks a conversation unread again for themselves alone.
 - **Incremental sync.** A device keeps an opaque cursor. One call returns what changed for its user since then: joins, removals, mutes, reads on other devices, and the conversations with new messages up to their newest number.
 - **Delivered after commit.** Frames and notifications are written in the transaction of the change that needs them and sent right after it commits, in commit order for each conversation. A message that rolled back is never seen.
 - **Push notifications.** lark sends APNs, FCM and WNS notifications to the tokens your users' devices register with ward. It skips devices that have the app open and members who muted the conversation. Notifications of one conversation replace each other, and the badge is the total unread count.
@@ -98,11 +98,24 @@ The same message over pier is command `0x00010001` with a `SendMessageRequest` p
 
 | | Direct | Group |
 | --- | --- | --- |
-| Created by | `CreateDirectConversation`, or the first `SendMessage` with `peer_id` | `CreateGroup`, with a name, members and an optional picture |
+| Created by | `CreateDirectConversation`, or the first `SendMessage` with `peer_id` | `CreateGroup`, with a name, members and an optional picture, by a user or by the app's backend; see [Creating a group once](#creating-a-group-once) |
 | Members | Exactly the two users. Each may hide it, and a new message shows it again | The owner, admins and members, up to `groups.max_members` |
 | Who changes it | Nobody | The owner and admins rename it, change the picture and add or remove members. Members add others if `groups.members_can_add` is set. Only the owner promotes, transfers ownership and disbands |
 
 Every change to a group, such as a join, a removal, a rename or a new owner, is posted to it as a numbered system message, so the members' devices see it in order with the messages. A member reads nothing from before they joined. Each member mutes, hides or leaves a conversation for themselves, and an owner who leaves hands the group to the longest-standing admin, or else the longest-standing member.
+
+### Creating a group once
+
+A client that loses the answer of `CreateGroup` cannot tell whether the group was made. With `client_group_id`, an ID of its own such as a UUID, up to 64 characters without spaces, it just calls again:
+
+- The ID names one group per caller and app. The first call makes the group, and the others return it, also when they run at the same time on several replicas: they take turns on the ID, in the transaction that makes the group.
+- A retry gets the group as it is now, whatever name, picture and members it asks for; it changes nothing, and the two are not compared. The request must still be valid.
+- A caller who has left the group, or was removed, gets `LARK_NOT_MEMBER`. Once the group is disbanded, the ID answers `LARK_GROUP_DISBANDED`: a late retry never brings a group back.
+- lark remembers the ID for as long as the group exists, and then for `groups.client_id_retention`, 30 days by default. After that, and once ward deleted the user who made the group, the same ID makes a new one.
+
+Without the ID, each call makes a group, as before.
+
+`AdminService.CreateGroup` makes a group for `owner_id`, in their name, with its members and its [attributes](#attributes) in the same transaction, so no crash between two calls leaves a group without its attributes, and nobody sees it without them. Users cannot give attributes, which are the backend's word on a conversation, so only the admin key can. It also adds members in an app with `group_additions = "admin"`. Its `client_group_id`, such as the ID of the ticket or project that the group is for, works as above and is shared by all the app's backends, whichever owner they name, and apart from the users' own IDs. It returns the group to the backend whoever is in it, with `duplicate` when it was there.
 
 ### Who may talk
 
@@ -112,7 +125,7 @@ Each app in `apps` chooses its policies; their defaults are lark's behaviour bef
 | --- | --- | --- |
 | `direct_access` | `open` (default), `restricted` | Whether two users may message each other directly. Open lets every pair talk unless the app's backend denies it; restricted lets a pair talk only once the backend allows it. Decisions are per app and per pair, whichever user is named first |
 | `direct_read_receipts` | on (default), off | Off keeps the reader's read position and their devices in step, but sends the other user no `ReadReceipt` |
-| `group_additions` | `open` (default), `admin` | Admin leaves adding members to the app's backend: `CreateGroup` takes no members but the owner, and `AddMembers` answers `LARK_FORBIDDEN` |
+| `group_additions` | `open` (default), `admin` | Admin leaves adding members to the app's backend: a user's `CreateGroup` takes no members but the owner, and `AddMembers` answers `LARK_FORBIDDEN` |
 
 The backend decides with [AdminService](#adminservice). `SetDirectAccess` stores a pair's decision with a revision that the backend counts up: a lower revision changes nothing and answers the decision in force with `applied` false, the same revision and decision is a replay, and the same revision with the other decision fails with `LARK_ACCESS_CONFLICT`. A denied pair keeps its conversation and its history, but sending, editing, typing, uploading and creating the conversation fail with `LARK_CONTACT_DENIED`, and their reads send no receipt. A send and a decision on the same pair take turns on a lock of the pair, so whichever commits first decides. A retry of a message sent before the denial, by its `client_msg_id`, still answers the message.
 
@@ -128,11 +141,12 @@ These are each member's own view of a conversation; the others see no difference
 
 - `ClearHistory` hides the messages up to `through_seq`, which may not pass `max_seq`, so a retry never clears what arrived meanwhile. What a member cleared only grows, and clearing reads the conversation up to it without a receipt. A member reads from `max(join_seq, cleared_through + 1)`: `PullMessages`, replies, downloads, summaries, mention counts and the frames and push notifications sent after it all stop there, and an `EDIT` event of a message before it comes without its text. The owner and admins still recall what they cleared. Downloaded files and presigned URLs not yet expired are not taken back. Leaving starts over at the next join.
 - `SetPinned` pins a conversation to the top of the member's list at the database's time, or unpins it; pinning again keeps the first time. `ListConversations` with `order` `PINNED_FIRST` lists the pinned first, the most recently pinned first, then the rest by update. Its page tokens start with `p1.`, and neither order takes the other's tokens. A hidden conversation stays out of the list, pinned or not, until a new message shows it again.
+- `MarkUnread` marks a conversation unread, as a reminder to come back to it; see [Unread counts](#unread-counts).
 - `include_summary`, on `ListConversations` or `GetConversation`, adds each conversation's `summary`: a preview of the newest message the member may read that nobody recalled, as edited, with a caption, file name or custom fallback text in place of attachments and custom data; and the number of unread messages of others that mention the member, by ID or all at once, each counted once, with the first one's `seq`. A page's summaries take two queries, however long the page.
 
 ### Attributes
 
-A conversation has attributes: string keys and values that the app's backend keeps on it, such as `agent=helper` or `topic=billing`. Only the backend changes them, with [AdminService](#adminservice), so users cannot point a conversation at another agent. Every member reads them on `Conversation.attributes`, from `GetConversation`, `ListConversations` and `CreateGroup`, and `ListConversations` with `attribute_key` and `attribute_value` lists only the conversations with that attribute.
+A conversation has attributes: string keys and values that the app's backend keeps on it, such as `agent=helper` or `topic=billing`. Only the backend gives them, when it makes a group with `AdminService.CreateGroup`, and changes them, with [AdminService](#adminservice), so users cannot point a conversation at another agent. Every member reads them on `Conversation.attributes`, from `GetConversation`, `ListConversations` and `CreateGroup`, and `ListConversations` with `attribute_key` and `attribute_value` lists only the conversations with that attribute.
 
 - `SetConversationAttributes` adds or replaces the keys in `set` and removes those in `remove`, and returns every attribute afterwards. Keys are 1 to `attributes.max_key_bytes` of ASCII letters, digits, `_`, `-`, `.` and `:`. Values are 1 to `attributes.max_value_bytes` of UTF-8 without control characters. A conversation has at most `attributes.max_count`. A key both set and removed is refused, and so is a change past the limits, whole.
 - A call that changes something posts an `ATTRIBUTES_CHANGED` system message whose `attributes` are all of them after the change, and answers its `seq`. A device replaces its copy with them, in order with the messages, pulled or pushed. The message counts as unread for nobody, notifies nobody and shows no hidden conversation again. A call that changes nothing posts nothing and answers `seq` 0, so a retry is harmless.
@@ -225,6 +239,12 @@ A member's unread count is the number of messages that count, posted after their
 - Sending a message reads the conversation up to it for the sender, so their own messages are never unread.
 - `MarkRead` moves the read position forward to a number, or to the newest message, and never back. A read on one device reaches the user's other devices as a `READ` change and, in a direct conversation, reaches the other side as a `ReadReceipt`. In groups up to `delivery.full_push_limit` members, the other members get it too, if `groups.read_receipts` is set.
 
+**Marked unread.** `MarkUnread` marks a conversation unread for the member who asks, whatever they have read, and `Membership.marked_unread` shows it on all their devices, which hear of it as a `MARKED_UNREAD` change:
+
+- It does not move the read position or `unread_count`, which stays the number of messages, and sends no receipt, so nobody else knows. Lists keep their order, and hidden and muted conversations stay so. Marking again changes nothing.
+- The mark ends with the member's next `MarkRead` of the conversation, also when the read position is already there, or with their next message in it, a finished stream included. Either reaches the other devices as a `READ` change, which ends the mark on a device; the peer gets a receipt only if the position moved. The messages of others, `ClearHistory` and a retried send leave the mark. Leaving the conversation drops it.
+- In the badge, a marked conversation without unread messages counts as one, and one with unread messages counts those alone. A muted one adds nothing. As with muting, the badge changes with the next notification.
+
 lark counts in O(1): each conversation keeps the running number of counting messages, `msg_count`. Each member keeps that number as it was at their read position, and the count is the difference.
 
 ## Syncing
@@ -233,7 +253,7 @@ A device syncs when it connects, when it gets a `ChangeNotice` or `ConversationN
 
 1. A new device calls `Sync` with an empty cursor, which returns a cursor of the present, then lists its conversations with `ListConversations`.
 2. From then on, `Sync(cursor)` returns:
-   - The changes to its user since the cursor, from the user's change log: joined, left, removed, role changed, muted, read, hidden, silenced, cleared and pinned, each with the conversation.
+   - The changes to its user since the cursor, from the user's change log: joined, left, removed, role changed, muted, read, hidden, silenced, cleared, pinned and marked unread, each with the conversation.
    - The conversations with activity since the cursor, each with its newest number, `max_seq`, and the user's read position.
    - A new cursor, and `has_more` when it should call again.
 3. For each conversation whose `max_seq` passes what the device has, it pulls the missing range with `PullMessages`.
@@ -266,7 +286,7 @@ Each recipient's sessions get a notification unless they have a connection with 
 
 - **Tokens** come from ward's push targets, read with the app's secret key and cached for `ward.targets_ttl`, a minute by default. ward's `session.ended` and `session.push_tokens_changed` events drop the user's cached tokens on every replica.
 - **Content** is the sender's name and the text, or a word from `push.texts` for attachments, with the group's name as the title in groups. Set `push.hide_previews` to send `push.texts.hidden` instead.
-- **Collapsing.** Notifications of one conversation share a collapse key and a thread, so each replaces the last on the device, and the badge is the user's unread count over the conversations they did not mute.
+- **Collapsing.** Notifications of one conversation share a collapse key and a thread, so each replaces the last on the device, and the badge is the user's unread count over the conversations they did not mute, where one [marked unread](#unread-counts) without unread messages counts as one.
 - **Failures.** A token that its service reports as unregistered is dropped and reported to ward, which deletes it. A retryable failure is staged again for that token, to be sent after a growing delay, or the delay the service asked for, up to `push.max_attempts` times. The push outbox holds it until then. Before a retry goes out, lark reads the recipient's membership again: one who left or muted the conversation meanwhile gets nothing, and the others get their badge as it is then.
 
 Each app configures its own APNs, APNs sandbox, FCM and WNS credentials. A token of a provider the app does not configure gets nothing.
@@ -307,10 +327,10 @@ With `events.enabled`, lark publishes an event to NATS JetStream for each of the
 | `message.edited`, `message.recalled` | A sender edits a text; a sender or moderator recalls a message | `MessageChangeData`: the conversation, the `seq` and `messageId` of the edit or recall itself, `actorId`, `targetSeq`, `at` and, for an edit, the new text in `content` and the new `mentions` and `mentionAll`, which replace the message's |
 | `message.reaction_added`, `message.reaction_removed` | A member adds a [reaction](#reactions) or takes it back; a call that changes nothing tells nothing | `ReactionData`: the conversation, the `seq` and `messageId` of the reaction event itself, `actorId`, `targetSeq`, `count`, how many members have the emoji on the message now, `at` and, unless `events.include_content` is off, `emoji` |
 | `members.added`, `members.removed`, `members.role_changed` | Users are added to a group; members leave or are removed (`reason` `left` or `removed`); members get another role, a new owner included | `MembersData`: the conversation, the `seq` and `messageId` of the System message, `actorId`, `userIds`, `reason`, `role`, `at` |
-| `conversation.created`, `conversation.updated`, `conversation.disbanded` | A direct conversation or group is created; a group is renamed or gets another picture; a group is disbanded | `ConversationData`: the conversation, `actorId`, `name`, `avatarKey`, `memberIds` of a new conversation, `at`, and the `seq` and `messageId` of the System message where there is one |
+| `conversation.created`, `conversation.updated`, `conversation.disbanded` | A direct conversation or group is created; a group is renamed or gets another picture; a group is disbanded | `ConversationData`: the conversation, `actorId`, `name`, `avatarKey`, `memberIds` of a new conversation, `attributes` of a new group whose backend gave it some, `at`, and the `seq` and `messageId` of the System message where there is one |
 | `conversation.attributes_changed` | The backend changes a conversation's [attributes](#attributes) | `ConversationData`: the conversation, `attributes`, all of them after the change, `at`, and the `seq` and `messageId` of the System message |
 
-Every data starts with `appId`, `conversationId` and `conversationType`, `direct` or `group`. Snowflakes and seqs travel as decimal strings, as in lark's HTTP API, so JavaScript reads them whole; the Go types read them as `int64`. Receipts, typing, mutes and hides are not told: they matter only to the user's own devices. A message that finished a [stream](#streaming) has `streamId`; a stream's pieces, start and end are not told, only its message. `mentions`, `mentionAll`, `replyToSeq` and `streamId` are left out when empty, and are sent even with `events.include_content` off, so a backend can route a message to the agent it mentions without reading what it says. `MessageData.Mentioned(id)` reports whether a message addresses an ID, directly or with everyone.
+Every data starts with `appId`, `conversationId` and `conversationType`, `direct` or `group`. Snowflakes and seqs travel as decimal strings, as in lark's HTTP API, so JavaScript reads them whole; the Go types read them as `int64`. Receipts, typing, mutes, hides and marks of unread are not told: they matter only to the user's own devices. A message that finished a [stream](#streaming) has `streamId`; a stream's pieces, start and end are not told, only its message. `mentions`, `mentionAll`, `replyToSeq` and `streamId` are left out when empty, and are sent even with `events.include_content` off, so a backend can route a message to the agent it mentions without reading what it says. `MessageData.Mentioned(id)` reports whether a message addresses an ID, directly or with everyone.
 
 ```json
 {
@@ -425,6 +445,8 @@ The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1)
 | `0x00010023` | AddReaction | `AddReactionRequest` → `AddReactionResponse` |
 | `0x00010024` | RemoveReaction | `RemoveReactionRequest` → `RemoveReactionResponse` |
 | `0x00010025` | ListReactions | `ListReactionsRequest` → `ListReactionsResponse` |
+| `0x00010026` | MarkUnread | `MarkUnreadRequest` → `MarkUnreadResponse` |
+| `0x00010027` | UnhideConversation | `UnhideConversationRequest` → `UnhideConversationResponse` |
 
 `AdminService` is not among them: see [AdminService](#adminservice).
 
@@ -459,9 +481,9 @@ msg, err = st.Finish(ctx)
 for m, err := range client.History(lark.AsUser(ctx, token), 7340, 0, true, 50) { … }
 ```
 
-- `Dial` connects over TLS unless `Insecure` is set. `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead: with a discoverer, `Address` may be `disc:///lark`, and [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds tracing, a default deadline, retries of idempotent methods and a breaker. `client.Chat` is the whole `ChatService`; `SendText` sends a text, `StartStream` writes one a piece at a time, and `History`, `Conversations`, `ConversationsWith`, which filters by an attribute, `Members`, `Search` and `Reactions` walk the paged lists as iterators. `React` and `Unreact` add and remove a reaction.
+- `Dial` connects over TLS unless `Insecure` is set. `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead: with a discoverer, `Address` may be `disc:///lark`, and [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds tracing, a default deadline, retries of idempotent methods and a breaker. `client.Chat` is the whole `ChatService`; `SendText` sends a text, `StartStream` writes one a piece at a time, and `History`, `Conversations`, `ConversationsWith`, which filters by an attribute, `Members`, `Search` and `Reactions` walk the paged lists as iterators. `React` and `Unreact` add and remove a reaction, `CreateGroup` makes a group, once for each `ClientGroupID`, and `MarkUnread` marks a conversation unread.
 - `AsUser` sends a ward access token, in place of one the context already carries. `As` names an app and a user or agent, and the client signs the identity with `IdentitySecret`, the way pier and quay do, so lark must list that secret in `auth.gateway_secrets`. Whoever holds it can act as any user of lark's apps: keep it to trusted backends.
-- `ClientConfig.AdminKey` sets the app's admin key, and `client.Admin` is `AdminService` called with it; `SetDirectAccess` and `SetAttributes` are its shortcuts. Without a key, `Admin` fails with `ErrNoAdminKey`.
+- `ClientConfig.AdminKey` sets the app's admin key, and `client.Admin` is `AdminService` called with it; `SetDirectAccess`, `CreateGroupFor`, which makes a group with its attributes for a user, and `SetAttributes` are its shortcuts. Without a key, `Admin` fails with `ErrNoAdminKey`.
 - `Events`, `Dove`, `NewConsumer` and `Subjects` receive lark's [events](#telling-other-backends) from NATS with the types of `lark/event`: subscribe with dove/nats to `lark.Subjects("", app)` and run `lark.NewConsumer`.
 
 ### Callers
@@ -478,13 +500,13 @@ The whole service, `lark.chat.v1.ChatService`, is also served over gRPC on `grpc
 | `POST /v1/conversations/{id}/messages`, `POST /v1/messages` | SendMessage, to a conversation or to `peer_id` |
 | `GET /v1/conversations/{id}/messages?from=&limit=&backward=` | PullMessages |
 | `POST /v1/messages:search`, `POST /v1/conversations/{id}/messages:search` | SearchMessages, everywhere or in one conversation |
-| `POST /v1/conversations/{id}:markRead`, `:typing` | MarkRead, Typing |
+| `POST /v1/conversations/{id}:markRead`, `:markUnread`, `:typing` | MarkRead, MarkUnread, Typing |
 | `POST /v1/sync` | Sync |
 | `POST /v1/conversations/{id}/messages/{seq}:recall`, `:edit` | RecallMessage, EditMessage |
 | `POST /v1/conversations/{id}/messages/{seq}:addReaction`, `:removeReaction`, `GET /v1/conversations/{id}/messages/{seq}/reactions?emoji=` | AddReaction, RemoveReaction, ListReactions |
 | `POST /v1/conversations:direct`, `POST /v1/conversations:group` | CreateDirectConversation, CreateGroup |
 | `GET /v1/conversations`, `GET /v1/conversations/{id}` | ListConversations, GetConversation |
-| `POST /v1/conversations/{id}:update`, `:disband`, `:hide`, `:setMuted`, `:leave`, `:transferOwnership` | Group and membership changes |
+| `POST /v1/conversations/{id}:update`, `:disband`, `:hide`, `:unhide`, `:setMuted`, `:leave`, `:transferOwnership` | Group and membership changes |
 | `GET`, `POST /v1/conversations/{id}/members` | ListMembers, AddMembers |
 | `POST /v1/conversations/{id}/members/{user}:remove`, `:setRole` | RemoveMember, SetMemberRole |
 | `POST /v1/conversations/{id}/uploads`, `GET /v1/conversations/{id}/downloads?key=` | CreateUpload, GetDownloadURL |
@@ -503,6 +525,7 @@ The whole service, `lark.chat.v1.ChatService`, is also served over gRPC on `grpc
 | --- | --- |
 | `SetDirectAccess`, `GetDirectAccess` | Store and read a pair's decision; see [Who may talk](#who-may-talk) |
 | `AddMembers` | Add members to a group, as `AddMembers` does but without a user, within `groups.max_members`; the system message has no actor |
+| `CreateGroup` | Make a group for a user, with its members and attributes, once for each `client_group_id`; see [Creating a group once](#creating-a-group-once) |
 | `SetConversationAttributes`, `GetConversationAttributes` | Change and read a conversation's [attributes](#attributes) |
 
 A backend calls it with an admin key in `Authorization: Bearer`. `lark admin-key -name backend` prints a new key, `lark_…`, once, and the line to put in the app's `admin_keys`, which keeps only the key's ID and SHA-256 hash. A key acts for its app alone. User tokens and gateway identities get `LARK_NOT_ADMIN` from `AdminService`, and admin keys get `LARK_NOT_A_USER` from `ChatService`.
@@ -531,6 +554,7 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 | `LARK_NOT_RECALLABLE`, `LARK_NOT_EDITABLE` | 400 | The message cannot be recalled or edited |
 | `LARK_RECALL_EXPIRED`, `LARK_EDIT_EXPIRED` | 400 | The window has passed |
 | `LARK_GROUP_FULL` | 400 | The group is at `groups.max_members` |
+| `LARK_GROUP_DISBANDED` | 400 | The group made with this `client_group_id` was disbanded |
 | `LARK_CURSOR_EXPIRED` | 400 | The cursor is older than `sync.retention`: list conversations again |
 | `LARK_UPLOADS_UNAVAILABLE` | 400 | No `storage` is configured |
 | `LARK_RATE_LIMITED` | 429 | Over `limits.send_rate`, or `limits.search_rate` for searches |
@@ -584,6 +608,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `push.ttl`, `push.max_attempts` | `24h`, `5` | How long services keep a notification, and how often lark tries |
 | `groups.max_members` | `1000` | Group size |
 | `groups.members_can_add`, `groups.read_receipts`, `groups.members_can_mention_all` | on, off, off | The last lets every member mention everyone, not just the owner and admins |
+| `groups.client_id_retention` | `720h` | How long a disbanded group's `client_group_id` is remembered. See [Creating a group once](#creating-a-group-once) |
 | `messages.max_text_bytes`, `messages.max_custom_bytes` | `16384`, `32768` | Message size |
 | `messages.max_mentions` | `50` | Different IDs one message mentions |
 | `messages.strict_mentions` | off | Mention members only |
@@ -636,7 +661,8 @@ The backlog of 500,000 messages took a minute to index without the rests: betwee
 | Table | Holds |
 | --- | --- |
 | `conversations` | Each conversation with `max_seq`, `msg_count`, `member_count`, its last activity and its `attributes`, as JSON |
-| `members` | Role, read position (`read_seq`, `read_count`), `join_seq`, muted, hidden, `silenced_until`, `cleared_through` and `pinned_at` |
+| `members` | Role, read position (`read_seq`, `read_count`), `join_seq`, muted, hidden, `silenced_until`, `cleared_through`, `pinned_at` and `marked_unread` |
+| `client_groups` | The group made with each `client_group_id`, by app and creator, kept for `groups.client_id_retention` once it is disbanded |
 | `direct_access` | Each app's decisions on pairs of users, by the pair's key, with the revision |
 | `messages` | Keyed by conversation and `seq`, with the snowflake `id`, `client_msg_id` (unique per sender), `reply_to_seq`, `stream_id` and the content, mentions included, as JSON. With search on, `terms` are the words of the content |
 | `reactions` | Each member's emoji on a message, keyed by conversation and `seq`; deleted when the message is recalled |
@@ -713,7 +739,7 @@ make help         # Every target
 
 The use cases live in `internal/application/chats`. Each one that writes is a writ command in a file of its own, such as `send_message.go`: an input that validates itself, a handler that runs in the transaction of its context and raises domain events with `writ.Raise`, and frames through `delivery.Events`, which raises them too, and the method of `Service` that the transports call. `commands.go` builds them all with the same layers. `internal/adapter/feed` maps the domain events to the bodies of the [event](event) module; its golden test holds the subjects, headers and bodies byte for byte.
 
-The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, recall and edit, reactions, search, streams, attributes, agents and ward's machines as members, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, and lark's own events as a backend consumes them.
+The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, creating them once, marks of unread, recall and edit, reactions, search, streams, attributes, agents and ward's machines as members, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, and lark's own events as a backend consumes them.
 
 ## License
 

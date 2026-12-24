@@ -19,7 +19,7 @@ type SendInput struct {
 // message committed before it. A message with a client ID that the sender
 // used in the conversation before is not sent again: the first one is
 // returned, as a duplicate. Sending reads the conversation up to the new
-// message for the sender.
+// message for the sender, and ends their mark of MarkUnread.
 //
 // Sent to PeerID, the first message creates the direct conversation in the
 // same transaction: a message that turns out invalid leaves no conversation
@@ -118,8 +118,7 @@ func (h sendHandler) Handle(ctx context.Context, in SendMessage) (Sent, error) {
 	if err != nil {
 		return Sent{}, err
 	}
-	_, err = s.o.Store.MoveRead(ctx, c.ID, m.UserID, sent.Seq, c.MsgCount)
-	return Sent{Message: sent}, err
+	return Sent{Message: sent}, s.readOwn(ctx, caller, c, m, sent.Seq)
 }
 
 // Send runs the SendMessage command, and returns the message and whether

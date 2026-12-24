@@ -6,6 +6,32 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `CreateGroup` takes a `client_group_id`, the client's own ID of the group, which makes it idempotent as `client_msg_id` makes sending: the same caller creating with the same ID, at once or later and on any replica, gets the first group as it is now. A caller who left it gets `LARK_NOT_MEMBER`, and a disbanded one answers the new error `LARK_GROUP_DISBANDED` for the new setting `groups.client_id_retention`, `720h` by default. Without the ID, each call makes a group, as before.
+- `AdminService.CreateGroup` makes a group for a user with its members and attributes in one transaction, so that no group is left without its attributes, and once for each `client_group_id` of the app's backends. The `CREATED` system message and the `conversation.created` event carry the attributes of such a group.
+- `MarkUnread`, over pier (`0x00010026`), gRPC and HTTP (`:markUnread`), marks a conversation unread for the caller on all their devices, with the new change `MARKED_UNREAD` and `Membership.marked_unread`. The next `MarkRead`, also one that moves nothing, or message of the caller ends it, with a `READ` change. It moves no read position and sends no receipt; in the badge, a marked conversation without unread messages counts as one.
+- `UnhideConversation`, over pier (`0x00010027`), gRPC and HTTP (`:unhide`), puts a conversation that the caller hid back on their list, on all their devices, with the new change `UNHIDDEN`. Until now only the next message did.
+- sdk: `Client.CreateGroup`, `Client.CreateGroupFor` and `Client.MarkUnread`.
+- event: `ConversationData.Attributes` is also set in `conversation.created`, for a group that the app's backend made with attributes.
+- api: `AdminService.CreateGroup`, `ChatService.MarkUnread`, `CreateGroupRequest.client_group_id`, `Membership.marked_unread`, `CHANGE_TYPE_MARKED_UNREAD`, `ChatService.UnhideConversation` and `CHANGE_TYPE_UNHIDDEN`.
+- **Breaking:** `0001_init` changes in place: `members` gains `marked_unread`, and there is a new table `client_groups`. A database made by an earlier version fails cask's checksum check: recreate it, or stop lark, back the database up and run this on the database of v0.16.0, before the new version starts:
+
+  ```sql
+  ALTER TABLE members ADD COLUMN marked_unread BOOLEAN NOT NULL DEFAULT false;
+  CREATE TABLE client_groups (
+      app_id          TEXT NOT NULL,
+      creator_id      TEXT NOT NULL,
+      client_group_id TEXT NOT NULL,
+      conversation_id BIGINT NOT NULL,
+      disbanded_at    TIMESTAMPTZ NULL,
+      PRIMARY KEY (app_id, creator_id, client_group_id)
+  );
+  CREATE INDEX client_groups_conversation ON client_groups (conversation_id);
+  CREATE INDEX client_groups_disbanded ON client_groups (disbanded_at) WHERE disbanded_at IS NOT NULL;
+  UPDATE cask_migrations SET checksum = '74f5c3fbe7042a5900257217dd7b207e6d374ceb566cc08d084796507c3efda3' WHERE version = 1;
+  ```
+
 ## [0.16.0] - 2026-12-23
 
 Released as `v0.16.0`.

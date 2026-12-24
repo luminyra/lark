@@ -6,7 +6,8 @@ import (
 	"github.com/luminyra/lark/internal/domain/chat"
 )
 
-// Hide takes a conversation off the caller's list until its next message.
+// Hide takes a conversation off the caller's list until its next message, or
+// Unhide.
 type Hide struct {
 	Caller
 	ConversationID int64

@@ -308,6 +308,7 @@ func TestUseCasesSurviveFailures(t *testing.T) {
 	fx.faults(t, "SetRole", func() error { return fx.svc.SetRole(ctx, alice, id, "bob", chat.Admin) })
 	fx.faults(t, "SetMuted", func() error { return fx.svc.SetMuted(ctx, carol, id, true) })
 	fx.faults(t, "Hide", func() error { return fx.svc.Hide(ctx, carol, id) })
+	fx.faults(t, "Unhide", func() error { return fx.svc.Unhide(ctx, carol, id) })
 	fx.faults(t, "Send in a group", func() error {
 		_, _, err := fx.svc.Send(ctx, dave, chats.SendInput{ConversationID: id, Draft: text("d1", "hi all")})
 		return err

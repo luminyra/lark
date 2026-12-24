@@ -14,7 +14,7 @@ The module depends on the standard library and [`dove/envelope`](https://github.
 | `message.edited`, `message.recalled` | `MessageChangeData`: the conversation, the edit's or recall's own `seq` and `messageId`, `actorId`, `targetSeq`, `at`, and an edit's new text in `content` and new `mentions` and `mentionAll` |
 | `message.reaction_added`, `message.reaction_removed` | `ReactionData`: the conversation, the reaction event's own `seq` and `messageId`, `actorId`, `targetSeq`, `count`, how many members have the emoji on the message now, `at` and, unless lark leaves it out, `emoji` |
 | `members.added`, `members.removed`, `members.role_changed` | `MembersData`: the conversation, `seq`, `messageId`, `actorId`, `userIds`, `reason` (`left` or `removed`), `role` |
-| `conversation.created`, `conversation.updated`, `conversation.disbanded` | `ConversationData`: the conversation, `actorId`, `name`, `avatarKey`, `memberIds` of a new one, and `seq` and `messageId` where a System message tells it |
+| `conversation.created`, `conversation.updated`, `conversation.disbanded` | `ConversationData`: the conversation, `actorId`, `name`, `avatarKey`, `memberIds` of a new one, `attributes` of a new group whose backend made it with some, and `seq` and `messageId` where a System message tells it |
 | `conversation.attributes_changed` | `ConversationData`: the conversation, `attributes`, every attribute after the app's backend changed them, `seq` and `messageId` |
 
 Each data embeds `Conversation`: `appId`, `conversationId` and `conversationType`, `direct` or `group`. Snowflakes and seqs are `int64` in Go and decimal strings in JSON.

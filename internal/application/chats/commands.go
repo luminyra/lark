@@ -38,11 +38,14 @@ import (
 type commands struct {
 	createDirect      writ.Command[CreateDirect, chat.View]
 	createGroup       writ.Command[CreateGroup, chat.View]
+	adminCreateGroup  writ.Command[AdminCreateGroup, GroupCreated]
 	updateGroup       writ.Command[UpdateGroup, chat.View]
 	disband           writ.Command[Disband, struct{}]
 	hide              writ.Command[Hide, struct{}]
+	unhide            writ.Command[Unhide, struct{}]
 	setMuted          writ.Command[SetMuted, struct{}]
 	setPinned         writ.Command[SetPinned, time.Time]
+	markUnread        writ.Command[MarkUnread, struct{}]
 	addMembers        writ.Command[AddMembers, []string]
 	adminAddMembers   writ.Command[AdminAddMembers, []string]
 	removeMember      writ.Command[RemoveMember, struct{}]
@@ -79,6 +82,7 @@ func (s *Service) build() {
 	sends, appends := limit(s.o.SendLimit), limit(s.o.AppendLimit)
 
 	createGroup, updateGroup := createGroupHandler{s}, updateGroupHandler{s}
+	adminCreateGroup := adminCreateGroupHandler{s}
 	addMembers, adminAddMembers := addMembersHandler{s}, adminAddMembersHandler{s}
 	silence := setMemberSilenceHandler{s}
 	send, edit, recall := sendHandler{s}, editHandler{s}, recallHandler{s}
@@ -87,11 +91,14 @@ func (s *Service) build() {
 	s.cmd = commands{
 		createDirect:      writ.NewCommand("chats.CreateDirect", createDirectHandler{s}, chain(valid)...),
 		createGroup:       writ.NewCommand("chats.CreateGroup", createGroup, chain(valid, before[CreateGroup, chat.View](createGroup.prepare))...),
+		adminCreateGroup:  writ.NewCommand("chats.AdminCreateGroup", adminCreateGroup, chain(valid, before[AdminCreateGroup, GroupCreated](adminCreateGroup.prepare))...),
 		updateGroup:       writ.NewCommand("chats.UpdateGroup", updateGroup, chain(valid, before[UpdateGroup, chat.View](updateGroup.prepare))...),
 		disband:           writ.NewCommand("chats.Disband", disbandHandler{s}, chain(valid)...),
 		hide:              writ.NewCommand("chats.Hide", hideHandler{s}, chain(valid)...),
+		unhide:            writ.NewCommand("chats.Unhide", unhideHandler{s}, chain(valid)...),
 		setMuted:          writ.NewCommand("chats.SetMuted", setMutedHandler{s}, chain(valid)...),
 		setPinned:         writ.NewCommand("chats.SetPinned", setPinnedHandler{s}, chain(valid)...),
+		markUnread:        writ.NewCommand("chats.MarkUnread", markUnreadHandler{s}, chain(valid)...),
 		addMembers:        writ.NewCommand("chats.AddMembers", addMembers, chain(valid, before[AddMembers, []string](addMembers.prepare))...),
 		adminAddMembers:   writ.NewCommand("chats.AdminAddMembers", adminAddMembers, chain(valid, before[AdminAddMembers, []string](adminAddMembers.prepare))...),
 		removeMember:      writ.NewCommand("chats.RemoveMember", removeMemberHandler{s}, chain(valid)...),

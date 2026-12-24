@@ -89,9 +89,11 @@ func (s *Stream) Append(index int, piece string, limits Limits) (bool, error) {
 
 // CheckClientMsgID validates the client's ID of a message: 1 to
 // MaxClientMsgID characters without spaces.
-func CheckClientMsgID(id string) error {
+func CheckClientMsgID(id string) error { return checkClientID("client_msg_id", id) }
+
+func checkClientID(field, id string) error {
 	if id == "" || len(id) > MaxClientMsgID || strings.ContainsFunc(id, isSpaceOrControl) {
-		return Invalid("client_msg_id", "client_msg_id must be 1 to 64 characters without spaces")
+		return Invalid(field, field+" must be 1 to 64 characters without spaces")
 	}
 	return nil
 }

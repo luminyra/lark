@@ -63,6 +63,20 @@ func (s *AdminServer) AddMembers(ctx context.Context, r *chatv1.AdminServiceAddM
 	return &chatv1.AddMembersResponse{AddedIds: added}, nil
 }
 
+func (s *AdminServer) CreateGroup(ctx context.Context, r *chatv1.AdminServiceCreateGroupRequest) (*chatv1.AdminServiceCreateGroupResponse, error) {
+	admin, err := s.Auth.Admin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c, duplicate, err := s.Chats.AdminCreateGroup(ctx, admin, r.GetOwnerId(), chats.GroupInput{
+		Name: r.GetName(), AvatarKey: r.GetAvatarKey(), MemberIDs: r.GetMemberIds(), ClientGroupID: r.GetClientGroupId(),
+	}, r.GetAttributes())
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.AdminServiceCreateGroupResponse{Conversation: wire.Conversation(chat.View{Conversation: c}), Duplicate: duplicate}, nil
+}
+
 func (s *AdminServer) SetConversationAttributes(ctx context.Context, r *chatv1.SetConversationAttributesRequest) (*chatv1.SetConversationAttributesResponse, error) {
 	admin, err := s.Auth.Admin(ctx)
 	if err != nil {

@@ -121,9 +121,13 @@ type Membership struct {
 	// PinnedAt is when the user pinned the conversation, zero when they did
 	// not. Pinning again keeps the first time.
 	PinnedAt time.Time
-	Muted    bool
-	Hidden   bool
-	JoinedAt time.Time
+	// MarkedUnread is set while the user keeps the conversation marked
+	// unread, whatever they have read: until they mark it read or send a
+	// message in it.
+	MarkedUnread bool
+	Muted        bool
+	Hidden       bool
+	JoinedAt     time.Time
 	// SilencedUntil is when a member of a group whom its owner or an admin
 	// silenced may speak again; zero, or a time past, when they may.
 	SilencedUntil time.Time

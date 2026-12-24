@@ -8,12 +8,15 @@
 //     does.
 //   - SendText sends a text message; History, Conversations,
 //     ConversationsWith and Members walk lark's paged lists.
+//   - CreateGroup makes a group, once for each ClientGroupID however often it
+//     is retried, and MarkUnread marks a conversation unread.
 //   - StartStream writes a text a piece at a time, such as an agent's
 //     answer, which members' devices watch grow: Stream numbers the pieces,
 //     so retried appends land once, and Finish posts the message.
 //   - With ClientConfig.AdminKey, Admin calls AdminService as the app's
-//     backend: SetDirectAccess decides whether two users may talk, and
-//     SetAttributes keeps the backend's metadata on a conversation.
+//     backend: SetDirectAccess decides whether two users may talk,
+//     CreateGroupFor makes a group for a user with the backend's metadata on
+//     it, and SetAttributes changes a conversation's metadata.
 //   - Events, Dove and NewConsumer receive the events that lark publishes
 //     to NATS JetStream, with the types of github.com/luminyra/lark/event.
 //

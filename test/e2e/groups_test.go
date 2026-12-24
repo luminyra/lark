@@ -105,6 +105,17 @@ func TestGroups(t *testing.T) {
 	if len(list.GetConversations()) != 0 {
 		t.Fatalf("hidden conversation listed: %v", &list)
 	}
+	// Carol takes it back from one device, and hides it again.
+	e.must("carol", "c1", chatv1.Command_COMMAND_UNHIDE_CONVERSATION, &chatv1.UnhideConversationRequest{ConversationId: id}, &chatv1.UnhideConversationResponse{})
+	e.api("carol", http.MethodGet, "/v1/conversations", nil, &list)
+	if len(list.GetConversations()) != 1 {
+		t.Fatalf("not listed again: %v", &list)
+	}
+	for _, method := range []string{":unhide", ":hide"} {
+		if status, problem := e.api("carol", http.MethodPost, path("%s", method), &chatv1.HideConversationRequest{}, nil); status != http.StatusOK {
+			t.Fatalf("%s: %d %v", method, status, problem)
+		}
+	}
 	e.send("dave", "d1", id, "d-1", "anyone?")
 	eventually(t, "unhidden", func() bool {
 		var list chatv1.ListConversationsResponse
