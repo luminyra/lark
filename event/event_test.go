@@ -59,15 +59,15 @@ func TestSubjects(t *testing.T) {
 func TestWire(t *testing.T) {
 	at := time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
 	m := event.Message[event.MessageData]{ID: "not in the body", Type: event.MessageCreated, Timestamp: at, Data: event.MessageData{
-		Conversation: event.Conversation{AppID: "app", ConversationID: 7340, ConversationType: event.Group},
-		Seq:          3, MessageID: 9007199254740993, SenderID: "ada", Kind: event.Text, ClientMsgID: "c1", CreatedAt: at,
+		Conversation: event.Conversation{AppID: "app", ConversationID: 7340, ConversationType: event.Group, UserID: "ada"},
+		Seq:          3, MessageID: 9007199254740993, SenderID: "ada", Kind: event.Text, ClientMsgID: "c1", CreateTime: at,
 		Content: &event.Content{Text: "hi @bot"},
 	}}
 	body, err := json.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"type":"message.created","timestamp":"2026-12-15T09:30:00Z","data":{"appId":"app","conversationId":"7340","conversationType":"group","seq":"3","messageId":"9007199254740993","senderId":"ada","kind":"text","clientMsgId":"c1","createdAt":"2026-12-15T09:30:00Z","content":{"text":"hi @bot"}}}`
+	want := `{"type":"message.created","timestamp":"2026-12-15T09:30:00Z","data":{"appId":"app","conversationId":"7340","conversationType":"group","userId":"ada","seq":"3","messageId":"9007199254740993","senderId":"ada","kind":"text","clientMsgId":"c1","createTime":"2026-12-15T09:30:00Z","content":{"text":"hi @bot"}}}`
 	if string(body) != want {
 		t.Fatalf("body\n got %s\nwant %s", body, want)
 	}
@@ -96,34 +96,34 @@ func TestWire(t *testing.T) {
 	if !data.Mentioned("agent:7") || data.Mentioned("ada") {
 		t.Error("Mentioned")
 	}
-	body, err = json.Marshal(event.MessageChangeData{ActorID: "ada", TargetSeq: 3, At: at, Mentions: []string{"bot"}})
+	body, err = json.Marshal(event.MessageChangeData{ActorID: "ada", TargetSeq: 3, Time: at, Mentions: []string{"bot"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(string(body), `"at":"2026-12-15T09:30:00Z","mentions":["bot"]}`) {
+	if !strings.HasSuffix(string(body), `"time":"2026-12-15T09:30:00Z","mentions":["bot"]}`) {
 		t.Fatalf("edit mentions\n got %s", body)
 	}
-	body, err = json.Marshal(event.ConversationData{AppID: "app", ConversationID: 1, ConversationType: event.Direct, ActorID: "ada", MemberIDs: []string{"ada", "bob"}, At: at})
+	body, err = json.Marshal(event.ConversationData{AppID: "app", ConversationID: 1, ConversationType: event.Direct, ActorID: "ada", MemberIDs: []string{"ada", "bob"}, Time: at})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = `{"appId":"app","conversationId":"1","conversationType":"direct","actorId":"ada","memberIds":["ada","bob"],"at":"2026-12-15T09:30:00Z"}`
+	want = `{"appId":"app","conversationId":"1","conversationType":"direct","actorId":"ada","memberIds":["ada","bob"],"time":"2026-12-15T09:30:00Z"}`
 	if string(body) != want {
 		t.Fatalf("conversation data\n got %s\nwant %s", body, want)
 	}
-	body, err = json.Marshal(event.ConversationData{AppID: "app", ConversationID: 1, ConversationType: event.Group, Seq: 4, MessageID: 5, Attributes: map[string]string{"agent": "helper"}, At: at})
+	body, err = json.Marshal(event.ConversationData{AppID: "app", ConversationID: 1, ConversationType: event.Group, Seq: 4, MessageID: 5, Attributes: map[string]string{"agent": "helper"}, Time: at})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = `{"appId":"app","conversationId":"1","conversationType":"group","seq":"4","messageId":"5","actorId":"","attributes":{"agent":"helper"},"at":"2026-12-15T09:30:00Z"}`
+	want = `{"appId":"app","conversationId":"1","conversationType":"group","seq":"4","messageId":"5","actorId":"","attributes":{"agent":"helper"},"time":"2026-12-15T09:30:00Z"}`
 	if string(body) != want {
 		t.Fatalf("attributes data\n got %s\nwant %s", body, want)
 	}
-	body, err = json.Marshal(event.ReactionData{AppID: "app", ConversationID: 1, ConversationType: event.Group, Seq: 4, MessageID: 5, ActorID: "ada", TargetSeq: 3, Emoji: "👍", Count: 2, At: at})
+	body, err = json.Marshal(event.ReactionData{AppID: "app", ConversationID: 1, ConversationType: event.Group, Seq: 4, MessageID: 5, ActorID: "ada", TargetSeq: 3, Emoji: "👍", Count: 2, Time: at})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = `{"appId":"app","conversationId":"1","conversationType":"group","seq":"4","messageId":"5","actorId":"ada","targetSeq":"3","emoji":"👍","count":2,"at":"2026-12-15T09:30:00Z"}`
+	want = `{"appId":"app","conversationId":"1","conversationType":"group","seq":"4","messageId":"5","actorId":"ada","targetSeq":"3","emoji":"👍","count":2,"time":"2026-12-15T09:30:00Z"}`
 	if string(body) != want {
 		t.Fatalf("reaction data\n got %s\nwant %s", body, want)
 	}

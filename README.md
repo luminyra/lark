@@ -304,12 +304,12 @@ What ward's `user.deleted` removes is that user alone; agents stay members until
 
 ## Hearing from ward
 
-ward publishes every change to an app's users and sessions to the JetStream stream `WARD_EVENTS`, on `ward.events.<type>`, when its `nats.url` is set. Point it at the NATS that lark and pier use. lark reads the events with ward's SDK through two consumers:
+ward publishes every change to an app's users and sessions to the JetStream stream `WARD_EVENTS`, on `ward.events.<app>.<type>`, when its `nats.url` is set. Point it at the NATS that lark and pier use. lark reads the events with ward's SDK through two consumers:
 
 | Consumer | Subjects | Shared by | lark |
 | --- | --- | --- | --- |
-| `ward.events.group`, `lark` | `ward.events.user.>` | All replicas, durable | `user.created`, `user.updated`: keeps the user's display name, for notifications. `user.deleted`: removes the user from their conversations, and with `users.on_delete: anonymize` also clears their ID from their messages |
-| `<group>-sessions-v2`, `lark-sessions-v2` | `ward.events.session.>` | All replicas, durable | `session.ended`, `session.push_tokens_changed` invalidate cached targets on all replicas |
+| `ward.events.group`, `lark` | `ward.events.*.user.>` | All replicas, durable | `user.created`, `user.updated`: keeps the user's display name, for notifications. `user.deleted`: removes the user from their conversations, and with `users.on_delete: anonymize` also clears their ID from their messages |
+| `<group>-sessions-v2`, `lark-sessions-v2` | `ward.events.*.session.>` | All replicas, durable | `session.ended`, `session.push_tokens_changed` invalidate cached targets on all replicas |
 
 New session durables use DeliverNew to skip retained events on first deployment. Existing durables resume acknowledged progress. User events keep their history. If invalidation fails after user deletion, retries safely repeat deletion and anonymization. One replica handles each session event and broadcasts the app and user key through Core NATS. Allow publishing and subscribing on `memo.invalidate.<ward.events.subject_prefix>.lark.push_targets`. Webhooks use the same invalidation path. Token values stay local. Delivery is best effort, so `ward.targets_ttl` bounds reuse after message loss and reconnect clears local targets.
 
@@ -323,12 +323,12 @@ With `events.enabled`, lark publishes an event to NATS JetStream for each of the
 
 | Type | When | Data |
 | --- | --- | --- |
-| `message.created` | A member sends text, an attachment or a custom message | `MessageData`: the conversation, `seq`, `messageId`, `senderId`, `kind`, `clientMsgId`, `createdAt`, `mentions`, `mentionAll`, `replyToSeq` and, unless `events.include_content` is off, `content` |
-| `message.edited`, `message.recalled` | A sender edits a text; a sender or moderator recalls a message | `MessageChangeData`: the conversation, the `seq` and `messageId` of the edit or recall itself, `actorId`, `targetSeq`, `at` and, for an edit, the new text in `content` and the new `mentions` and `mentionAll`, which replace the message's |
-| `message.reaction_added`, `message.reaction_removed` | A member adds a [reaction](#reactions) or takes it back; a call that changes nothing tells nothing | `ReactionData`: the conversation, the `seq` and `messageId` of the reaction event itself, `actorId`, `targetSeq`, `count`, how many members have the emoji on the message now, `at` and, unless `events.include_content` is off, `emoji` |
-| `members.added`, `members.removed`, `members.role_changed` | Users are added to a group; members leave or are removed (`reason` `left` or `removed`); members get another role, a new owner included | `MembersData`: the conversation, the `seq` and `messageId` of the System message, `actorId`, `userIds`, `reason`, `role`, `at` |
-| `conversation.created`, `conversation.updated`, `conversation.disbanded` | A direct conversation or group is created; a group is renamed or gets another picture; a group is disbanded | `ConversationData`: the conversation, `actorId`, `name`, `avatarKey`, `memberIds` of a new conversation, `attributes` of a new group whose backend gave it some, `at`, and the `seq` and `messageId` of the System message where there is one |
-| `conversation.attributes_changed` | The backend changes a conversation's [attributes](#attributes) | `ConversationData`: the conversation, `attributes`, all of them after the change, `at`, and the `seq` and `messageId` of the System message |
+| `message.created` | A member sends text, an attachment or a custom message | `MessageData`: the conversation, `seq`, `messageId`, `senderId`, `kind`, `clientMsgId`, `createTime`, `mentions`, `mentionAll`, `replyToSeq` and, unless `events.include_content` is off, `content` |
+| `message.edited`, `message.recalled` | A sender edits a text; a sender or moderator recalls a message | `MessageChangeData`: the conversation, the `seq` and `messageId` of the edit or recall itself, `actorId`, `targetSeq`, `time` and, for an edit, the new text in `content` and the new `mentions` and `mentionAll`, which replace the message's |
+| `message.reaction_added`, `message.reaction_removed` | A member adds a [reaction](#reactions) or takes it back; a call that changes nothing tells nothing | `ReactionData`: the conversation, the `seq` and `messageId` of the reaction event itself, `actorId`, `targetSeq`, `count`, how many members have the emoji on the message now, `time` and, unless `events.include_content` is off, `emoji` |
+| `members.added`, `members.removed`, `members.role_changed` | Users are added to a group; members leave or are removed (`reason` `left` or `removed`); members get another role, a new owner included | `MembersData`: the conversation, the `seq` and `messageId` of the System message, `actorId`, `userIds`, `reason`, `role`, `time` |
+| `conversation.created`, `conversation.updated`, `conversation.disbanded` | A direct conversation or group is created; a group is renamed or gets another picture; a group is disbanded | `ConversationData`: the conversation, `actorId`, `name`, `avatarKey`, `memberIds` of a new conversation, `attributes` of a new group whose backend gave it some, `time`, and the `seq` and `messageId` of the System message where there is one |
+| `conversation.attributes_changed` | The backend changes a conversation's [attributes](#attributes) | `ConversationData`: the conversation, `attributes`, all of them after the change, `time`, and the `seq` and `messageId` of the System message |
 
 Every data starts with `appId`, `conversationId` and `conversationType`, `direct` or `group`. Snowflakes and seqs travel as decimal strings, as in lark's HTTP API, so JavaScript reads them whole; the Go types read them as `int64`. Receipts, typing, mutes, hides and marks of unread are not told: they matter only to the user's own devices. A message that finished a [stream](#streaming) has `streamId`; a stream's pieces, start and end are not told, only its message. `mentions`, `mentionAll`, `replyToSeq` and `streamId` are left out when empty, and are sent even with `events.include_content` off, so a backend can route a message to the agent it mentions without reading what it says. `MessageData.Mentioned(id)` reports whether a message addresses an ID, directly or with everyone.
 
@@ -339,7 +339,7 @@ Every data starts with `appId`, `conversationId` and `conversationType`, `direct
   "data": {
     "appId": "app-1", "conversationId": "7340…", "conversationType": "group",
     "seq": "12", "messageId": "7351…", "senderId": "ada", "kind": "text", "clientMsgId": "c-1",
-    "createdAt": "2026-12-15T09:30:00Z",
+    "createTime": "2026-12-15T09:30:00Z",
     "content": {"text": "@Helper summarize this thread"},
     "mentions": ["agent:helper"], "replyToSeq": "9"
   }
@@ -598,7 +598,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `nats.push_prefix`, `nats.routes_bucket` | `im.push`, `moor_routes` | As in pier. lark opens the routes bucket read-only through pier's SDK and never creates it: until a pier node has created it, deliveries fail and the relay retries them |
 | `http.addr`, `grpc.addr`, `internal.addr` | `:8080`, `:9090`, `:9100` | HTTP/JSON, gRPC, and metrics, probes and ward's webhooks |
 | `events.enabled` | off | Publish events to NATS JetStream. See [Telling other backends](#telling-other-backends) |
-| `events.subject_prefix`, `events.stream`, `events.max_age` | `lark.events`, `LARK_EVENTS`, `168h` | The subjects, `<prefix>.<app>.<type>`, and the stream lark creates when it is missing. With events on, app IDs must be NATS subject tokens, without `.`, `*` or `>` |
+| `events.subject_prefix`, `events.stream`, `events.max_age` | `lark.events`, `LARK_EVENTS`, `168h` | The subjects, `<prefix>.<app>.<type>`, where the app ID is one token (`.` is written `%2E`), and the stream lark creates when it is missing |
 | `events.include_content` | on | Put what messages say in `message.created`, the new text in `message.edited` and the emoji in `message.reaction_added` and `message.reaction_removed` |
 | `events.interval`, `events.concurrency`, `events.retention` | `1s`, `2`, `1h` | How often the events relay polls, besides being woken on commit, how many conversations' lanes it publishes at once, and how long published events stay in `lark_events` |
 | `delivery.full_push_limit` | `200` | Largest group that gets messages in full |

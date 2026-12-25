@@ -41,6 +41,7 @@ import (
 	pier "github.com/luminyra/pier/api"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/seal/pass"
+	wardevent "github.com/luminyra/ward/event"
 	"github.com/nats-io/nats-server/v2/server"
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -791,7 +792,7 @@ func (e *env) event(kind string, data map[string]any) {
 	}
 	id := "evt_" + strconv.FormatInt(time.Now().UnixNano(), 10)
 	if err := dovenats.NewPublisher(e.js).Publish(e.t.Context(), dove.Message{
-		ID: id, Topic: "ward.events." + kind, Payload: body,
+		ID: id, Topic: wardevent.Subject("", appID, wardevent.Type(kind)), Payload: body,
 		Headers: map[string]string{"Ward-Event-Type": kind, "Ward-App-Id": appID},
 	}); err != nil {
 		e.t.Fatal(err)

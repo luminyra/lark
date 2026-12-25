@@ -10,9 +10,9 @@ The module depends on the standard library and [`dove/envelope`](https://github.
 
 | Type | Data |
 |---|---|
-| `message.created` | `MessageData`: the conversation, `seq`, `messageId`, `senderId`, `kind`, `clientMsgId`, `createdAt`, `mentions`, `mentionAll`, `replyToSeq`, `streamId` of a message that finished a stream and, unless lark leaves it out, `content` |
-| `message.edited`, `message.recalled` | `MessageChangeData`: the conversation, the edit's or recall's own `seq` and `messageId`, `actorId`, `targetSeq`, `at`, and an edit's new text in `content` and new `mentions` and `mentionAll` |
-| `message.reaction_added`, `message.reaction_removed` | `ReactionData`: the conversation, the reaction event's own `seq` and `messageId`, `actorId`, `targetSeq`, `count`, how many members have the emoji on the message now, `at` and, unless lark leaves it out, `emoji` |
+| `message.created` | `MessageData`: the conversation, `seq`, `messageId`, `senderId`, `kind`, `clientMsgId`, `createTime`, `mentions`, `mentionAll`, `replyToSeq`, `streamId` of a message that finished a stream and, unless lark leaves it out, `content` |
+| `message.edited`, `message.recalled` | `MessageChangeData`: the conversation, the edit's or recall's own `seq` and `messageId`, `actorId`, `targetSeq`, `time`, and an edit's new text in `content` and new `mentions` and `mentionAll` |
+| `message.reaction_added`, `message.reaction_removed` | `ReactionData`: the conversation, the reaction event's own `seq` and `messageId`, `actorId`, `targetSeq`, `count`, how many members have the emoji on the message now, `time` and, unless lark leaves it out, `emoji` |
 | `members.added`, `members.removed`, `members.role_changed` | `MembersData`: the conversation, `seq`, `messageId`, `actorId`, `userIds`, `reason` (`left` or `removed`), `role` |
 | `conversation.created`, `conversation.updated`, `conversation.disbanded` | `ConversationData`: the conversation, `actorId`, `name`, `avatarKey`, `memberIds` of a new one, `attributes` of a new group whose backend made it with some, and `seq` and `messageId` where a System message tells it |
 | `conversation.attributes_changed` | `ConversationData`: the conversation, `attributes`, every attribute after the app's backend changed them, `seq` and `messageId` |

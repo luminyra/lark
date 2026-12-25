@@ -9,7 +9,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"hi @helper\"}}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"hi @helper\"}}}"
   },
   {
     "Name": "content reply",
@@ -21,7 +21,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"secret\"},\"mentions\":[\"helper\",\"bob\"],\"mentionAll\":true,\"replyToSeq\":\"5\",\"streamId\":\"77\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"secret\"},\"mentions\":[\"helper\",\"bob\"],\"mentionAll\":true,\"replyToSeq\":\"5\",\"streamId\":\"77\"}}"
   },
   {
     "Name": "content image",
@@ -33,7 +33,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"image\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"image\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
   },
   {
     "Name": "content file",
@@ -45,7 +45,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"file\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"file\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
   },
   {
     "Name": "content audio",
@@ -57,7 +57,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"audio\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"audio\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
   },
   {
     "Name": "content video",
@@ -69,7 +69,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"video\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"video\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
   },
   {
     "Name": "content custom",
@@ -81,7 +81,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"custom\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"custom\":{\"type\":\"card\",\"data\":\"AQI=\",\"fallbackText\":\"a card\"}}}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"custom\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"content\":{\"custom\":{\"type\":\"card\",\"data\":\"AQI=\",\"fallbackText\":\"a card\"}}}}"
   },
   {
     "Name": "content edit",
@@ -93,7 +93,7 @@
       "Lark-Event-Type": "message.edited",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.edited\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"hello @helper\"},\"mentions\":[\"helper\"],\"mentionAll\":true}}"
+    "Payload": "{\"type\":\"message.edited\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"time\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"hello @helper\"},\"mentions\":[\"helper\"],\"mentionAll\":true}}"
   },
   {
     "Name": "content recall",
@@ -105,7 +105,7 @@
       "Lark-Event-Type": "message.recalled",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.recalled\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.recalled\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content created",
@@ -117,7 +117,7 @@
       "Lark-Event-Type": "conversation.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"app-1/avatars/a\",\"memberIds\":[\"ada\",\"bob\",\"eve\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"app-1/avatars/a\",\"memberIds\":[\"ada\",\"bob\",\"eve\"],\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content updated",
@@ -129,7 +129,7 @@
       "Lark-Event-Type": "conversation.updated",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.updated\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"crew\",\"avatarKey\":\"app-1/avatars/x\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.updated\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"crew\",\"avatarKey\":\"app-1/avatars/x\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content attributes",
@@ -141,7 +141,7 @@
       "Lark-Event-Type": "conversation.attributes_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.attributes_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"attributes\":{\"agent\":\"helper\",\"topic\":\"billing\"},\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.attributes_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"attributes\":{\"agent\":\"helper\",\"topic\":\"billing\"},\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content joined",
@@ -153,7 +153,7 @@
       "Lark-Event-Type": "members.added",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.added\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.added\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content left",
@@ -165,7 +165,7 @@
       "Lark-Event-Type": "members.removed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"ada\"],\"reason\":\"left\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"ada\"],\"reason\":\"left\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content removed",
@@ -177,7 +177,7 @@
       "Lark-Event-Type": "members.removed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"reason\":\"removed\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"reason\":\"removed\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content owner",
@@ -189,7 +189,7 @@
       "Lark-Event-Type": "members.role_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"bob\"],\"role\":\"owner\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"bob\"],\"role\":\"owner\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content role",
@@ -201,7 +201,7 @@
       "Lark-Event-Type": "members.role_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"admin\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"admin\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content member role",
@@ -213,7 +213,7 @@
       "Lark-Event-Type": "members.role_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"member\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"member\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content text",
@@ -225,7 +225,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"hi @helper\"}}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"hi @helper\"}}}"
   },
   {
     "Name": "content reply",
@@ -237,7 +237,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"secret\"},\"mentions\":[\"helper\",\"bob\"],\"mentionAll\":true,\"replyToSeq\":\"5\",\"streamId\":\"77\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"secret\"},\"mentions\":[\"helper\",\"bob\"],\"mentionAll\":true,\"replyToSeq\":\"5\",\"streamId\":\"77\"}}"
   },
   {
     "Name": "content image",
@@ -249,7 +249,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"image\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"image\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
   },
   {
     "Name": "content file",
@@ -261,7 +261,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"file\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"file\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
   },
   {
     "Name": "content audio",
@@ -273,7 +273,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"audio\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"audio\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
   },
   {
     "Name": "content video",
@@ -285,7 +285,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"video\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"video\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"content\":{\"attachment\":{\"key\":\"app-1/42/a.png\",\"contentType\":\"image/png\",\"size\":10,\"name\":\"a.png\",\"width\":2,\"height\":3,\"durationMs\":4,\"thumbnailKey\":\"app-1/42/t.png\",\"caption\":\"look\"}}}}"
   },
   {
     "Name": "content custom",
@@ -297,7 +297,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"custom\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"content\":{\"custom\":{\"type\":\"card\",\"data\":\"AQI=\",\"fallbackText\":\"a card\"}}}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"custom\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"content\":{\"custom\":{\"type\":\"card\",\"data\":\"AQI=\",\"fallbackText\":\"a card\"}}}}"
   },
   {
     "Name": "content edit",
@@ -309,7 +309,7 @@
       "Lark-Event-Type": "message.edited",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.edited\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"hello @helper\"},\"mentions\":[\"helper\"],\"mentionAll\":true}}"
+    "Payload": "{\"type\":\"message.edited\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"time\":\"2026-12-15T09:30:00Z\",\"content\":{\"text\":\"hello @helper\"},\"mentions\":[\"helper\"],\"mentionAll\":true}}"
   },
   {
     "Name": "content recall",
@@ -321,7 +321,7 @@
       "Lark-Event-Type": "message.recalled",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.recalled\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.recalled\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content created",
@@ -333,7 +333,7 @@
       "Lark-Event-Type": "conversation.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"app-1/avatars/a\",\"memberIds\":[\"ada\",\"bob\",\"eve\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"app-1/avatars/a\",\"memberIds\":[\"ada\",\"bob\",\"eve\"],\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content updated",
@@ -345,7 +345,7 @@
       "Lark-Event-Type": "conversation.updated",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.updated\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"crew\",\"avatarKey\":\"app-1/avatars/x\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.updated\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"crew\",\"avatarKey\":\"app-1/avatars/x\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content attributes",
@@ -357,7 +357,7 @@
       "Lark-Event-Type": "conversation.attributes_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.attributes_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"attributes\":{\"agent\":\"helper\",\"topic\":\"billing\"},\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.attributes_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"attributes\":{\"agent\":\"helper\",\"topic\":\"billing\"},\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content joined",
@@ -369,7 +369,7 @@
       "Lark-Event-Type": "members.added",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.added\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.added\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content left",
@@ -381,7 +381,7 @@
       "Lark-Event-Type": "members.removed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"ada\"],\"reason\":\"left\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"ada\"],\"reason\":\"left\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content removed",
@@ -393,7 +393,7 @@
       "Lark-Event-Type": "members.removed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"reason\":\"removed\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"reason\":\"removed\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content owner",
@@ -405,7 +405,7 @@
       "Lark-Event-Type": "members.role_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"bob\"],\"role\":\"owner\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"bob\"],\"role\":\"owner\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content role",
@@ -417,7 +417,7 @@
       "Lark-Event-Type": "members.role_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"admin\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"admin\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content member role",
@@ -429,7 +429,7 @@
       "Lark-Event-Type": "members.role_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"member\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"member\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content direct created",
@@ -441,7 +441,7 @@
       "Lark-Event-Type": "conversation.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"5\",\"conversationType\":\"direct\",\"actorId\":\"ada\",\"memberIds\":[\"ada\",\"bob\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"5\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"actorId\":\"ada\",\"memberIds\":[\"ada\",\"bob\"],\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "content disbanded",
@@ -453,7 +453,7 @@
       "Lark-Event-Type": "conversation.disbanded",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.disbanded\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"6\",\"conversationType\":\"group\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"k\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.disbanded\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"6\",\"conversationType\":\"group\",\"userId\":\"ada\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"k\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content text",
@@ -465,7 +465,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content reply",
@@ -477,7 +477,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"mentions\":[\"helper\",\"bob\"],\"mentionAll\":true,\"replyToSeq\":\"5\",\"streamId\":\"77\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"mentions\":[\"helper\",\"bob\"],\"mentionAll\":true,\"replyToSeq\":\"5\",\"streamId\":\"77\"}}"
   },
   {
     "Name": "no content image",
@@ -489,7 +489,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"image\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"image\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content file",
@@ -501,7 +501,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"file\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"file\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content audio",
@@ -513,7 +513,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"audio\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"audio\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content video",
@@ -525,7 +525,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"video\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"video\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content custom",
@@ -537,7 +537,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"custom\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"custom\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content edit",
@@ -549,7 +549,7 @@
       "Lark-Event-Type": "message.edited",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.edited\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\",\"mentions\":[\"helper\"],\"mentionAll\":true}}"
+    "Payload": "{\"type\":\"message.edited\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"time\":\"2026-12-15T09:30:00Z\",\"mentions\":[\"helper\"],\"mentionAll\":true}}"
   },
   {
     "Name": "no content recall",
@@ -561,7 +561,7 @@
       "Lark-Event-Type": "message.recalled",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.recalled\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.recalled\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content created",
@@ -573,7 +573,7 @@
       "Lark-Event-Type": "conversation.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"app-1/avatars/a\",\"memberIds\":[\"ada\",\"bob\",\"eve\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"app-1/avatars/a\",\"memberIds\":[\"ada\",\"bob\",\"eve\"],\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content updated",
@@ -585,7 +585,7 @@
       "Lark-Event-Type": "conversation.updated",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.updated\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"crew\",\"avatarKey\":\"app-1/avatars/x\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.updated\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"crew\",\"avatarKey\":\"app-1/avatars/x\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content attributes",
@@ -597,7 +597,7 @@
       "Lark-Event-Type": "conversation.attributes_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.attributes_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"attributes\":{\"agent\":\"helper\",\"topic\":\"billing\"},\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.attributes_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"attributes\":{\"agent\":\"helper\",\"topic\":\"billing\"},\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content joined",
@@ -609,7 +609,7 @@
       "Lark-Event-Type": "members.added",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.added\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.added\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content left",
@@ -621,7 +621,7 @@
       "Lark-Event-Type": "members.removed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"ada\"],\"reason\":\"left\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"ada\"],\"reason\":\"left\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content removed",
@@ -633,7 +633,7 @@
       "Lark-Event-Type": "members.removed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"reason\":\"removed\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"reason\":\"removed\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content owner",
@@ -645,7 +645,7 @@
       "Lark-Event-Type": "members.role_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"bob\"],\"role\":\"owner\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"bob\"],\"role\":\"owner\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content role",
@@ -657,7 +657,7 @@
       "Lark-Event-Type": "members.role_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"admin\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"admin\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content member role",
@@ -669,7 +669,7 @@
       "Lark-Event-Type": "members.role_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"member\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"group\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"member\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content text",
@@ -681,7 +681,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content reply",
@@ -693,7 +693,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\",\"mentions\":[\"helper\",\"bob\"],\"mentionAll\":true,\"replyToSeq\":\"5\",\"streamId\":\"77\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"text\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\",\"mentions\":[\"helper\",\"bob\"],\"mentionAll\":true,\"replyToSeq\":\"5\",\"streamId\":\"77\"}}"
   },
   {
     "Name": "no content image",
@@ -705,7 +705,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"image\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"image\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content file",
@@ -717,7 +717,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"file\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"file\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content audio",
@@ -729,7 +729,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"audio\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"audio\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content video",
@@ -741,7 +741,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"video\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"video\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content custom",
@@ -753,7 +753,7 @@
       "Lark-Event-Type": "message.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"custom\",\"clientMsgId\":\"c-7\",\"createdAt\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"senderId\":\"ada\",\"kind\":\"custom\",\"clientMsgId\":\"c-7\",\"createTime\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content edit",
@@ -765,7 +765,7 @@
       "Lark-Event-Type": "message.edited",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.edited\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\",\"mentions\":[\"helper\"],\"mentionAll\":true}}"
+    "Payload": "{\"type\":\"message.edited\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"time\":\"2026-12-15T09:30:00Z\",\"mentions\":[\"helper\"],\"mentionAll\":true}}"
   },
   {
     "Name": "no content recall",
@@ -777,7 +777,7 @@
       "Lark-Event-Type": "message.recalled",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"message.recalled\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"message.recalled\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"targetSeq\":\"3\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content created",
@@ -789,7 +789,7 @@
       "Lark-Event-Type": "conversation.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"app-1/avatars/a\",\"memberIds\":[\"ada\",\"bob\",\"eve\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"app-1/avatars/a\",\"memberIds\":[\"ada\",\"bob\",\"eve\"],\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content updated",
@@ -801,7 +801,7 @@
       "Lark-Event-Type": "conversation.updated",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.updated\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"crew\",\"avatarKey\":\"app-1/avatars/x\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.updated\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"name\":\"crew\",\"avatarKey\":\"app-1/avatars/x\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content attributes",
@@ -813,7 +813,7 @@
       "Lark-Event-Type": "conversation.attributes_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.attributes_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"attributes\":{\"agent\":\"helper\",\"topic\":\"billing\"},\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.attributes_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"attributes\":{\"agent\":\"helper\",\"topic\":\"billing\"},\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content joined",
@@ -825,7 +825,7 @@
       "Lark-Event-Type": "members.added",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.added\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.added\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content left",
@@ -837,7 +837,7 @@
       "Lark-Event-Type": "members.removed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"ada\"],\"reason\":\"left\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"ada\"],\"reason\":\"left\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content removed",
@@ -849,7 +849,7 @@
       "Lark-Event-Type": "members.removed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"reason\":\"removed\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.removed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"joe\"],\"reason\":\"removed\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content owner",
@@ -861,7 +861,7 @@
       "Lark-Event-Type": "members.role_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"bob\"],\"role\":\"owner\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"bob\"],\"role\":\"owner\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content role",
@@ -873,7 +873,7 @@
       "Lark-Event-Type": "members.role_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"admin\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"admin\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content member role",
@@ -885,7 +885,7 @@
       "Lark-Event-Type": "members.role_changed",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"member\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"members.role_changed\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"42\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"seq\":\"7\",\"messageId\":\"900\",\"actorId\":\"ada\",\"userIds\":[\"eve\"],\"role\":\"member\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content direct created",
@@ -897,7 +897,7 @@
       "Lark-Event-Type": "conversation.created",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"5\",\"conversationType\":\"direct\",\"actorId\":\"ada\",\"memberIds\":[\"ada\",\"bob\"],\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.created\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"5\",\"conversationType\":\"direct\",\"userId\":\"ada\",\"actorId\":\"ada\",\"memberIds\":[\"ada\",\"bob\"],\"time\":\"2026-12-15T09:30:00Z\"}}"
   },
   {
     "Name": "no content disbanded",
@@ -909,6 +909,6 @@
       "Lark-Event-Type": "conversation.disbanded",
       "content-type": "application/json"
     },
-    "Payload": "{\"type\":\"conversation.disbanded\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"6\",\"conversationType\":\"group\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"k\",\"at\":\"2026-12-15T09:30:00Z\"}}"
+    "Payload": "{\"type\":\"conversation.disbanded\",\"timestamp\":\"2026-12-15T09:30:00Z\",\"data\":{\"appId\":\"app-1\",\"conversationId\":\"6\",\"conversationType\":\"group\",\"userId\":\"ada\",\"actorId\":\"ada\",\"name\":\"team\",\"avatarKey\":\"k\",\"time\":\"2026-12-15T09:30:00Z\"}}"
   }
 ]

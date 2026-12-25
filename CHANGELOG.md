@@ -6,6 +6,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** event bodies name their times `createTime`, of a message, and `time`, of everything else, before `createdAt` and `at`, and in the event module the fields are `CreateTime` and `Time`. Replace lark and what reads its events together.
+- **Breaking:** lark reads ward's events on `ward.events.*.user.>` and `ward.events.*.session.>`, as a ward that puts the app in its subjects publishes them, through two new durable consumers. Let the old lark handle what waits, then replace ward and lark. Delete the old durables, whose filters are `ward.events.user.>` and `ward.events.session.>`, afterwards.
+- An app ID may have a dot, `*` or `>` with events on: the app is one token of the subject, with such a byte as `%XX`.
+
+### Added
+
+- `data.userId` in every event: who did what it tells of, under the name that all services' events share. It is absent when the app's backend did it. `senderId` and `actorId` stay.
+
 ## [0.17.0] - 2026-12-24
 
 Released as `v0.17.0`.

@@ -101,8 +101,8 @@ func TestReactions(t *testing.T) {
 		}
 		got, err := event.Decode[event.ReactionData]("id", msgs[0].Payload)
 		want := event.ReactionData{
-			AppID: "app-1", ConversationID: 42, ConversationType: event.Direct,
-			Seq: 7, MessageID: 9, ActorID: "ada", TargetSeq: 3, Emoji: c.emoji, Count: 2, At: at,
+			AppID: "app-1", ConversationID: 42, ConversationType: event.Direct, UserID: "ada",
+			Seq: 7, MessageID: 9, ActorID: "ada", TargetSeq: 3, Emoji: c.emoji, Count: 2, Time: at,
 		}
 		if err != nil || got.Type != c.want || got.Data != want {
 			t.Fatalf("%+v, %v; want %+v", got, err, want)
