@@ -94,7 +94,7 @@ func (s *Service) Run(ctx context.Context) error { return s.lifecycle.Run(ctx) }
 func registerService(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*Service, error) {
 		cfg, logger, db := c.Need[Config](), c.Need[*slog.Logger](), c.Need[*cask.DB]()
-		service, nc := c.Need[*chats.Service](), c.Need[natsConn]()
+		service := c.Need[*chats.Service]()
 		life := cfg.Lifecycle
 		life.Logger = logger
 		announcer := c.Need[membership]().announcer
@@ -108,12 +108,6 @@ func registerService(c *ioc.Container) {
 			return nil, srv.UsageError(fmt.Errorf("lifecycle: %w", err))
 		}
 		lifecycle.Check("postgres", db.Ping)
-		lifecycle.Check("nats", func(context.Context) error {
-			if !nc.IsConnected() {
-				return errors.New("not connected to NATS")
-			}
-			return nil
-		})
 		s := &Service{verifiesGateway: len(cfg.Auth.GatewaySecrets) > 0, lifecycle: lifecycle, webhook: &webhook{events: allEvents(service), logger: logger}, logger: logger}
 		if err := s.webhook.apply(cfg.Ward.Webhook); err != nil {
 			return nil, srv.UsageError(err)
@@ -248,7 +242,11 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 // of lark's replicas.
 func newResponder(c *ioc.Container) (*dove.Responder, error) {
 	cfg := c.Need[Config]()
-	calls, err := c.Need[*dovenats.Exchange]().Answer(cfg.NATS.Subject, cfg.NATS.Queue)
+	exchange := c.Need[*dovenats.Exchange]()
+	info := dove.SourceInfo{System: "nats", Topic: cfg.NATS.Subject, Group: cfg.NATS.Queue}
+	calls, err := newCalls(c.Need[natsConn](), info, func() (dove.CallReceiver, error) {
+		return exchange.Answer(cfg.NATS.Subject, cfg.NATS.Queue)
+	})
 	if err != nil {
 		return nil, err
 	}

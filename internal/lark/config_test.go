@@ -319,9 +319,9 @@ func TestWordLists(t *testing.T) {
 	}
 }
 
-func TestRunFailsWithoutNATS(t *testing.T) {
+func TestRunFails(t *testing.T) {
 	secret := hail.NewSecret().Encode()
-	path := writeConfig(t, strings.Replace(minimal, "%s", secret, 1)+"nats = { url = \"nats://127.0.0.1:1\" }\n")
+	path := writeConfig(t, strings.Replace(minimal, "%s", secret, 1)+"nats = { creds_file = \"/nonexistent\" }\n")
 	var log bytes.Buffer
 	err := Run(context.Background(), []string{"-config", path}, Options{Log: &log, Lookup: noEnv})
 	if err == nil || !strings.Contains(err.Error(), "nats") {

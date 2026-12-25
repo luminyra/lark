@@ -31,6 +31,12 @@ func TestEventStream(t *testing.T) {
 			t.Fatalf("the stream did not come back: %v", err)
 		}
 	}
+	if err := (linkedPublisher{p, &link{}}).Publish(t.Context(), m); !errors.Is(err, errNoNATS) {
+		t.Fatalf("without a connection: %v", err)
+	}
+	if err := (linkedPublisher{p, linked()}).Publish(t.Context(), m); err != nil {
+		t.Fatal(err)
+	}
 	stream, err := js.Stream(t.Context(), cfg.Stream)
 	if err != nil {
 		t.Fatal(err)

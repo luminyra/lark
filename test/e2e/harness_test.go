@@ -9,6 +9,7 @@ package e2e
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -269,6 +270,10 @@ type settings struct {
 	maxMembers int
 	// messages and users are TOML keys added to those tables.
 	messages, users string
+	// deliveryInterval is delivery.interval, 1m when empty.
+	deliveryInterval string
+	// way, when set, is how lark reaches NATS. It may be cut.
+	way *relay
 	// ward is ward's identity, with which it then serves mutual TLS.
 	ward *workload.Identity
 }
@@ -325,6 +330,11 @@ func start(t testing.TB, s settings) *env {
 		e.adminKeys[app] = key
 		records[app] = fmt.Sprintf(`admin_keys = [{ name = "backend", id = %q, hash = "%x" }]`, record.ID, record.Hash)
 	}
+	larkNATS := natsURL
+	if s.way != nil {
+		s.way.to = strings.TrimPrefix(natsURL, "nats://")
+		larkNATS = "nats://" + s.way.addr
+	}
 	config := fmt.Sprintf(`
 [[apps]]
 id = "%[1]s"
@@ -369,7 +379,7 @@ addr = "127.0.0.1:0"
 # the tests.
 [delivery]
 full_push_limit = %[8]d
-interval = "1m"
+interval = "%[23]s"
 
 [push]
 interval = "500ms"
@@ -408,8 +418,8 @@ level = "debug"
 
 [lifecycle]
 shutdown_timeout = "10s"
-`, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, casktest.URL(t, "LARK_TEST_DATABASE_URL"), natsURL, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
-		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers, s.messages, s.users, s.limits, s.ward == nil) + strings.ReplaceAll(s.extra, "{ward}", e.ward.server.URL)
+`, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, casktest.URL(t, "LARK_TEST_DATABASE_URL"), larkNATS, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
+		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers, s.messages, s.users, s.limits, s.ward == nil, cmp.Or(s.deliveryInterval, "1m")) + strings.ReplaceAll(s.extra, "{ward}", e.ward.server.URL)
 	path := filepath.Join(dir, "lark.toml")
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
@@ -451,22 +461,27 @@ shutdown_timeout = "10s"
 	})
 
 	// Wait for the shared user and session consumers before publishing.
-	eventually(t, "ward's events consumed", func() bool {
-		stream, err := e.js.Stream(t.Context(), "WARD_EVENTS")
-		if err != nil {
-			return false
-		}
-		n := 0
-		for range stream.ConsumerNames(t.Context()).Name() {
-			n++
-		}
-		return n == 2
-	})
+	if s.way == nil {
+		eventually(t, "ward's events consumed", e.hearsWard)
+	}
 	if e.exchange, err = dovenats.NewExchange(dovenats.ExchangeConfig{Conn: nc, Prefix: "im.rpc"}); err != nil {
 		t.Fatal(err)
 	}
 	e.startNode()
 	return e
+}
+
+// hearsWard reports whether lark consumes ward's user and session events.
+func (e *env) hearsWard() bool {
+	stream, err := e.js.Stream(e.t.Context(), "WARD_EVENTS")
+	if err != nil {
+		return false
+	}
+	n := 0
+	for range stream.ConsumerNames(e.t.Context()).Name() {
+		n++
+	}
+	return n == 2
 }
 
 // startNode runs a moor node, as pier would, that clients connect to with
