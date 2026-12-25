@@ -14,8 +14,8 @@ require (
 	github.com/luminyra/disc v0.6.0
 	github.com/luminyra/disc/consul v0.6.0
 	github.com/luminyra/dove v0.6.0
-	github.com/luminyra/dove/envelope v0.1.1-0.20261225145438-6a4a9a5d2136
-	github.com/luminyra/dove/nats v0.9.0
+	github.com/luminyra/dove/envelope v0.1.1-0.20261225162639-6fc54e060407
+	github.com/luminyra/dove/nats v0.9.1-0.20261225162639-6fc54e060407
 	github.com/luminyra/dove/outbox v0.6.0
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.10.0
@@ -25,10 +25,11 @@ require (
 	github.com/luminyra/lore v0.3.0
 	github.com/luminyra/memo v0.9.2
 	github.com/luminyra/memo/nats v0.3.1
+	github.com/luminyra/mint v0.2.0
 	github.com/luminyra/moor v0.4.1
 	github.com/luminyra/moor/nats v0.3.0
 	github.com/luminyra/obs/otelcask v0.1.5
-	github.com/luminyra/obs/oteldove v0.3.1
+	github.com/luminyra/obs/oteldove v0.3.2-0.20261225153127-cfad67c3ed5f
 	github.com/luminyra/obs/otelmemo v0.4.1
 	github.com/luminyra/obs/otelresil v0.3.1
 	github.com/luminyra/obs/oteltrans v0.5.0
@@ -48,8 +49,8 @@ require (
 	github.com/luminyra/trans/rpc v0.8.1
 	github.com/luminyra/veto v0.4.0
 	github.com/luminyra/ward/api v0.8.1-0.20261225132453-ebb39f879226
-	github.com/luminyra/ward/event v0.4.1-0.20261225132453-ebb39f879226
-	github.com/luminyra/ward/sdk v0.10.1-0.20261225132528-eeaa78b8854e
+	github.com/luminyra/ward/event v0.4.1-0.20261225163116-303e63360695
+	github.com/luminyra/ward/sdk v0.10.1-0.20261225163116-303e63360695
 	github.com/luminyra/writ v0.5.0
 	github.com/luminyra/writ/otelwrit v0.3.0
 	github.com/luminyra/writ/writsql v0.7.0
@@ -80,7 +81,6 @@ require (
 	github.com/luminyra/coll v0.1.2 // indirect
 	github.com/luminyra/conc v0.6.0 // indirect
 	github.com/luminyra/fp v0.3.0 // indirect
-	github.com/luminyra/mint v0.2.0 // indirect
 	github.com/luminyra/obs v0.1.3 // indirect
 	github.com/luminyra/rx v0.3.2 // indirect
 	github.com/luminyra/trans/proto v0.3.4 // indirect

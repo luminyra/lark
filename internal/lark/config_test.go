@@ -215,6 +215,7 @@ func TestValidate(t *testing.T) {
 		"streams":          func(c *Config) { c.Streams.IdleTimeout = 0 },
 		"append rate":      func(c *Config) { c.Streams.AppendRate = 1 },
 		"machine prefix":   func(c *Config) { c.Users.MachinePrefixes = []string{"agent :"} },
+		"insecure ward":    func(c *Config) { c.Identity.Enabled, c.Ward.Insecure = true, true },
 		"node":             func(c *Config) { c.IDs.Node = 1024 },
 		"events prefix":    func(c *Config) { c.Events = eventsOn(); c.Events.SubjectPrefix = "lark.*" },
 		"events stream":    func(c *Config) { c.Events = eventsOn(); c.Events.Stream = "" },
@@ -318,9 +319,9 @@ func TestWordLists(t *testing.T) {
 	}
 }
 
-func TestRunFailsWithoutNATS(t *testing.T) {
+func TestRunFails(t *testing.T) {
 	secret := hail.NewSecret().Encode()
-	path := writeConfig(t, strings.Replace(minimal, "%s", secret, 1)+"nats = { url = \"nats://127.0.0.1:1\" }\n")
+	path := writeConfig(t, strings.Replace(minimal, "%s", secret, 1)+"nats = { creds_file = \"/nonexistent\" }\n")
 	var log bytes.Buffer
 	err := Run(context.Background(), []string{"-config", path}, Options{Log: &log, Lookup: noEnv})
 	if err == nil || !strings.Contains(err.Error(), "nats") {

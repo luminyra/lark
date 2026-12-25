@@ -173,3 +173,13 @@ level = "info"
 #   enabled = true
 #   address = "lark:9090"
 #   consul = { addr = "http://consul:8500" }
+
+# Mutual TLS with the platform's other services, as spiffe://<trust_domain>/lark.
+# lark then calls ward with its certificate: auth.jwks_url and ward.address must
+# be ward's own TLS addresses, without ward.insecure:
+#   [identity]
+#   enabled = true
+#   cert_file = "/run/certs/cert.pem"
+#   key_file = "/run/certs/key.pem"
+#   ca_file = "/run/certs/ca.pem"
+#   callers = ["quay"]    # the services that may call lark; empty is all

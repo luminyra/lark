@@ -38,15 +38,15 @@ type Server struct {
 }
 
 // Start serves until the test ends, to callers with keys, by secret key the
-// app each one is of.
-func Start(t testing.TB, keys map[string]string) *Server {
+// app each one is of. opts are those of its gRPC server, such as TLS.
+func Start(t testing.TB, keys map[string]string, opts ...grpc.ServerOption) *Server {
 	t.Helper()
 	lis, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := &Server{Addr: lis.Addr().String(), keys: keys, targets: map[string][]Target{}, missing: map[string]bool{}, reads: map[string]int{}}
-	g := grpc.NewServer()
+	g := grpc.NewServer(opts...)
 	userv1.RegisterUserServiceServer(g, s)
 	go func() { _ = g.Serve(lis) }()
 	t.Cleanup(g.Stop)
