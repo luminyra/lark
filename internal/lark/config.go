@@ -125,7 +125,7 @@ type AdminKey struct {
 	Name string `toml:"name"`
 	ID   string `toml:"id"`
 	// Hash is the hex SHA-256 of the key.
-	Hash string `toml:"hash"`
+	Hash string `toml:"hash" secret:"true"`
 }
 
 // Policy returns the rules of the app for the use cases.
@@ -226,7 +226,7 @@ func (w Webhook) Configured() bool {
 // NATS carries requests from pier, frames to pier's nodes, routes, rate
 // limits and, with ward.events, ward's events.
 type NATS struct {
-	URL       string `toml:"url" env:"URL" default:"nats://127.0.0.1:4222"`
+	URL       string `toml:"url" env:"URL" default:"nats://127.0.0.1:4222" secret:"true"`
 	CredsFile string `toml:"creds_file" env:"CREDS_FILE"`
 	// RPCPrefix and Subject make the subject of lark's requests,
 	// <rpc_prefix>.<subject>, as pier's service 1 names it.
