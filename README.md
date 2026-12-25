@@ -701,7 +701,24 @@ Member page tokens retain the join time and user ID, so paging can continue afte
 
 Push delivery fetches unread counts in batches of up to 1,000 users and runs up to eight recipient lookups and sends per notice. A failed target lookup is retried for that recipient only. The retry rechecks membership and mute settings. A notice that reached some recipients is never sent again as a whole: if the outbox cannot persist a retry, that retry is logged and given up. Only a notice that reached nobody is redelivered by the relay.
 
-**Probes.** `/livez` and `/readyz` on `internal.addr`. Readiness needs PostgreSQL and NATS. The internal `GET /status` reports `identity_verification`. Missing gateway secrets produce a warning at startup and on every successful reload. Public Quay routes leave the client address unsigned, so the bearer token is used.
+**Probes.** `/livez` and `/readyz` on `internal.addr`. Readiness needs PostgreSQL, and not NATS; see [Without NATS](#without-nats). The internal `GET /status` reports `identity_verification`. Missing gateway secrets produce a warning at startup and on every successful reload. Public Quay routes leave the client address unsigned, so the bearer token is used.
+
+### Without NATS
+
+lark starts and serves without NATS, and `/readyz` and its place in Consul do not depend on it: a failed check would also stop the requests over HTTP and gRPC, which need only PostgreSQL. While NATS is away:
+
+| | |
+| --- | --- |
+| Reading, sending, syncing and everything else over HTTP and gRPC | Works |
+| Requests over pier | None arrive: pier needs NATS itself |
+| Frames to devices, and the push notifications that follow them | Wait in the outbox, in order, and go out within seconds of NATS coming back, however old they are |
+| Typing notices | Are dropped; the call succeeds |
+| lark's events | Wait in the outbox, for up to half a minute after NATS is back |
+| ward's events | Wait in ward's stream for as long as it keeps them. Webhooks still work |
+| Cached push tokens | A change that one replica hears of reaches the others once `ward.targets_ttl` has passed |
+| Limits | Each replica counts on its own, so a user gets up to the limit from each |
+
+lark connects when NATS comes, also for the first time, and opens its streams and subscriptions by itself. The log says `not connected to NATS yet`, `connected to NATS`, `disconnected from NATS` and `reconnected to NATS`, and the metric `messaging_client_connected{messaging_system="nats"}` is 1 or 0: alert on it, since devices hear nothing meanwhile. A wrong address or refused credentials look the same as an outage, with the reason in the log; `lark check` cannot tell.
 
 **Metrics** (Prometheus on `/metrics`, or OTLP), along with the HTTP, gRPC, dove and database metrics of the libraries:
 
@@ -712,6 +729,7 @@ Push delivery fetches unread counts in batches of up to 1,000 users and runs up 
 | `lark_delivery_frames_total` | `frame`, `result` | Deliveries handed to the router |
 | `lark_push_results_total` | `provider`, `status` | `sent`, `unregistered`, `retryable` or `failed` |
 | `lark_push_skipped_total` | `reason` | `online`, `muted`, `machine`, `no_targets`, or `stale` for a retry whose recipient left or muted the conversation meanwhile |
+| `messaging_client_connected` | `messaging_system="nats"` | Whether lark is connected to NATS, 1 or 0 |
 | `lark_sync_duration_seconds` | `transport`, `result` | Syncs |
 | `lark_search_duration_seconds` | `transport`, `result` | Searches |
 | `cache_requests_total` | `cache_name="push_targets"`, `cache_result` | Push token lookups, `hit` or `miss`; with `cache_loads_total`, `cache_evictions_total` and `cache_entries` ([otelmemo](https://github.com/luminyra/obs/tree/main/otelmemo)) |
@@ -763,7 +781,7 @@ make help         # Every target
 
 The use cases live in `internal/application/chats`. Each one that writes is a writ command in a file of its own, such as `send_message.go`: an input that validates itself, a handler that runs in the transaction of its context and raises domain events with `writ.Raise`, and frames through `delivery.Events`, which raises them too, and the method of `Service` that the transports call. `commands.go` builds them all with the same layers. `internal/adapter/feed` maps the domain events to the bodies of the [event](event) module; its golden test holds the subjects, headers and bodies byte for byte.
 
-The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, creating them once, marks of unread, recall and edit, reactions, search, streams, attributes, agents and ward's machines as members, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, mutual TLS with ward and with callers, and lark's own events as a backend consumes them.
+The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, creating them once, marks of unread, recall and edit, reactions, search, streams, attributes, agents and ward's machines as members, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, mutual TLS with ward and with callers, lark's own events as a backend consumes them, and starting, serving and stopping without NATS.
 
 ## License
 

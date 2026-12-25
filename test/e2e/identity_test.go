@@ -89,14 +89,13 @@ func adminCode(t *testing.T, e *env) codes.Code {
 
 // refusedHTTP reports whether lark's HTTP listener turns client away before
 // it answers a request.
-func refusedHTTP(t *testing.T, e *env, client *http.Client, header http.Header) bool {
+func refusedHTTP(t *testing.T, e *env, client *http.Client) bool {
 	t.Helper()
 	defer client.CloseIdleConnections()
 	r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+e.addrs["http"].String()+"/v1/conversations", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Header = header
 	resp, err := client.Do(r)
 	if err != nil {
 		return true
@@ -135,13 +134,8 @@ func TestIdentity(t *testing.T) {
 	if s := e.push.next(t); s.Token != "token-bob" {
 		t.Fatalf("pushed to %q", s.Token)
 	}
-	resp, err := http.Get("http://" + e.addrs["internal"].String() + "/readyz")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("/readyz of the internal listener: %d", resp.StatusCode)
+	if code, body := e.internal("/readyz"); code != http.StatusOK {
+		t.Fatalf("/readyz of the internal listener: %d %s", code, body)
 	}
 
 	// A service that callers does not name, one of another authority, and
@@ -149,7 +143,7 @@ func TestIdentity(t *testing.T) {
 	roots := x509.NewCertPool()
 	roots.AppendCertsFromPEM(p.ca.PEM())
 	anonymous := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: "lark"}}}
-	if !refusedHTTP(t, e, anonymous, nil) {
+	if !refusedHTTP(t, e, anonymous) {
 		t.Error("HTTP served a caller without a certificate")
 	}
 	foreign := newPlatform(t).config("quay")
@@ -158,10 +152,10 @@ func TestIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	forged := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: "lark", Certificates: []tls.Certificate{pair}}}}
-	if !refusedHTTP(t, e, forged, nil) {
+	if !refusedHTTP(t, e, forged) {
 		t.Error("HTTP served a certificate of another authority")
 	}
-	if !refusedHTTP(t, e, other.HTTPClient("lark"), nil) {
+	if !refusedHTTP(t, e, other.HTTPClient("lark")) {
 		t.Error("HTTP served a service that callers does not name")
 	}
 	e.as = other
@@ -236,7 +230,7 @@ tokens = { issuer = "` + issuer + `", jwks_url = "{ward}/.well-known/jwks.json",
 	if c := ask(metadata.AppendToOutgoingContext(ctx, workload.MetadataKey, "Bearer "+token("weir"))); c != codes.Unauthenticated {
 		t.Errorf("quay with weir's token: %v", c)
 	}
-	if !refusedHTTP(t, e, p.identity("weir").HTTPClient("lark"), nil) {
+	if !refusedHTTP(t, e, p.identity("weir").HTTPClient("lark")) {
 		t.Error("HTTP served a certificate that callers does not name")
 	}
 }

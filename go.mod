@@ -14,7 +14,7 @@ require (
 	github.com/luminyra/disc v0.6.0
 	github.com/luminyra/disc/consul v0.6.0
 	github.com/luminyra/dove v0.6.0
-	github.com/luminyra/dove/nats v0.9.0
+	github.com/luminyra/dove/nats v0.9.1-0.20261225153123-b8c4b92cd49d
 	github.com/luminyra/dove/outbox v0.6.0
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.10.0
@@ -28,7 +28,7 @@ require (
 	github.com/luminyra/moor v0.4.1
 	github.com/luminyra/moor/nats v0.3.0
 	github.com/luminyra/obs/otelcask v0.1.5
-	github.com/luminyra/obs/oteldove v0.3.1
+	github.com/luminyra/obs/oteldove v0.3.2-0.20261225153127-cfad67c3ed5f
 	github.com/luminyra/obs/otelmemo v0.4.1
 	github.com/luminyra/obs/otelresil v0.3.1
 	github.com/luminyra/obs/oteltrans v0.5.0

@@ -2,6 +2,7 @@ package lark
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -16,9 +17,11 @@ import (
 	"github.com/luminyra/lark/internal/adapter/meter"
 	"github.com/luminyra/lark/internal/adapter/persistence"
 	"github.com/luminyra/lark/internal/adapter/ward"
+	"github.com/luminyra/lark/internal/application/chats"
 	memonats "github.com/luminyra/memo/nats"
 	"github.com/luminyra/moor"
 	"github.com/luminyra/obs/otelcask"
+	"github.com/luminyra/obs/oteldove"
 	"github.com/luminyra/obs/otelmemo"
 	"github.com/luminyra/obs/otelresil"
 	"github.com/luminyra/obs/oteltrans"
@@ -29,16 +32,39 @@ import (
 	wardsdk "github.com/luminyra/ward/sdk"
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel/metric"
 )
 
-// natsConn is the NATS connection, which the container closes.
-type natsConn struct{ *natsgo.Conn }
+// natsConn is the NATS connection, which the container closes, with the
+// gauge that says whether it is up.
+type natsConn struct {
+	*natsgo.Conn
+	gauge metric.Registration
+}
 
-func (c natsConn) Close() error { c.Conn.Close(); return nil }
+func (c natsConn) Close() error {
+	c.Conn.Close()
+	return c.gauge.Unregister()
+}
 
 // devices is the delivery.Router and delivery.Locator of pier's SDK, which
-// binds them on first use.
-type devices struct{ *pier.Devices }
+// binds them on first use. Without a connection to NATS its methods fail at
+// once, so that the relays wait their backoff and not a timeout for every
+// frame.
+type devices struct {
+	*pier.Devices
+	conn interface{ IsConnected() bool }
+}
+
+var errNoNATS = errors.New("lark: not connected to NATS")
+
+// connected is errNoNATS while there is no connection.
+func (d devices) connected() error {
+	if !d.conn.IsConnected() {
+		return errNoNATS
+	}
+	return nil
+}
 
 var (
 	_ delivery.Router  = devices{}
@@ -46,6 +72,9 @@ var (
 )
 
 func (d devices) Deliver(ctx context.Context, f moor.Frame, targets ...moor.Target) error {
+	if err := d.connected(); err != nil {
+		return err
+	}
 	router, err := d.Router(ctx)
 	if err != nil {
 		return err
@@ -54,6 +83,9 @@ func (d devices) Deliver(ctx context.Context, f moor.Frame, targets ...moor.Targ
 }
 
 func (d devices) DeliverRoutes(ctx context.Context, f moor.Frame, routes []moor.Route, targets ...moor.Target) error {
+	if err := d.connected(); err != nil {
+		return err
+	}
 	router, err := d.Router(ctx)
 	if err != nil {
 		return err
@@ -62,11 +94,28 @@ func (d devices) DeliverRoutes(ctx context.Context, f moor.Frame, routes []moor.
 }
 
 func (d devices) Lookup(ctx context.Context, users ...string) ([]moor.Route, error) {
+	if err := d.connected(); err != nil {
+		return nil, err
+	}
 	locator, err := d.Locator(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return locator.Lookup(ctx, users...)
+}
+
+// typing drops typing notices while there is no connection to NATS: they are
+// not stored, and a member who types cannot do anything about it.
+type typing struct {
+	notices delivery.Typing
+	devices devices
+}
+
+func (t typing) Typing(ctx context.Context, e chats.TypingEvent) error {
+	if !t.devices.conn.IsConnected() {
+		return nil
+	}
+	return t.notices.Typing(ctx, e)
 }
 
 // The three outboxes: frames for connected devices, push notifications,
@@ -126,7 +175,12 @@ func registerAdapters(c *ioc.Container) {
 		if err != nil {
 			return natsConn{}, fmt.Errorf("nats: %w", err)
 		}
-		return natsConn{nc}, nil
+		gauge, err := oteldove.ObserveConnection(c.Need[*telemetry.Instruments](), "nats", nc)
+		if err != nil {
+			nc.Close()
+			return natsConn{}, fmt.Errorf("nats: %w", err)
+		}
+		return natsConn{Conn: nc, gauge: gauge}, nil
 	})
 	c.Provide(func(c *ioc.Container) (jetstream.JetStream, error) {
 		js, err := jetstream.New(c.Need[natsConn]().Conn)
@@ -139,12 +193,12 @@ func registerAdapters(c *ioc.Container) {
 	// pier's SDK opens the route bucket read-only, once a pier node has
 	// created it, and binds again after a failure.
 	c.Provide(func(c *ioc.Container) (devices, error) {
-		cfg := c.Need[Config]().NATS
-		d, err := pier.New(pier.Config{Conn: c.Need[natsConn]().Conn, PushPrefix: cfg.PushPrefix, RoutesBucket: cfg.RoutesBucket})
+		cfg, nc := c.Need[Config]().NATS, c.Need[natsConn]()
+		d, err := pier.New(pier.Config{Conn: nc.Conn, PushPrefix: cfg.PushPrefix, RoutesBucket: cfg.RoutesBucket})
 		if err != nil {
 			return devices{}, fmt.Errorf("routes: %w", err)
 		}
-		return devices{d}, nil
+		return devices{Devices: d, conn: nc}, nil
 	})
 	// The requests that pier forwards.
 	c.Provide(func(c *ioc.Container) (*dovenats.Exchange, error) {
@@ -243,10 +297,12 @@ func newSenders(apps []App) (senders, error) {
 	return out, nil
 }
 
-// connect opens the NATS connection, which reconnects for as long as lark
-// runs.
+// connect opens the NATS connection, which connects in the background, also
+// for the first time, for as long as lark runs. lark serves its HTTP and gRPC
+// API without it, and what it has to send waits in the outboxes, so a missing
+// connection is a metric and lines in the log, not a reason to stop.
 func connect(c NATS, logger *slog.Logger) (*natsgo.Conn, error) {
-	return dovenats.Connect(dovenats.Connection{URL: c.URL, CredsFile: c.CredsFile}, dovenats.ConnectOptions{Name: "lark", Logger: logger})
+	return dovenats.Connect(dovenats.Connection{URL: c.URL, CredsFile: c.CredsFile}, dovenats.ConnectOptions{Name: "lark", Logger: logger, Retry: true})
 }
 
 // membership is lark's place among the services: the discoverer of the

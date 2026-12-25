@@ -10,10 +10,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Breaking:** event bodies name their times `createTime`, of a message, and `time`, of everything else, before `createdAt` and `at`, and in the event module the fields are `CreateTime` and `Time`. Replace lark and what reads its events together.
 - **Breaking:** lark reads ward's events on `ward.events.*.user.>` and `ward.events.*.session.>`, as a ward that puts the app in its subjects publishes them, through two new durable consumers. Let the old lark handle what waits, then replace ward and lark. Delete the old durables, whose filters are `ward.events.user.>` and `ward.events.session.>`, afterwards.
+- lark no longer needs NATS to start or to be ready. While NATS is away it stays in Consul and serves HTTP and gRPC; frames, push notifications and events wait in the outboxes, typing notices are dropped, and each replica limits on its own. It catches up by itself, also when the stream of the limits was deleted. A wrong address or refused credentials no longer stop the start: the log and `messaging_client_connected` say so. See [Without NATS](README.md#without-nats).
 - An app ID may have a dot, `*` or `>` with events on: the app is one token of the subject, with such a byte as `%XX`.
 
 ### Added
 
+- The metric `messaging_client_connected`, whether lark is connected to NATS.
 - `[identity]`: with it, both listeners serve mutual TLS with lark's seal/workload identity and learn the calling service, `callers` limits which services may call, and lark calls ward and reads its keys with its certificate, adding a service token when it has a secret. `ward.insecure` cannot go with it, and `auth.jwks_url` must name ward itself. Without the section nothing changes. See [Between services](README.md#between-services).
 - `data.userId` in every event: who did what it tells of, under the name that all services' events share. It is absent when the app's backend did it. `senderId` and `actorId` stay.
 
