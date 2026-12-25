@@ -233,7 +233,8 @@ type Store interface {
 	DeleteReportCopiesBefore(ctx context.Context, t time.Time) (int64, error)
 
 	// PutUser records a user's display name, from ward, unless one is
-	// recorded that changed, or the user was deleted, after at.
+	// recorded that changed after at, or the user was deleted at that time
+	// or later.
 	PutUser(ctx context.Context, app, user, name string, at time.Time) error
 	// UserName returns a user's display name, or "".
 	UserName(ctx context.Context, app, user string) (string, error)

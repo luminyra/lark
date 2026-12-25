@@ -816,6 +816,8 @@ func TestUserEventsOutOfOrder(t *testing.T) {
 	}
 	change("Robert", 4*time.Hour)
 	want("")
+	change("Robert", 5*time.Hour) // the deletion wins a tie
+	want("")
 	// A user lark never heard of is marked too.
 	if err := s.UserDeleted(ctx, "app", "new", time.Now()); err != nil {
 		t.Fatal(err)

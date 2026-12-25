@@ -203,7 +203,7 @@ func (s *Store) PutUser(ctx context.Context, app, user, name string, at time.Tim
 	_, err := s.db.Exec(ctx, `
 		INSERT INTO users (app_id, user_id, name, updated_at) VALUES (@app, @u, @name, @at)
 		ON CONFLICT (app_id, user_id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at
-			WHERE users.updated_at <= excluded.updated_at`,
+			WHERE users.updated_at < excluded.updated_at OR users.updated_at = excluded.updated_at AND users.name <> ''`,
 		cask.Args{"app": app, "u": user, "name": name, "at": at})
 	return err
 }
@@ -217,7 +217,7 @@ func (s *Store) UserName(ctx context.Context, app, user string) (string, error) 
 }
 
 // DeleteUser leaves the row without a name, which reads like none, so that
-// PutUser refuses a name from before at.
+// PutUser refuses a name from before at, or of the same time.
 func (s *Store) DeleteUser(ctx context.Context, app, user string, at time.Time) error {
 	return s.db.Tx(ctx, func(ctx context.Context) error {
 		if _, err := s.db.Exec(ctx, `
