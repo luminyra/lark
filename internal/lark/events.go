@@ -66,13 +66,13 @@ func allEvents(service *chats.Service) ward.Events {
 // durable that all replicas share. While ward's stream is missing, lark serves
 // on without them.
 func eventConsumers(cfg WardEvents, js jetstream.JetStream, service *chats.Service, logger *slog.Logger) (srv.Component, error) {
-	users, err := eventConsumer(cfg, js, dovenats.Subscription{Topic: cfg.SubjectPrefix + ".user.>", Group: cfg.Group},
+	users, err := eventConsumer(cfg, js, dovenats.Subscription{Topic: event.Filter(cfg.SubjectPrefix, "", "user.>"), Group: cfg.Group},
 		jetstream.DeliverAllPolicy, userEvents(service), time.Second, logger)
 	if err != nil {
 		return srv.Component{}, err
 	}
 	// A session that ended before the durable was made is moot.
-	sessions, err := eventConsumer(cfg, js, dovenats.Subscription{Topic: cfg.SubjectPrefix + ".session.>", Group: cfg.Group + "-sessions-v2"},
+	sessions, err := eventConsumer(cfg, js, dovenats.Subscription{Topic: event.Filter(cfg.SubjectPrefix, "", "session.>"), Group: cfg.Group + "-sessions-v2"},
 		jetstream.DeliverNewPolicy, sessionEvents(service), time.Second, logger)
 	if err != nil {
 		return srv.Component{}, err

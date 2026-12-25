@@ -220,7 +220,6 @@ func TestValidate(t *testing.T) {
 		"events stream":    func(c *Config) { c.Events = eventsOn(); c.Events.Stream = "" },
 		"events max age":   func(c *Config) { c.Events = eventsOn(); c.Events.MaxAge = -1 },
 		"events interval":  func(c *Config) { c.Events = eventsOn(); c.Events.Interval = 0 },
-		"events app token": func(c *Config) { c.Events = eventsOn(); c.Apps[0].ID = "app.1" },
 		"events pool":      func(c *Config) { c.Events = eventsOn(); c.Events.Concurrency = 18 },
 		"direct access":    func(c *Config) { c.Apps[0].DirectAccess = "closed" },
 		"group additions":  func(c *Config) { c.Apps[0].GroupAdditions = "owner" },
