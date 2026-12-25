@@ -446,6 +446,9 @@ shutdown_timeout = "10s"
 		t.Fatalf("lark did not start in time\n%s", e.log)
 	}
 	t.Cleanup(func() {
+		// The client may have dialed a connection that no request took. The
+		// server waits for one, longer than its part of the shutdown.
+		http.DefaultClient.CloseIdleConnections()
 		cancel()
 		select {
 		case err := <-done:
