@@ -25,6 +25,10 @@ func Decode[D any](id string, body []byte) (Message[D], error) {
 // always with the same ID: drop one already handled. A nil function drops
 // its events, as do the types lark adds later.
 type Handlers struct {
+	// AppID is the app that the receiver serves. An event of any other fails
+	// with ErrMalformed, so that it is logged and dropped. Empty takes
+	// the events of every app.
+	AppID string
 	// Message is told of message.created.
 	Message func(ctx context.Context, m Message[MessageData]) error
 	// MessageChanged is told of message.edited and message.recalled, as the
@@ -47,6 +51,9 @@ type Handlers struct {
 func (h Handlers) Handle(ctx context.Context, id string, body []byte) error {
 	t, err := TypeOf(body)
 	if err != nil {
+		return err
+	}
+	if err := envelope.ForApp(body, h.AppID); err != nil {
 		return err
 	}
 	switch t {

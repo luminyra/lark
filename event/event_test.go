@@ -133,6 +133,18 @@ func TestWire(t *testing.T) {
 	}
 }
 
+func TestHandlersOfOneApp(t *testing.T) {
+	told := 0
+	h := event.Handlers{Message: func(context.Context, event.Message[event.MessageData]) error { told++; return nil }}
+	body := []byte(`{"type":"message.created","data":{"appId":"shop"}}`)
+	for app, ok := range map[string]bool{"shop": true, "": true, "blog": false} {
+		told, h.AppID = 0, app
+		if err := h.Handle(t.Context(), "e1", body); (err == nil) != ok || (told == 1) != ok || err != nil && !errors.Is(err, event.ErrMalformed) {
+			t.Errorf("app %q: told %d times, %v", app, told, err)
+		}
+	}
+}
+
 func TestHandlers(t *testing.T) {
 	var seen []string
 	record := func(id string, typ event.Type) { seen = append(seen, id+" "+string(typ)) }
