@@ -213,7 +213,7 @@ func (s *Settings) open(ctx context.Context, p settings.Push, before *push) *pus
 		kept.problem = err
 		return &kept
 	}
-	log.ErrorContext(ctx, "push settings cannot be used; the app's notifications are dropped")
+	log.ErrorContext(ctx, "push settings cannot be used; the app's notifications wait")
 	return &push{Push: p, problem: err}
 }
 
@@ -293,11 +293,25 @@ func (s *Settings) WardKey(id string) (string, error) {
 }
 
 // Sender implements delivery.Senders.
-func (s *Settings) Sender(id string) delivery.Sender {
-	if a := s.now().apps[id]; a != nil && a.push != nil {
-		return a.push.sender
+func (s *Settings) Sender(id string) (delivery.Sender, error) {
+	a := s.now().apps[id]
+	switch {
+	case a == nil || a.push == nil:
+		return nil, nil
+	case a.push.sender == nil:
+		return nil, a.push.problem
+	case a.keyErr != nil:
+		// The push tokens cannot be read.
+		return nil, a.keyErr
 	}
-	return nil
+	return a.push.sender, nil
+}
+
+// PushWaits reports whether the notifications of an app wait for its push
+// settings, or its key at ward, to be repaired.
+func (s *Settings) PushWaits(id string) bool {
+	_, err := s.Sender(id)
+	return err != nil
 }
 
 // On lists the apps that are turned on.

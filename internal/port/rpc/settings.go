@@ -23,6 +23,7 @@ import (
 type InUse interface {
 	InUse(app string) (settings.App, bool)
 	PushProblem(app string) error
+	PushWaits(app string) bool
 	FilterProblem(app string) error
 }
 
@@ -209,6 +210,12 @@ func (s *ConsoleServer) push(p settings.Push, err error) (*adminv1.PushSettings,
 		out.Problem = problem(sealed)
 	default:
 		out.Problem = problem(s.Live.PushProblem(p.App))
+	}
+	if out.Waiting = s.Live.PushWaits(p.App); out.Waiting {
+		out.MaxWaitSeconds = int64(s.MaxPushWait / time.Second)
+		if out.Problem == "" {
+			out.Problem = "The app's key at ward cannot be opened with the keys of [secrets] in lark's configuration, so push tokens cannot be read. Set it again."
+		}
 	}
 	return out, nil
 }

@@ -270,6 +270,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	if operators != nil {
 		if err := adminv1.RegisterAdminServiceTrans(server.Gateway(), &rpc.ConsoleServer{
 			Console: c.Need[*console.Service](), Chats: c.Need[*chats.Service](), Settings: c.Need[*settings.Service](), Live: c.Need[*live.Settings](),
+			MaxPushWait: cfg.Push.MaxWait,
 		}); err != nil {
 			return nil, err
 		}
@@ -358,11 +359,15 @@ func newRelays(c *ioc.Container) (frames, pushes *outbox.Relay) {
 	pushes = pushBox.Relay(&delivery.Push{
 		Store: store, Targets: targets, Ward: c.Need[*ward.Client](), Senders: c.Need[delivery.Senders](), Stage: stagePush,
 		Machines:     chat.Machines(cfg.Users.MachinePrefixes),
-		HidePreviews: func(app string) bool { return use.App(app).HidePreviews }, Texts: cfg.Push.Texts, TTL: cfg.Push.TTL, MaxAttempts: cfg.Push.MaxAttempts,
+		HidePreviews: func(app string) bool { return use.App(app).HidePreviews }, Texts: cfg.Push.Texts, TTL: cfg.Push.TTL, MaxAttempts: cfg.Push.MaxAttempts, MaxWait: cfg.Push.MaxWait,
 		Metrics: metrics, Logger: logger,
 	}, outbox.RelayConfig{
 		Interval: cfg.Push.Interval, BatchSize: cfg.Push.BatchSize, Concurrency: cfg.Push.Concurrency, Retention: cfg.Push.Retention,
-		Retry: retries.Retry("push", resil.Retry{Delay: time.Second, MaxDelay: time.Minute}), Claimer: pushBox.Claimer(), Logger: logger,
+		Retry: retries.Retry("push", resil.Retry{
+			Delay: time.Second, MaxDelay: time.Minute,
+			// What waits for an operator holds up no lane meanwhile.
+			Retryable: func(err error) bool { return !errors.Is(err, delivery.ErrWaiting) },
+		}), Claimer: pushBox.Claimer(), Logger: logger,
 	})
 	return frames, pushes
 }

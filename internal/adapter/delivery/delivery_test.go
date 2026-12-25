@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -56,6 +57,9 @@ type store struct {
 	badgeEr    error
 	badgeCalls int
 	badgeUsers []string
+	message    chat.Message
+	messageErr error
+	superseded bool
 }
 
 func (s *store) Members(context.Context, int64) ([]chat.Membership, error) { return s.members, s.err }
@@ -74,6 +78,11 @@ func (s *store) Badges(_ context.Context, _ string, users []string) (map[string]
 	}
 	return out, s.badgeEr
 }
+
+func (s *store) Message(context.Context, int64, int64) (chat.Message, error) {
+	return s.message, s.messageErr
+}
+func (s *store) Superseded(context.Context, int64, int64) (bool, error) { return s.superseded, nil }
 
 func msg(t *testing.T, topic string, v any) dove.Message {
 	t.Helper()
@@ -332,7 +341,17 @@ func (s *sender) Send(_ context.Context, n beam.Notification, targets ...beam.Ta
 // senders are the senders of apps, by ID.
 type senders map[string]Sender
 
-func (s senders) Sender(app string) Sender { return s[app] }
+func (s senders) Sender(app string) (Sender, error) {
+	if s[app] == nil {
+		return nil, nil
+	}
+	return s[app], nil
+}
+
+// broken are the senders of apps whose push settings cannot be used.
+type broken struct{}
+
+func (broken) Sender(string) (Sender, error) { return nil, errDown }
 
 func newPush(s *store, c *cache, b *sender, u *unregisterer, staged *[]dove.Message) *Push {
 	now := time.Unix(1000, 0)
@@ -344,6 +363,69 @@ func newPush(s *store, c *cache, b *sender, u *unregisterer, staged *[]dove.Mess
 		},
 		Texts: Texts{Hidden: "New", Image: "[I]", File: "[F]", Audio: "[A]", Video: "[V]", Custom: "[C]"},
 		Now:   func() time.Time { return now },
+	}
+}
+
+// While the push settings of its app cannot be used, a notification waits with
+// the relay, up to an hour after its message.
+func TestPushWaits(t *testing.T) {
+	s := &store{conv: chat.Conversation{ID: 1, Type: chat.Direct}, members: members("a", "b"), message: chat.Message{Content: chat.Content{Text: "edited"}}}
+	c := &cache{targets: map[string][]ward.Target{"b": {{Provider: "fcm", Token: "t"}}}}
+	b := &sender{}
+	var staged []dove.Message
+	p := newPush(s, c, b, &unregisterer{}, &staged)
+	now := time.Unix(100_000, 0)
+	p.Now = func() time.Time { return now }
+	p.Senders = broken{}
+	event := chats.NotifyEvent{App: "app", ConversationID: 1, Seq: 2, SenderID: "a", Kind: chat.Text, Preview: "first", At: now}
+	notify := msg(t, TopicNotify, notice{NotifyEvent: event})
+	again := msg(t, TopicPushRetry, retry{Event: &event, App: "app", User: "b", Target: beam.Target{Provider: "fcm", Token: "t"}, Attempt: 2, Notification: beam.Notification{Body: "first"}})
+	for _, m := range []dove.Message{notify, again} {
+		now = event.At.Add(DefaultMaxWait - time.Second)
+		if err := p.Publish(t.Context(), m); !errors.Is(err, ErrWaiting) || len(staged) != 0 {
+			t.Errorf("%s: %v, staged %d", m.Topic, err, len(staged))
+		}
+		now = event.At.Add(DefaultMaxWait)
+		if err := p.Publish(t.Context(), m); err != nil {
+			t.Errorf("%s after an hour: %v", m.Topic, err)
+		}
+	}
+
+	// Repaired, each tells of its message as it is then, to who has not read it.
+	p.Senders = senders{"app": b}
+	now = event.At.Add(10 * time.Minute)
+	for _, m := range []dove.Message{notify, again} {
+		for name, x := range map[string]struct {
+			change func()
+			sent   bool
+		}{
+			"still news":    {func() {}, true},
+			"recalled":      {func() { s.message.Recalled = true }, false},
+			"gone":          {func() { s.messageErr = chat.ErrMessageNotFound }, false},
+			"read":          {func() { s.members[1].ReadSeq = 2 }, false},
+			"superseded":    {func() { s.superseded = true }, false},
+			"a mention":     {func() { s.superseded, s.message.Content.Mentions = true, []string{"b"} }, true},
+			"mention, read": {func() { s.members[1].ReadSeq, s.message.Content.MentionAll = 5, true }, false},
+		} {
+			s.message, s.messageErr, s.superseded, s.members = chat.Message{Content: chat.Content{Text: "edited"}}, nil, false, members("a", "b")
+			x.change()
+			b.sent = nil
+			if err := p.Publish(t.Context(), m); err != nil || (len(b.sent) == 1) != x.sent {
+				t.Errorf("%s, %s: %v, sent %d", m.Topic, name, err, len(b.sent))
+			} else if x.sent && !strings.Contains(b.sent[0].Body, "edited") {
+				t.Errorf("%s, %s: says %q", m.Topic, name, b.sent[0].Body)
+			}
+		}
+	}
+	// One that is not late is not looked up.
+	s.messageErr, s.members, b.sent = errDown, members("a", "b"), nil
+	now = event.At.Add(time.Second)
+	if err := p.Publish(t.Context(), notify); err != nil || len(b.sent) != 1 || !strings.Contains(b.sent[0].Body, "first") {
+		t.Errorf("at once: %v, %v", err, b.sent)
+	}
+	now = event.At.Add(time.Hour)
+	if err := p.Publish(t.Context(), notify); !errors.Is(err, errDown) {
+		t.Errorf("a failed look at the message: %v", err)
 	}
 }
 

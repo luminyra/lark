@@ -244,7 +244,7 @@ func (p *pusher) Send(_ context.Context, n beam.Notification, targets ...beam.Ta
 // senders are the push services of apps, by ID.
 type senders map[string]delivery.Sender
 
-func (s senders) Sender(app string) delivery.Sender { return s[app] }
+func (s senders) Sender(app string) (delivery.Sender, error) { return s[app], nil }
 
 // next waits for the next send.
 func (p *pusher) next(t testing.TB) sent {

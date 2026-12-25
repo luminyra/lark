@@ -28,6 +28,9 @@ type ConsoleServer struct {
 	Chats    *chats.Service
 	Settings *settings.Service
 	Live     InUse
+	// MaxPushWait is how long a notification waits for push settings that can
+	// be used.
+	MaxPushWait time.Duration
 }
 
 var _ adminv1.AdminServiceServer = (*ConsoleServer)(nil)

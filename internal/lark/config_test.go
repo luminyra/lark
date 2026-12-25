@@ -50,7 +50,7 @@ func TestLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Delivery.FullPushLimit != 200 || cfg.NATS.Subject != "chat" || cfg.Users.OnDelete != "remove" || cfg.IDs.Node != -1 ||
-		cfg.Ward.TargetsTTL.Minutes() != 1 || cfg.Delivery.Concurrency != 4 || cfg.Push.Concurrency != 4 ||
+		cfg.Ward.TargetsTTL.Minutes() != 1 || cfg.Delivery.Concurrency != 4 || cfg.Push.Concurrency != 4 || cfg.Push.MaxWait != time.Hour ||
 		cfg.Attributes.MaxCount != 16 || cfg.Groups.ClientIDRetention != 720*time.Hour || cfg.Streams.IdleTimeout.Minutes() != 1 || len(cfg.Users.MachinePrefixes) != 1 || cfg.Users.MachinePrefixes[0] != "machine_" {
 		t.Errorf("defaults %+v", cfg)
 	}
@@ -119,7 +119,7 @@ func valid() Config {
 		GRPC:       GRPC{Addr: ":9090"},
 		Internal:   Internal{Addr: ":9100"},
 		Delivery:   Delivery{FullPushLimit: 1, Interval: 1, BatchSize: 1, Concurrency: 1},
-		Push:       Push{Interval: 1, Concurrency: 1},
+		Push:       Push{Interval: 1, Concurrency: 1, MaxWait: 1},
 		Groups:     Groups{ClientIDRetention: 1},
 		Messages:   Messages{MaxTextBytes: 1, MaxCustomBytes: 1, MaxMentions: 1},
 		Attributes: Attributes{MaxCount: 1, MaxKeyBytes: 1, MaxValueBytes: 1},
@@ -199,6 +199,7 @@ func TestValidate(t *testing.T) {
 		"webhook path":     func(c *Config) { c.Ward.Webhook.Path = "hooks" },
 		"full push limit":  func(c *Config) { c.Delivery.FullPushLimit = 0 },
 		"interval":         func(c *Config) { c.Push.Interval = 0 },
+		"push wait":        func(c *Config) { c.Push.MaxWait = 0 },
 		"concurrency":      func(c *Config) { c.Delivery.Concurrency = 0 },
 		"pool":             func(c *Config) { c.Push.Concurrency = 19 },
 		"client group ids": func(c *Config) { c.Groups.ClientIDRetention = 0 },

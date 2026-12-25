@@ -260,6 +260,9 @@ type Push struct {
 	// MaxAttempts bounds the sends of one notification to one token.
 	MaxAttempts int            `toml:"max_attempts" env:"MAX_ATTEMPTS" default:"5"`
 	Texts       delivery.Texts `toml:"texts" env:"TEXTS"`
+	// MaxWait is how long after its message a notification may wait while the
+	// push settings of its app cannot be used. One that is older is dropped.
+	MaxWait time.Duration `toml:"max_wait" env:"MAX_WAIT" default:"1h"`
 }
 
 // Events publishes what happens in conversations to NATS JetStream, for
@@ -564,6 +567,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Delivery.Interval <= 0 || c.Push.Interval <= 0 {
 		p.Addf("delivery.interval", "delivery.interval and push.interval must be positive")
+	}
+	if c.Push.MaxWait <= 0 {
+		p.Addf("push.max_wait", "must be positive")
 	}
 	p.Check("events", c.Events.validate())
 	if c.Groups.ClientIDRetention <= 0 {

@@ -74,6 +74,13 @@ func (s *Store) Message(ctx context.Context, conversation, seq int64) (chat.Mess
 	return s.message(ctx, "conversation_id = @c AND seq = @seq", cask.Args{"c": conversation, "seq": seq})
 }
 
+// Superseded implements delivery.PushStore. The kinds that count are those that
+// members send, chat.Text to chat.Custom.
+func (s *Store) Superseded(ctx context.Context, conversation, seq int64) (bool, error) {
+	return s.db.Get[bool](ctx, `SELECT EXISTS (SELECT 1 FROM messages WHERE conversation_id = @c AND seq > @seq AND NOT recalled AND kind BETWEEN @first AND @last)`,
+		cask.Args{"c": conversation, "seq": seq, "first": int16(chat.Text), "last": int16(chat.Custom)})
+}
+
 func (s *Store) MessageByClientID(ctx context.Context, conversation int64, sender, clientID string) (chat.Message, error) {
 	return s.message(ctx, "conversation_id = @c AND sender_id = @sender AND client_msg_id = @client",
 		cask.Args{"c": conversation, "sender": sender, "client": clientID})

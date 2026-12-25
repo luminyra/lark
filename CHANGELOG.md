@@ -13,6 +13,7 @@ This version needs a new database: `0001_init.sql` changed in place, and a datab
 - **Breaking:** the apps are in the database, and operators change them through `lark.admin.v1.AdminService` while lark runs. The configuration refuses `[[apps]]`, `[reactions]`, `[reports]`, `[filter]`, `push.hide_previews`, `groups.max_members`, `.members_can_add`, `.members_can_mention_all` and `.read_receipts`, and `messages.recall_window`, `.edit_window`, `.moderators_recall` and `.strict_mentions`, and requires `[secrets]`, with a key from `lark keygen`. Move them with `lark import old.toml -yes -config lark.toml`. What held for all apps is a rule of each now. lark shows the names and icons that ward has of the apps.
 - **Breaking:** an app has one word list, which is in the database, in place of files that lark read again. `lark import` makes one of them.
 - **Breaking:** `lark admin-key` is gone: operators make the keys of backends with `CreateAppKey`, and revoke them with `RevokeAppKey`. Keys from before go on working once imported.
+- A push notification that goes out a minute or more after its message tells of the message as it is then. It is dropped for who has read it, when the message was recalled, and, unless it mentions the recipient, when a later message is in the conversation.
 - lark calls push services only at public addresses, which it checks when it connects, unless `push.allow_networks` lists the network.
 - `ListApps` lists the apps by ID, those that are turned off among them, with their icons.
 - An `rk_` key of an app reads push tokens too; with one, lark does not tell ward of tokens that no longer work.
@@ -25,6 +26,7 @@ This version needs a new database: `0001_init.sql` changed in place, and a datab
 
 - `lark.admin.v1.AdminService` adds, changes, turns off and deletes apps: `CreateApp`, `GetApp`, `UpdateApp`, `DeleteApp`, `SetWardKey`, `ListAppKeys`, `CreateAppKey`, `RevokeAppKey`, `GetPush`, `SavePush`, `DeletePush`, `GetWordList` and `SaveWordList`. Changing needs a role of its own, `console.settings_roles`, `lark.settings` by default, which neither includes `lark.admin` nor is part of it; every operator may read. A change holds for every replica within about a second. Secrets are sealed in the database and never shown, and the audit log has the names of what was changed.
 - `lark import` and `lark keygen`.
+- `push.max_wait`, an hour by default: while the push settings of an app cannot be used, its notifications wait that long after their messages, and go out once an operator has repaired them. `GetPush` says that they wait, and why.
 - `lark user delete APP [ID...] [-yes]` finds the users and machines whom ward deleted without lark hearing of it, and with `-yes` deletes what lark keeps of them, as the event would have. It asks ward with the app's ward key.
 - `Events.AppID` of the SDK: a receiver that serves one app names it, and events of any other are logged and dropped.
 - The metric `messaging_client_connected`, whether lark is connected to NATS.

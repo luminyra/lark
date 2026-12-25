@@ -20,7 +20,7 @@ require (
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.10.0
 	github.com/luminyra/ioc v0.4.1
-	github.com/luminyra/lark/api v0.6.1-0.20261225212420-0f11ad40d2fc
+	github.com/luminyra/lark/api v0.6.1-0.20261225215111-9878a93ea9c2
 	github.com/luminyra/lark/event v0.4.2-0.20261225184319-6ee8558eed34
 	github.com/luminyra/lore v0.3.0
 	github.com/luminyra/memo v0.9.2

@@ -402,6 +402,30 @@ func TestPushSettings(t *testing.T) {
 	if again := got[*adminv1.PushSettings](t)(save(&adminv1.SavePushRequest{Settings: wns(tokens.URL), Secrets: secrets})); again.GetRevision() <= last.GetRevision() {
 		t.Error("push that was set up again goes back in revisions")
 	}
+
+	// Settings that cannot be used, with none from before: notifications wait,
+	// the answer says so, and they go out once somebody repairs them.
+	d.sql(`UPDATE app_push SET enabled = true, settings = '["x"]'`)
+	eventually(t, "the problem to show", func() bool { return push().GetWaiting() })
+	if p := push(); p.GetProblem() == "" || p.GetMaxWaitSeconds() != 3600 {
+		t.Errorf("waiting: %v", p)
+	}
+	asked.Store("")
+	d.send("alice", "a1", g.GetConversationId(), "m3", "three")
+	waiting := func() int {
+		return d.count("SELECT count(*) FROM lark_push WHERE sent IS NULL AND dead IS NULL AND attempts > 0 AND last_error LIKE '%cannot be used%'")
+	}
+	eventually(t, "the notification to wait", func() bool { return waiting() == 1 })
+	if asked.Load() != "" {
+		t.Error("the push service was asked with settings that cannot be used")
+	}
+	if p := got[*adminv1.PushSettings](t)(save(&adminv1.SavePushRequest{Enabled: true, Settings: wns(tokens.URL), Secrets: secrets})); p.GetWaiting() || p.GetProblem() != "" || p.GetMaxWaitSeconds() != 0 {
+		t.Errorf("repaired: %v", p)
+	}
+	eventually(t, "the notification that waited", func() bool { return asked.Load() == secret && waiting() == 0 })
+	// A key at ward that cannot be opened has them wait too.
+	d.sql(`UPDATE apps SET ward_key = 'lenc1:1:x' WHERE app_id = $1`, appID)
+	eventually(t, "the broken ward key to show", func() bool { return push().GetWaiting() && strings.Contains(push().GetProblem(), "key at ward") })
 }
 
 // Word lists are checked when they are saved, and hold at once.

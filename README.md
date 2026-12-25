@@ -733,7 +733,7 @@ Which apps of ward lark serves, and how, is in the database. Operators change it
 - **Who may change it.** An operator with one of `console.settings_roles`. Every operator may read it, without secrets. Give the role with care: who has it can make a key for an app's backend, and do with it all that `AdminService` allows.
 - **Two at a time.** What was read has a `revision`, which a save gives back. When somebody saved meanwhile, it fails with `LARK_SETTINGS_CHANGED`: read it again. A revision never comes back, not even when something was deleted and set up anew.
 - **Turned off,** an app's backends and users are refused with `LARK_UNKNOWN_APP`, and its notifications are dropped. What there is of it stays, and goes with its users. Only an app that was never used can be deleted.
-- **What cannot be used,** as after a change of the database by hand, holds back nothing else. An app, its push services or a word list go on as they were, and the answers say so in `problem`. A lark that starts with it has nothing from before: it refuses an app without usable rules, and the texts of one without a usable word list, with `LARK_APP_UNUSABLE` (503), and drops the notifications of one without usable push services. Saving again repairs it.
+- **What cannot be used,** as after a change of the database by hand, holds back nothing else. An app, its push services or a word list go on as they were, and the answers say so in `problem`. A lark that starts with it has nothing from before: it refuses an app without usable rules, and the texts of one without a usable word list, with `LARK_APP_UNUSABLE` (503), and has the notifications of one without usable push services [wait](#push-services). Saving again repairs it.
 - **The audit log** has each change with the names of what was changed, and no value: `app.create`, `app.update`, `app.ward_key`, `app.delete`, `key.create`, `key.revoke`, `push.save`, `push.delete` and `filter.save`.
 
 ### Push services
@@ -747,6 +747,11 @@ Which apps of ward lark serves, and how, is in the database. Operators change it
 | WNS | `wns.tenant_id`, `wns.client_id` | `wns.client_secret` |
 
 A save names the secrets that stay in `keepSecrets`. `apns.endpoint`, `fcm.endpoint` and `wns.token_url` lead to a server other than the service's own; when one changes, its secrets have to be entered again, so that nobody has lark send one that they cannot read to a server of theirs. lark calls only public addresses, which it checks when it connects, besides the networks in `push.allow_networks` of the configuration file, which operators cannot change.
+
+**When they cannot be used,** with none from before to go on with, or when the app's ward key cannot be opened, the app's notifications wait and nobody else's do. `GetPush` says so in `waiting`, with why in `problem`. Repair them, and what waits goes out within about a minute:
+
+- A notification waits until its message is `push.max_wait` old, an hour by default, and is dropped then, counted in `lark_push_skipped_total` as `expired`. Push tells people that something is new. After an hour it mostly does not, a flood of old notifications is worse than none, and the messages themselves are there when the app is opened. The hour leaves somebody the time to notice and repair.
+- What goes out a minute or more after its message, for this or any other reason, tells of the message as it is then. It goes to nobody who has read it, nor when it was recalled. Of several in a conversation, only the latest goes out, and those that mention the recipient.
 
 ### Secrets
 
@@ -795,6 +800,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `push.texts` | English | Notification wording |
 | `push.allow_networks` | none | The internal networks that a push service of an app may be in, such as that of a proxy. lark calls only public addresses otherwise |
 | `push.ttl`, `push.max_attempts` | `24h`, `5` | How long services keep a notification, and how often lark tries |
+| `push.max_wait` | `1h` | How long after its message a notification waits for [push settings that can be used](#push-services) |
 | `groups.client_id_retention` | `720h` | How long a disbanded group's `client_group_id` is remembered. See [Creating a group once](#creating-a-group-once) |
 | `messages.max_text_bytes`, `messages.max_custom_bytes` | `16384`, `32768` | Message size |
 | `messages.max_mentions` | `50` | Different IDs one message mentions |
@@ -908,7 +914,7 @@ lark connects when NATS comes, also for the first time, and opens its streams an
 | `lark_delivery_fanout` | `frame` | Users one delivery addressed; streams' frames are `delta` and `stream` |
 | `lark_delivery_frames_total` | `frame`, `result` | Deliveries handed to the router |
 | `lark_push_results_total` | `provider`, `status` | `sent`, `unregistered`, `retryable` or `failed` |
-| `lark_push_skipped_total` | `reason` | `online`, `muted`, `machine`, `no_targets`, or `stale` for a retry whose recipient left or muted the conversation meanwhile |
+| `lark_push_skipped_total` | `reason` | `online`, `muted`, `machine`, `no_targets`, `expired` for a whole notification that waited longer than `push.max_wait`, or `stale` for one whose recipient left, muted or read the conversation meanwhile, or whose message was recalled or followed by another |
 | `messaging_client_connected` | `messaging_system="nats"` | Whether lark is connected to NATS, 1 or 0 |
 | `lark_sync_duration_seconds` | `transport`, `result` | Syncs |
 | `lark_search_duration_seconds` | `transport`, `result` | Searches |

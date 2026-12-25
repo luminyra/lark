@@ -29,6 +29,10 @@ type PushStore interface {
 	Members(ctx context.Context, conversation int64) ([]chat.Membership, error)
 	UserName(ctx context.Context, app, user string) (string, error)
 	Badges(ctx context.Context, app string, users []string) (map[string]int64, error)
+	Message(ctx context.Context, conversation, seq int64) (chat.Message, error)
+	// Superseded reports whether a later message that counts, and was not
+	// recalled, is in the conversation.
+	Superseded(ctx context.Context, conversation, seq int64) (bool, error)
 }
 
 // TargetCache holds users' push tokens, as *ward.Targets does.
@@ -49,10 +53,22 @@ type Sender interface {
 }
 
 // Senders finds what sends the notifications of an app, nil for one that sends
-// none.
+// none. It fails while the app has push services that cannot be used, for which
+// its notifications wait.
 type Senders interface {
-	Sender(app string) Sender
+	Sender(app string) (Sender, error)
 }
+
+// ErrWaiting marks the failure of a notification that waits for the push
+// settings of its app to be repaired. Trying it again at once is no use.
+var ErrWaiting = errors.New("delivery: the push settings of the app cannot be used")
+
+// DefaultMaxWait is the default of Push.MaxWait.
+const DefaultMaxWait = time.Hour
+
+// lateAfter is the age from which a notification is checked against what has
+// happened since its message.
+const lateAfter = time.Minute
 
 // Texts are the words of notifications that cannot show a message's
 // content.
@@ -123,6 +139,16 @@ type notice struct {
 // whole: a recipient whose push tokens cannot be looked up is retried
 // alone, and a retry that cannot be staged is logged and given up. Only a
 // notification that reached nobody fails, for the relay to retry.
+//
+// While the push settings of an app cannot be used, its notifications fail with
+// ErrWaiting and stay with the relay, which tries each conversation's first one
+// again after a growing delay. One whose message is older than MaxWait is
+// dropped: it would tell of what is no news any more, and the message itself is
+// there when the app is opened. However it came to be late, a notification that
+// goes out a minute or more after its message says what the message says then,
+// is dropped when that was recalled, and goes to nobody who has read it. When
+// there is a later message in the conversation, whose own notification follows,
+// it goes to those alone whom it mentions.
 type Push struct {
 	Store   PushStore
 	Targets TargetCache
@@ -144,6 +170,9 @@ type Push struct {
 	// MaxAttempts bounds the sends of one notification to one token. Zero
 	// means 5.
 	MaxAttempts int
+	// MaxWait is how long after its message a notification may wait for push
+	// settings that can be used. Zero means DefaultMaxWait.
+	MaxWait time.Duration
 	// Now is the clock of retries. Nil means time.Now.
 	Now     func() time.Time
 	Metrics *meter.Metrics
@@ -203,10 +232,61 @@ func (p *Push) notify(ctx context.Context, payload []byte) error {
 	return p.deliver(ctx, e, "", 1)
 }
 
+// sender returns what sends the notifications of the app of e, nil when e is
+// dropped, or fails with ErrWaiting.
+func (p *Push) sender(ctx context.Context, e chats.NotifyEvent) (Sender, error) {
+	s, err := p.Senders.Sender(e.App)
+	if err == nil {
+		return s, nil
+	}
+	if p.now().Sub(e.At) < cmp.Or(p.MaxWait, DefaultMaxWait) {
+		return nil, fmt.Errorf("%w: %w", ErrWaiting, err)
+	}
+	p.Metrics.Skipped(ctx, "expired", 1)
+	p.logger().WarnContext(ctx, "push notification dropped: the push settings of its app could not be used for too long",
+		slog.String("app", e.App), slog.Int64("conversation_id", e.ConversationID), slog.Int64("seq", e.Seq))
+	return nil, nil
+}
+
+// late is what has happened since the message of a notification, for one that
+// goes out late.
+type late struct {
+	// is says that it is late, gone that there is no such message any more, and
+	// superseded that there is a later one.
+	is, gone, superseded bool
+}
+
+// catchUp brings e up to what its message says now, if it is late.
+func (p *Push) catchUp(ctx context.Context, e *chats.NotifyEvent) (late, error) {
+	if e.At.IsZero() || p.now().Sub(e.At) < lateAfter {
+		return late{}, nil
+	}
+	m, err := p.Store.Message(ctx, e.ConversationID, e.Seq)
+	if errors.Is(err, chat.ErrMessageNotFound) || err == nil && m.Recalled {
+		p.Metrics.Skipped(ctx, "stale", 1)
+		return late{is: true, gone: true}, nil
+	}
+	if err != nil {
+		return late{}, err
+	}
+	e.Preview, e.Mentions, e.MentionAll = m.Content.Preview(), m.Content.Mentions, m.Content.MentionAll
+	superseded, err := p.Store.Superseded(ctx, e.ConversationID, e.Seq)
+	return late{is: true, superseded: superseded}, err
+}
+
+// passes reports whether m, a member, is not to hear of e because it is late.
+func (l late) passes(e chats.NotifyEvent, m chat.Membership) bool {
+	return l.is && (m.ReadSeq >= e.Seq || l.superseded && !e.Mentioned(m.UserID))
+}
+
 func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) error {
-	sender := p.Senders.Sender(e.App)
-	if sender == nil {
-		return nil
+	sender, err := p.sender(ctx, e.NotifyEvent)
+	if err != nil || sender == nil {
+		return err
+	}
+	since, err := p.catchUp(ctx, &e.NotifyEvent)
+	if err != nil || since.gone {
+		return err
 	}
 	c, err := p.Store.Conversation(ctx, e.App, e.ConversationID)
 	if errors.Is(err, chat.ErrNotFound) {
@@ -220,7 +300,7 @@ func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) 
 		return err
 	}
 	var users []string
-	muted, machines := 0, 0
+	muted, machines, passed := 0, 0, 0
 	for _, m := range members {
 		switch {
 		case only != "" && m.UserID != only, m.UserID == e.SenderID, m.Floor() > e.Seq:
@@ -228,12 +308,15 @@ func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) 
 			machines++
 		case m.Muted && !e.Mentioned(m.UserID):
 			muted++
+		case since.passes(e.NotifyEvent, m):
+			passed++
 		default:
 			users = append(users, m.UserID)
 		}
 	}
 	p.Metrics.Skipped(ctx, "muted", muted)
 	p.Metrics.Skipped(ctx, "machine", machines)
+	p.Metrics.Skipped(ctx, "stale", passed)
 	if len(users) == 0 {
 		return nil
 	}
@@ -456,20 +539,36 @@ func (p *Push) retry(ctx context.Context, payload []byte) error {
 		}
 		return p.deliver(ctx, *r.Member, r.User, r.Attempt)
 	}
-	sender := p.Senders.Sender(r.App)
-	if sender == nil {
-		return nil
-	}
 	e := r.Event
 	if e == nil {
 		e = &chats.NotifyEvent{App: r.App}
-	} else {
-		if e.App != r.App {
-			return dove.Permanent(errors.New("invalid token retry"))
+	} else if e.App != r.App {
+		return dove.Permanent(errors.New("invalid token retry"))
+	}
+	sender, err := p.sender(ctx, *e)
+	if err != nil || sender == nil {
+		return err
+	}
+	if r.Event != nil {
+		since, err := p.catchUp(ctx, e)
+		if err != nil || since.gone {
+			return err
 		}
-		badge, ok, err := p.recipient(ctx, *e, r.User)
+		badge, ok, err := p.recipient(ctx, *e, r.User, since)
 		if err != nil || !ok {
 			return err
+		}
+		if since.is {
+			c, err := p.Store.Conversation(ctx, e.App, e.ConversationID)
+			if errors.Is(err, chat.ErrNotFound) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if r.Notification, err = p.notification(ctx, *e, c); err != nil {
+				return err
+			}
 		}
 		r.Notification.Badge = new(int(badge))
 	}
@@ -481,13 +580,13 @@ func (p *Push) retry(ctx context.Context, payload []byte) error {
 
 // recipient reads again whether user is to hear of e, as deliver decides,
 // and their badge if so.
-func (p *Push) recipient(ctx context.Context, e chats.NotifyEvent, user string) (badge int64, ok bool, err error) {
+func (p *Push) recipient(ctx context.Context, e chats.NotifyEvent, user string, since late) (badge int64, ok bool, err error) {
 	members, err := p.Store.Members(ctx, e.ConversationID)
 	if err != nil {
 		return 0, false, err
 	}
 	i := slices.IndexFunc(members, func(m chat.Membership) bool { return m.UserID == user })
-	if i < 0 || members[i].Floor() > e.Seq || members[i].Muted && !e.Mentioned(user) {
+	if i < 0 || members[i].Floor() > e.Seq || members[i].Muted && !e.Mentioned(user) || since.passes(e, members[i]) {
 		p.Metrics.Skipped(ctx, "stale", 1)
 		return 0, false, nil
 	}
