@@ -11,6 +11,7 @@ import (
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/seal/pass"
 	ward "github.com/luminyra/ward/sdk"
+	"github.com/luminyra/ward/sdk/apps"
 )
 
 // served serves one app, and has another whose settings cannot be used.
@@ -86,11 +87,10 @@ func TestRefusals(t *testing.T) {
 
 func TestSignedCaller(t *testing.T) {
 	secret := []byte(strings.Repeat("k", 32))
-	verifier, err := ward.NewVerifier(ward.VerifierConfig{Issuer: "https://ward.test", Apps: []string{"app"}, GatewaySecrets: []string{base64.StdEncoding.EncodeToString(secret)}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := &Handler{Apps: served{}, Gateway: verifier}
+	on := []string{"app"}
+	h := &Handler{Apps: served{}, Gateway: &apps.Verifier{Apps: func() []string { return on }, Config: ward.VerifierConfig{
+		Issuer: "https://ward.test", GatewaySecrets: []string{base64.StdEncoding.EncodeToString(secret)},
+	}}}
 	signer, err := pass.NewSigner(pass.SignerConfig{Secret: secret})
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +102,10 @@ func TestSignedCaller(t *testing.T) {
 	c, err := h.Caller(dove.Message{Headers: headers})
 	if err != nil || c.User != "u" || c.Session != "s" || c.Device != "d" || c.Platform != "ios" || c.App != "app" {
 		t.Fatalf("caller %+v, %v", c, err)
+	}
+	on = []string{"other"} // app was turned off.
+	if _, err := h.Caller(dove.Message{Headers: headers}); !errors.Is(err, ErrUnknownApp) {
+		t.Errorf("an app that is off: %v", err)
 	}
 	unsigned := map[string]string{pass.HeaderSubject: "u", pass.HeaderApp: "app"}
 	if _, err := h.Caller(dove.Message{Headers: unsigned}); !errors.Is(err, ErrUnauthenticated) && !errors.Is(err, chat.ErrAppUnusable) {

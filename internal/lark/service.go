@@ -38,7 +38,6 @@ import (
 	"github.com/luminyra/obs/oteltrans"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/resil"
-	"github.com/luminyra/seal/pass"
 	"github.com/luminyra/seal/safe"
 	"github.com/luminyra/srv"
 	"github.com/luminyra/tick"
@@ -313,24 +312,12 @@ func newResponder(c *ioc.Container) (*dove.Responder, error) {
 	}
 	h := &socket.Handler{API: newAPI(c, "socket"), Apps: c.Need[*live.Settings]()}
 	if len(cfg.Auth.GatewaySecrets) > 0 {
-		h.Gateway = signedIdentity{c.Need[*apps.Verifier]()}
+		h.Gateway = c.Need[*apps.Verifier]()
 	}
 	return dove.NewResponder(calls, h.Reply, dove.ResponderConfig{
 		Concurrency: cfg.NATS.Concurrency, Middleware: []dove.Middleware{oteldove.ResponderMiddleware(c.Need[*telemetry.Instruments]())},
 		Logger: c.Need[*slog.Logger](),
 	}), nil
-}
-
-// signedIdentity reads the identities that a gateway signed for the apps that
-// are served now.
-type signedIdentity struct{ *apps.Verifier }
-
-func (v signedIdentity) ReadIdentity(c pass.Carrier) (wardsdk.Identity, error) {
-	now, err := v.Current()
-	if err != nil {
-		return wardsdk.Identity{}, err
-	}
-	return now.ReadIdentity(c)
 }
 
 // newRelays relays committed frames to the devices, and staged

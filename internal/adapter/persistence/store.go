@@ -145,6 +145,9 @@ const insertConversation = `
 	VALUES (@id, @app, @type, @direct_key, @name, @avatar_key, @owner_id, @max_seq, @msg_count, @member_count, @created_at, now(), @attributes)`
 
 func (s *Store) CreateDirect(ctx context.Context, c chat.Conversation) (chat.Conversation, bool, error) {
+	if err := s.served(ctx, c.App); err != nil {
+		return chat.Conversation{}, false, err
+	}
 	result, err := s.db.Exec(ctx, insertConversation+" ON CONFLICT (app_id, direct_key) WHERE direct_key IS NOT NULL DO NOTHING", conversationArgs(c))
 	if err != nil {
 		return chat.Conversation{}, false, err
@@ -159,6 +162,9 @@ func (s *Store) CreateDirect(ctx context.Context, c chat.Conversation) (chat.Con
 }
 
 func (s *Store) InsertConversation(ctx context.Context, c chat.Conversation) error {
+	if err := s.served(ctx, c.App); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(ctx, insertConversation, conversationArgs(c))
 	return err
 }

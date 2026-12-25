@@ -25,7 +25,7 @@ This version needs a new database: `0001_init.sql` changed in place, and a datab
 ### Added
 
 - `lark.admin.v1.AdminService` adds, changes, turns off and deletes apps: `CreateApp`, `GetApp`, `UpdateApp`, `DeleteApp`, `SetWardKey`, `ListAppKeys`, `CreateAppKey`, `RevokeAppKey`, `GetPush`, `SavePush`, `DeletePush`, `GetWordList` and `SaveWordList`. Changing needs a role of its own, `console.settings_roles`, `lark.settings` by default, which neither includes `lark.admin` nor is part of it; every operator may read. A change holds for every replica within about a second. Secrets are sealed in the database and never shown, and the audit log has the names of what was changed.
-- `lark import` and `lark keygen`.
+- `lark import` and `lark keygen`. The import reads the `LARK_` variables of what moved too, and replaces `${VAR}` in the old file, as lark did. It refuses variables that it cannot read, by name.
 - `push.max_wait`, an hour by default: while the push settings of an app cannot be used, its notifications wait that long after their messages, and go out once an operator has repaired them. `GetPush` says that they wait, and why.
 - `lark user delete APP [ID...] [-yes]` finds the users and machines whom ward deleted without lark hearing of it, and with `-yes` deletes what lark keeps of them, as the event would have. It asks ward with the app's ward key.
 - `Events.AppID` of the SDK: a receiver that serves one app names it, and events of any other are logged and dropped.

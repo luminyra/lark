@@ -834,6 +834,8 @@ lark import old.toml -config lark.toml        # Says what it would move, and cha
 lark import old.toml -yes -config lark.toml   # Moves it, all or nothing
 ```
 
+Run it with the environment that lark had: it reads the `LARK_` variables of these settings over the file, such as `LARK_FILTER_MODE`, and lists them, since they do nothing from then on. It refuses those that it cannot read, by name.
+
 The admin keys of backends go on working; of these the list shows the ID in place of the end. What held for all apps becomes the rule of each. Run it where the word lists are: their files become one list. Names stay behind, since lark shows what ward calls an app.
 
 ## Operating lark

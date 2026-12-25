@@ -22,6 +22,7 @@ import (
 	pier "github.com/luminyra/pier/api"
 	"github.com/luminyra/seal/pass"
 	ward "github.com/luminyra/ward/sdk"
+	"github.com/luminyra/ward/sdk/apps"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -37,7 +38,7 @@ var (
 )
 
 // IdentityReader reads the caller that a gateway signed, as
-// *ward.Verifier does.
+// *apps.Verifier of ward's SDK does.
 type IdentityReader interface {
 	ReadIdentity(c pass.Carrier) (ward.Identity, error)
 }
@@ -64,7 +65,11 @@ func (h *Handler) Caller(req dove.Message) (chats.Caller, error) {
 	var id ward.Identity
 	if h.Gateway != nil {
 		var err error
-		if id, err = h.Gateway.ReadIdentity(pass.MapCarrier(req.Headers)); err != nil {
+		id, err = h.Gateway.ReadIdentity(pass.MapCarrier(req.Headers))
+		if errors.Is(err, apps.ErrNotServed) {
+			return chats.Caller{}, ErrUnknownApp
+		}
+		if err != nil {
 			return chats.Caller{}, errs.Wrap(ErrUnauthenticated, err.Error())
 		}
 	} else {

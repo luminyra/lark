@@ -20,6 +20,7 @@ import (
 	"github.com/luminyra/beam/platforms"
 	"github.com/luminyra/cask"
 	"github.com/luminyra/codec/toml"
+	"github.com/luminyra/conf"
 	"github.com/luminyra/conf/stored"
 	"github.com/luminyra/errs"
 	"github.com/luminyra/ioc"
@@ -40,30 +41,38 @@ import (
 type legacyConfig struct {
 	Apps   []legacyApp `toml:"apps"`
 	Groups struct {
-		MaxMembers           *int  `toml:"max_members"`
-		MembersCanAdd        *bool `toml:"members_can_add"`
-		MembersCanMentionAll bool  `toml:"members_can_mention_all"`
-		ReadReceipts         bool  `toml:"read_receipts"`
-	} `toml:"groups"`
+		MaxMembers           int  `toml:"max_members" env:"MAX_MEMBERS" default:"1000"`
+		MembersCanAdd        bool `toml:"members_can_add" env:"MEMBERS_CAN_ADD" default:"true"`
+		MembersCanMentionAll bool `toml:"members_can_mention_all" env:"MEMBERS_CAN_MENTION_ALL"`
+		ReadReceipts         bool `toml:"read_receipts" env:"READ_RECEIPTS"`
+	} `toml:"groups" env:"GROUPS"`
 	Messages struct {
-		RecallWindow     *time.Duration `toml:"recall_window"`
-		EditWindow       *time.Duration `toml:"edit_window"`
-		ModeratorsRecall *bool          `toml:"moderators_recall"`
-		StrictMentions   bool           `toml:"strict_mentions"`
-	} `toml:"messages"`
+		RecallWindow     time.Duration `toml:"recall_window" env:"RECALL_WINDOW" default:"2m"`
+		EditWindow       time.Duration `toml:"edit_window" env:"EDIT_WINDOW" default:"24h"`
+		ModeratorsRecall bool          `toml:"moderators_recall" env:"MODERATORS_RECALL" default:"true"`
+		StrictMentions   bool          `toml:"strict_mentions" env:"STRICT_MENTIONS"`
+	} `toml:"messages" env:"MESSAGES"`
 	Reactions struct {
-		Enabled    bool `toml:"enabled"`
-		MaxPerUser *int `toml:"max_per_user"`
-		MaxEmojis  *int `toml:"max_emojis"`
-	} `toml:"reactions"`
+		Enabled    bool `toml:"enabled" env:"ENABLED"`
+		MaxPerUser int  `toml:"max_per_user" env:"MAX_PER_USER" default:"10"`
+		MaxEmojis  int  `toml:"max_emojis" env:"MAX_EMOJIS" default:"50"`
+	} `toml:"reactions" env:"REACTIONS"`
 	Reports struct {
-		Kinds         []string       `toml:"kinds"`
-		CopyRetention *time.Duration `toml:"copy_retention"`
-	} `toml:"reports"`
-	Filter legacyFilter `toml:"filter"`
+		Kinds         []string      `toml:"kinds" env:"KINDS" default:"spam,harassment,hate,violence,sexual,illegal,other"`
+		CopyRetention time.Duration `toml:"copy_retention" env:"COPY_RETENTION" default:"2160h"`
+	} `toml:"reports" env:"REPORTS"`
+	Filter legacyFilter `toml:"filter" env:"FILTER"`
 	Push   struct {
-		HidePreviews bool `toml:"hide_previews"`
-	} `toml:"push"`
+		HidePreviews bool `toml:"hide_previews" env:"HIDE_PREVIEWS"`
+	} `toml:"push" env:"PUSH"`
+}
+
+// legacyVariables are the environment variables that set what moved.
+var legacyVariables = []string{
+	"LARK_GROUPS_MAX_MEMBERS", "LARK_GROUPS_MEMBERS_CAN_ADD", "LARK_GROUPS_MEMBERS_CAN_MENTION_ALL", "LARK_GROUPS_READ_RECEIPTS",
+	"LARK_MESSAGES_RECALL_WINDOW", "LARK_MESSAGES_EDIT_WINDOW", "LARK_MESSAGES_MODERATORS_RECALL", "LARK_MESSAGES_STRICT_MENTIONS",
+	"LARK_REACTIONS_ENABLED", "LARK_REACTIONS_MAX_PER_USER", "LARK_REACTIONS_MAX_EMOJIS",
+	"LARK_REPORTS_KINDS", "LARK_REPORTS_COPY_RETENTION", "LARK_FILTER_MODE", "LARK_FILTER_WORDS", "LARK_FILTER_RELOAD", "LARK_PUSH_HIDE_PREVIEWS",
 }
 
 // legacySections are the settings that moved, by section. Those of apps, and a
@@ -93,21 +102,60 @@ type legacyKey struct {
 }
 
 type legacyFilter struct {
-	Mode   string        `toml:"mode"`
-	Words  []string      `toml:"words"`
-	Reload time.Duration `toml:"reload"`
+	Mode   string        `toml:"mode" env:"MODE" default:"off"`
+	Words  []string      `toml:"words" env:"WORDS"`
+	Reload time.Duration `toml:"reload" env:"RELOAD" default:"1m"`
 }
 
 // readLegacy reads what moved out of a configuration file, whose other settings
-// are none of its business.
-func readLegacy(path string) (cfg legacyConfig, err error) {
-	data, err := os.ReadFile(path) //nolint:gosec // the operator names the file.
-	if err != nil {
-		return cfg, err
+// are none of its business, as lark did: with each ${VAR} replaced, and with the
+// variables LARK_... over it. set names those of them that are set.
+func readLegacy(path string, lookup func(string) (string, bool), environ []string) (cfg legacyConfig, set []string, err error) {
+	if cfg, err = conf.Load[legacyConfig](conf.File(path, conf.Expand(decodeLegacy, lookup))); err != nil {
+		return cfg, nil, err
 	}
+	// One at a time, to name those that cannot be read, and not their values.
+	var bad []string
+	for _, name := range legacyVariables {
+		if _, ok := lookup(name); !ok {
+			if _, ok := lookup(name + "_FILE"); !ok {
+				continue
+			}
+		}
+		set = append(set, name)
+		only := func(key string) (string, bool) {
+			if key != name && key != name+"_FILE" {
+				return "", false
+			}
+			return lookup(key)
+		}
+		if conf.Lookup("LARK", only)(&cfg) != nil {
+			bad = append(bad, name)
+		}
+	}
+	for _, x := range environ {
+		name, _, _ := strings.Cut(x, "=")
+		for _, section := range []string{"LARK_APPS", "LARK_REACTIONS_", "LARK_REPORTS_", "LARK_FILTER_"} {
+			if strings.HasPrefix(name, section) && !slices.Contains(legacyVariables, strings.TrimSuffix(name, "_FILE")) {
+				bad = append(bad, name)
+			}
+		}
+	}
+	if len(bad) > 0 {
+		slices.Sort(bad)
+		return cfg, nil, fmt.Errorf("these environment variables cannot be read, or are none of lark's: %s; correct or unset them", strings.Join(slices.Compact(bad), ", "))
+	}
+	if len(cfg.Apps) == 0 {
+		return cfg, nil, fmt.Errorf("%s has no [[apps]]: there is nothing to import", path)
+	}
+	return cfg, set, nil
+}
+
+// decodeLegacy decodes the settings of a document that moved.
+func decodeLegacy(data []byte, v any) error {
 	var all map[string]any
 	if err := toml.Unmarshal(data, &all); err != nil {
-		return cfg, fmt.Errorf("%s: %w", path, err)
+		return err
 	}
 	keep := func(from map[string]any, names ...string) map[string]any {
 		out := maps.Clone(from)
@@ -120,16 +168,11 @@ func readLegacy(path string) (cfg legacyConfig, err error) {
 			moved[section] = keep(table, names...)
 		}
 	}
-	if data, err = toml.Marshal(moved); err != nil {
-		return cfg, fmt.Errorf("%s: %w", path, err)
+	data, err := toml.Marshal(moved)
+	if err != nil {
+		return err
 	}
-	if err := toml.Unmarshal(data, &cfg); err != nil {
-		return cfg, fmt.Errorf("%s: %w", path, err)
-	}
-	if len(cfg.Apps) == 0 {
-		return cfg, fmt.Errorf("%s has no [[apps]]: there is nothing to import", path)
-	}
-	return cfg, nil
+	return toml.Unmarshal(data, v)
 }
 
 // movedApp is an app as it goes into the database.
@@ -144,31 +187,17 @@ type movedApp struct {
 
 // rules returns the rules that all apps shared.
 func (c legacyConfig) rules() chats.Rules {
-	r := settings.DefaultRules()
-	r.Groups = chat.GroupRules{
-		MaxMembers: or(c.Groups.MaxMembers, r.Groups.MaxMembers), MembersCanAdd: or(c.Groups.MembersCanAdd, r.Groups.MembersCanAdd),
-		MembersCanMentionAll: c.Groups.MembersCanMentionAll,
+	return chats.Rules{
+		GroupReceipts: c.Groups.ReadReceipts,
+		Groups: chat.GroupRules{
+			MaxMembers: c.Groups.MaxMembers, MembersCanAdd: c.Groups.MembersCanAdd, MembersCanMentionAll: c.Groups.MembersCanMentionAll,
+		},
+		RecallWindow: c.Messages.RecallWindow, EditWindow: c.Messages.EditWindow,
+		ModeratorsRecall: c.Messages.ModeratorsRecall, StrictMentions: c.Messages.StrictMentions,
+		Reactions:    chats.ReactionRules{Enabled: c.Reactions.Enabled, MaxPerUser: c.Reactions.MaxPerUser, MaxEmojis: c.Reactions.MaxEmojis},
+		Reports:      chats.ReportRules{Kinds: c.Reports.Kinds, CopyRetention: c.Reports.CopyRetention},
+		HidePreviews: c.Push.HidePreviews,
 	}
-	r.GroupReceipts = c.Groups.ReadReceipts
-	r.RecallWindow, r.EditWindow = or(c.Messages.RecallWindow, r.RecallWindow), or(c.Messages.EditWindow, r.EditWindow)
-	r.ModeratorsRecall, r.StrictMentions = or(c.Messages.ModeratorsRecall, r.ModeratorsRecall), c.Messages.StrictMentions
-	r.Reactions = chats.ReactionRules{
-		Enabled: c.Reactions.Enabled, MaxPerUser: or(c.Reactions.MaxPerUser, r.Reactions.MaxPerUser), MaxEmojis: or(c.Reactions.MaxEmojis, r.Reactions.MaxEmojis),
-	}
-	if c.Reports.Kinds != nil {
-		r.Reports.Kinds = c.Reports.Kinds
-	}
-	r.Reports.CopyRetention = or(c.Reports.CopyRetention, r.Reports.CopyRetention)
-	r.HidePreviews = c.Push.HidePreviews
-	return r
-}
-
-// or returns what p points to, or instead when it was not set.
-func or[T any](p *T, instead T) T {
-	if p == nil {
-		return instead
-	}
-	return *p
 }
 
 // move turns the old configuration into what the database holds. dir is where
@@ -194,7 +223,7 @@ func (c legacyConfig) move(known *providers.Providers, dir string) ([]movedApp, 
 		seen[a.ID] = true
 		problem("id", settings.CreateApp{App: a.ID}.Validate())
 		x := movedApp{ID: a.ID, Enabled: true, Rules: c.rules(), name: a.Name, wardKey: a.SecretKey, keys: a.AdminKeys}
-		x.Reports.Enabled, x.DirectReceipts = a.Reports, or(a.DirectReadReceipts, true)
+		x.Reports.Enabled, x.DirectReceipts = a.Reports, a.DirectReadReceipts == nil || *a.DirectReadReceipts
 		switch a.DirectAccess {
 		case "", "open":
 		case "restricted":
@@ -356,7 +385,11 @@ func Import(ctx context.Context, args []string, o Options, stdout io.Writer) (er
 	yes := func(arg string) bool { return arg == "-yes" || arg == "--yes" }
 	write := slices.ContainsFunc(rest, yes)
 	rest = slices.DeleteFunc(slices.Clone(rest), yes)
-	old, err := readLegacy(path)
+	lookup, environ := o.Lookup, []string(nil)
+	if lookup == nil {
+		lookup, environ = os.LookupEnv, os.Environ()
+	}
+	old, set, err := readLegacy(path, lookup, environ)
 	if err != nil {
 		return srv.UsageError(fmt.Errorf("lark import: %w", err))
 	}
@@ -395,6 +428,9 @@ func Import(ctx context.Context, args []string, o Options, stdout io.Writer) (er
 	}
 	for _, x := range all {
 		x.describe(stdout)
+	}
+	if len(set) > 0 {
+		_, _ = fmt.Fprintf(stdout, "note: read from the environment too, where they do nothing from now on; unset them: %s\n", strings.Join(set, ", "))
 	}
 	if cfg.Console.App == "" && slices.ContainsFunc(all, func(x movedApp) bool { return x.Reports.Enabled }) {
 		return srv.UsageError(errors.New("lark import: an app has reports, which nobody can read without console.app in the new configuration"))

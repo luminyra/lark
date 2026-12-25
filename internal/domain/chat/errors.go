@@ -56,6 +56,8 @@ var (
 	ErrPushNotFound = sentinel("LARK_PUSH_NOT_FOUND", "Push is not set up for the app.")
 	ErrAppExists    = sentinel("LARK_APP_EXISTS", "lark serves the app already.")
 	ErrAppInUse     = sentinel("LARK_APP_IN_USE", "The app has conversations, reports or records of its users here. Turn it off instead.")
+	// ErrAppGone refuses to begin something in an app that was deleted.
+	ErrAppGone = sentinel("LARK_UNKNOWN_APP", "lark does not serve the app.")
 	// ErrAppUnusable refuses what is of an app whose settings cannot be read,
 	// for the caller to try again.
 	ErrAppUnusable = sentinel("LARK_APP_UNUSABLE", "The settings of the app cannot be read, so lark cannot serve it now. Try again later.")

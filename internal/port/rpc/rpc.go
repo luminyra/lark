@@ -7,6 +7,7 @@ package rpc
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -82,6 +83,7 @@ var toPublic = ErrorDomain.MapCodes(map[string]trans.Code{
 	"LARK_APP_NOT_FOUND":          trans.NotFound,
 	"LARK_KEY_NOT_FOUND":          trans.NotFound,
 	"LARK_PUSH_NOT_FOUND":         trans.NotFound,
+	"LARK_UNKNOWN_APP":            trans.PermissionDenied,
 	"LARK_APP_EXISTS":             trans.AlreadyExists,
 	"LARK_APP_IN_USE":             trans.FailedPrecondition,
 	"LARK_APP_UNUSABLE":           trans.Unavailable,
@@ -137,8 +139,8 @@ func isAdminKey(authorization string) bool {
 func (a Auth) Authenticate(ctx context.Context, authorization string) (context.Context, error) {
 	if !isAdminKey(authorization) {
 		ctx, err := a.Verifier.Authenticate(ctx, authorization)
-		if errors.Is(err, apps.ErrNoApps) {
-			err = errNoApp
+		if errors.Is(err, apps.ErrNotServed) {
+			err = fmt.Errorf("%w: %w", errNoApp, err)
 		}
 		return ctx, err
 	}

@@ -60,6 +60,9 @@ func (s *Store) LockPair(ctx context.Context, app, key string) (*chat.DirectAcce
 }
 
 func (s *Store) PutDirectAccess(ctx context.Context, a chat.DirectAccess) (chat.DirectAccess, error) {
+	if err := s.served(ctx, a.App); err != nil {
+		return a, err
+	}
 	po, err := s.db.Get[accessPO](ctx, `
 		INSERT INTO direct_access (app_id, direct_key, allowed, revision, updated_at) VALUES (@app, @key, @allowed, @revision, now())
 		ON CONFLICT (app_id, direct_key) DO UPDATE SET allowed = excluded.allowed, revision = excluded.revision, updated_at = excluded.updated_at

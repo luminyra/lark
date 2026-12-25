@@ -192,6 +192,12 @@ func (s Settings) SaveApp(ctx context.Context, a settings.App) error {
 	return err
 }
 
+// Hold implements settings.Store.
+func (s Settings) Hold(ctx context.Context, id string) (settings.App, error) {
+	found, err := rows(ctx, s.Store, scanApp, "SELECT "+appColumns+" FROM apps WHERE app_id = $1 FOR UPDATE", id)
+	return one(found, err, chat.ErrAppNotFound)
+}
+
 // DeleteApp implements settings.Store. Its keys, push settings and filter go
 // with it.
 func (s Settings) DeleteApp(ctx context.Context, id string) error {
@@ -384,4 +390,16 @@ func encoded(empty string, v any, length int) (string, error) {
 	}
 	raw, err := json.Marshal(v)
 	return string(raw), err
+}
+
+// served keeps an app from being deleted until the transaction of ctx ends, and
+// fails with chat.ErrAppGone when it was. What begins to keep something of an app
+// calls it: a replica that has not heard yet that an app is gone would keep what
+// nobody ever deletes.
+func (s *Store) served(ctx context.Context, app string) error {
+	_, err := value[int](ctx, s, "SELECT 1 FROM apps WHERE app_id = $1 FOR KEY SHARE", app)
+	if errors.Is(err, sql.ErrNoRows) {
+		return chat.ErrAppGone
+	}
+	return err
 }

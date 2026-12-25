@@ -225,7 +225,10 @@ type DeleteApp struct{ App string }
 type deleteApp struct{ s *Service }
 
 func (h deleteApp) Handle(ctx context.Context, c DeleteApp) (struct{}, error) {
-	a, _, err := h.s.change(ctx, c.App)
+	if _, err := h.s.Store.Touch(ctx); err != nil {
+		return struct{}{}, err
+	}
+	a, err := h.s.Store.Hold(ctx, c.App)
 	if err != nil {
 		return struct{}{}, err
 	}

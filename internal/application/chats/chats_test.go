@@ -25,7 +25,33 @@ import (
 // openDB returns a database of the test's own, with lark's tables.
 func openDB(t testing.TB) *cask.DB {
 	t.Helper()
-	return casktest.Open(t, "LARK_TEST_DATABASE_URL", migrations.FS)
+	db := casktest.Open(t, "LARK_TEST_DATABASE_URL", migrations.FS)
+	if _, err := db.Exec(t.Context(), `INSERT INTO apps (app_id, enabled, settings, revision, created_at, updated_at)
+		SELECT id, true, '{}', 1, now(), now() FROM unnest(ARRAY['app', 'other']) id`); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+// Nothing begins in an app that was deleted a moment ago, as a replica that has
+// not heard of it yet would have it.
+func TestAppGone(t *testing.T) {
+	fx := setup(t, nil)
+	if _, err := fx.db.Exec(t.Context(), "DELETE FROM apps WHERE app_id = 'app'"); err != nil {
+		t.Fatal(err)
+	}
+	ada := caller("ada")
+	_, direct := fx.svc.CreateDirect(t.Context(), ada, "bob")
+	_, _, first := fx.svc.Send(t.Context(), ada, chats.SendInput{PeerID: "bob", Draft: text("m1", "hi")})
+	_, group := fx.svc.CreateGroup(t.Context(), ada, chats.GroupInput{Name: "g", ClientGroupID: "c1"})
+	_, _, access := fx.svc.SetDirectAccess(t.Context(), chats.Admin{App: "app"}, "ada", "bob", true, 1)
+	for what, err := range map[string]error{"a conversation": direct, "a first message": first, "a group": group, "a decision": access} {
+		wantErr(t, what, err, chat.ErrAppGone)
+	}
+	n, err := fx.db.Get[int](t.Context(), "SELECT (SELECT count(*) FROM conversations) + (SELECT count(*) FROM client_groups) + (SELECT count(*) FROM direct_access)")
+	if err != nil || n != 0 {
+		t.Errorf("%d rows of an app that is gone, %v", n, err)
+	}
 }
 
 var errInjected = errors.New("injected failure")

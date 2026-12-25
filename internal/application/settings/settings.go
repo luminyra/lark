@@ -134,6 +134,9 @@ type Store interface {
 	SaveApp(ctx context.Context, a App) error
 	// DeleteApp deletes an app with its keys, push settings and filter.
 	DeleteApp(ctx context.Context, id string) error
+	// Hold is App, and keeps others from beginning anything in the app until the
+	// transaction ends.
+	Hold(ctx context.Context, id string) (App, error)
 	// AppUsed reports whether anything of the app's users is kept.
 	AppUsed(ctx context.Context, id string) (bool, error)
 

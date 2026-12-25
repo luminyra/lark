@@ -595,6 +595,7 @@ func TestRotateSecrets(t *testing.T) {
 func TestImport(t *testing.T) {
 	e := start(t, settings{})
 	dir := t.TempDir()
+	vars := map[string]string{} // of the environment.
 	run := func(text string, args ...string) (string, error) {
 		t.Helper()
 		old := filepath.Join(dir, "old.toml")
@@ -604,6 +605,9 @@ func TestImport(t *testing.T) {
 		// A collector that is away holds no command back.
 		o := e.options()
 		o.Lookup = func(name string) (string, bool) {
+			if value, ok := vars[name]; ok {
+				return value, ok
+			}
 			value, ok := map[string]string{"LARK_TELEMETRY_OTLP_ENDPOINT": "127.0.0.1:1", "LARK_TELEMETRY_OTLP_INSECURE": "true"}[name]
 			return value, ok
 		}
@@ -677,6 +681,47 @@ words = ["` + dir + `/words.txt"]
 	if n := e.count("SELECT count(*) FROM apps"); n != 0 || strings.Contains(out, "wns-secret") || strings.Contains(out, "sk_app-3") {
 		t.Errorf("looking wrote %d apps, or shows a secret", n)
 	}
+	// What the environment set over the file is read, or refused by its name.
+	mode := filepath.Join(dir, "mode")
+	if err := os.WriteFile(mode, []byte("mask\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	vars = map[string]string{"LARK_MESSAGES_RECALL_WINDOW": "soon-ish", "LARK_GROUPS_MAX_MEMBERS": "many-many", "LARK_PUSH_HIDE_PREVIEWS": "true"}
+	if _, err := run(good, "-yes"); err == nil || !strings.Contains(err.Error(), "LARK_GROUPS_MAX_MEMBERS, LARK_MESSAGES_RECALL_WINDOW;") ||
+		strings.Contains(err.Error(), "soon-ish") || strings.Contains(err.Error(), "many-many") || strings.Contains(err.Error(), "HIDE_PREVIEWS") {
+		t.Errorf("variables that cannot be read: %v", err)
+	}
+	vars = map[string]string{"LARK_FILTER_MODE": "loud"}
+	if _, err := run(good, "-yes"); err == nil {
+		t.Error("imported with an unknown mode of the filter")
+	}
+	vars = nil
+	if _, err := run(strings.Replace(good, "sk_app-3", "${WARD_KEY}", 1), "-yes"); err == nil || !strings.Contains(err.Error(), "WARD_KEY") {
+		t.Errorf("a reference to nothing: %v", err)
+	}
+	vars = map[string]string{
+		"LARK_GROUPS_MAX_MEMBERS": "50", "LARK_GROUPS_MEMBERS_CAN_ADD": "false", "LARK_GROUPS_MEMBERS_CAN_MENTION_ALL": "true", "LARK_GROUPS_READ_RECEIPTS": "true",
+		"LARK_MESSAGES_RECALL_WINDOW": "5m", "LARK_MESSAGES_EDIT_WINDOW": "1h", "LARK_MESSAGES_MODERATORS_RECALL": "false", "LARK_MESSAGES_STRICT_MENTIONS": "true",
+		"LARK_REACTIONS_ENABLED": "false", "LARK_REACTIONS_MAX_PER_USER": "3", "LARK_REACTIONS_MAX_EMOJIS": "4",
+		"LARK_REPORTS_KINDS": "spam,rude", "LARK_REPORTS_COPY_RETENTION": "24h", "LARK_FILTER_MODE_FILE": mode, "LARK_FILTER_WORDS": dir + "/words.txt",
+		"LARK_PUSH_HIDE_PREVIEWS": "false", "WARD_KEY": "sk_app-3",
+	}
+	if out, err := run(strings.Replace(good, "sk_app-3", "${WARD_KEY}", 1), "-yes"); err != nil || !strings.Contains(out, "unset them: LARK_GROUPS_MAX_MEMBERS, ") || !strings.Contains(out, "LARK_FILTER_MODE, LARK_FILTER_WORDS, LARK_PUSH_HIDE_PREVIEWS") {
+		t.Fatalf("with variables: %v\n%s", err, out)
+	}
+	if n := e.count(`SELECT count(*) FROM apps JOIN app_filters f USING (app_id) WHERE f.mode = 'mask' AND f.words LIKE '%badword%' AND apps.settings @> '{"max_group_members": 50,
+		"members_can_mention_all": true, "group_read_receipts": true, "recall_window_seconds": 300, "edit_window_seconds": 3600, "strict_mentions": true,
+		"reactions": {"max_per_user": 3, "max_emojis": 4}, "report_kinds": ["spam", "rude"], "report_copy_retention_seconds": 86400}'
+		AND NOT apps.settings ?| ARRAY['members_can_add', 'moderators_recall', 'hide_previews'] AND NOT apps.settings->'reactions' ? 'enabled'`); n != 1 {
+		var is string
+		_ = e.db.QueryRowContext(t.Context(), "SELECT settings::text FROM apps").Scan(&is)
+		t.Errorf("not what the variables said: %s", is)
+	}
+	if _, err := e.db.ExecContext(t.Context(), "DELETE FROM apps"); err != nil {
+		t.Fatal(err)
+	}
+	vars = nil
+
 	if out, err = run(good, "-yes"); err != nil || !strings.Contains(out, "imported 1 apps") {
 		t.Fatalf("%v\n%s", err, out)
 	}
