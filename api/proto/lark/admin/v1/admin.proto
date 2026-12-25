@@ -507,9 +507,18 @@ message PushSettings {
   // it ends.
   map<string, string> secret_hints = 4;
   // Why the stored settings are not in use, empty when they are. Those from
-  // before are in use, or, without any, the notifications are dropped.
+  // before are in use, or, without any, the notifications wait: see waiting.
   string problem = 5;
   google.protobuf.Timestamp update_time = 6;
+  // Whether the app's notifications wait until the problem is repaired. A
+  // broken key of the app at ward has them wait too, as push tokens cannot be
+  // read without it. They go out within about a minute after the repair: of a
+  // conversation the latest, and those that mention someone, to who has not
+  // read them.
+  bool waiting = 7;
+  // While they wait, how long after its message a notification does so at most.
+  // It is dropped then.
+  int64 max_wait_seconds = 8;
 }
 
 message SavePushRequest {

@@ -1605,11 +1605,20 @@ type PushSettings struct {
 	// it ends.
 	SecretHints map[string]string `protobuf:"bytes,4,rep,name=secret_hints,json=secretHints,proto3" json:"secret_hints,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Why the stored settings are not in use, empty when they are. Those from
-	// before are in use, or, without any, the notifications are dropped.
-	Problem       string                 `protobuf:"bytes,5,opt,name=problem,proto3" json:"problem,omitempty"`
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// before are in use, or, without any, the notifications wait: see waiting.
+	Problem    string                 `protobuf:"bytes,5,opt,name=problem,proto3" json:"problem,omitempty"`
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// Whether the app's notifications wait until the problem is repaired. A
+	// broken key of the app at ward has them wait too, as push tokens cannot be
+	// read without it. They go out within about a minute after the repair: of a
+	// conversation the latest, and those that mention someone, to who has not
+	// read them.
+	Waiting bool `protobuf:"varint,7,opt,name=waiting,proto3" json:"waiting,omitempty"`
+	// While they wait, how long after its message a notification does so at most.
+	// It is dropped then.
+	MaxWaitSeconds int64 `protobuf:"varint,8,opt,name=max_wait_seconds,json=maxWaitSeconds,proto3" json:"max_wait_seconds,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PushSettings) Reset() {
@@ -1682,6 +1691,20 @@ func (x *PushSettings) GetUpdateTime() *timestamppb.Timestamp {
 		return x.UpdateTime
 	}
 	return nil
+}
+
+func (x *PushSettings) GetWaiting() bool {
+	if x != nil {
+		return x.Waiting
+	}
+	return false
+}
+
+func (x *PushSettings) GetMaxWaitSeconds() int64 {
+	if x != nil {
+		return x.MaxWaitSeconds
+	}
+	return 0
 }
 
 type SavePushRequest struct {
@@ -4940,7 +4963,7 @@ const file_lark_admin_v1_admin_proto_rawDesc = "" +
 	"\x06key_id\x18\x02 \x01(\tR\x05keyId\"\x16\n" +
 	"\x14RevokeAppKeyResponse\"'\n" +
 	"\x0eGetPushRequest\x12\x15\n" +
-	"\x06app_id\x18\x01 \x01(\tR\x05appId\"\xb0\x03\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\"\xf4\x03\n" +
 	"\fPushSettings\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12E\n" +
@@ -4948,7 +4971,9 @@ const file_lark_admin_v1_admin_proto_rawDesc = "" +
 	"\fsecret_hints\x18\x04 \x03(\v2,.lark.admin.v1.PushSettings.SecretHintsEntryR\vsecretHints\x12\x18\n" +
 	"\aproblem\x18\x05 \x01(\tR\aproblem\x12;\n" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\x1a;\n" +
+	"updateTime\x12\x18\n" +
+	"\awaiting\x18\a \x01(\bR\awaiting\x12(\n" +
+	"\x10max_wait_seconds\x18\b \x01(\x03R\x0emaxWaitSeconds\x1a;\n" +
 	"\rSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a>\n" +
