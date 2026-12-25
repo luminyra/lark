@@ -37,6 +37,7 @@ import (
 	"github.com/luminyra/srv"
 	"github.com/luminyra/tick"
 	"github.com/luminyra/trans/rest"
+	"github.com/luminyra/trans/rpc/mw"
 	wardsdk "github.com/luminyra/ward/sdk"
 	"github.com/nats-io/nats.go/jetstream"
 )
@@ -205,7 +206,8 @@ func newAPI(c *ioc.Container, transport string) *api.API {
 }
 
 // newServer serves lark.chat.v1.ChatService over gRPC and HTTP/JSON, for
-// callers with ward's access tokens or a gateway's signed identity.
+// callers with ward's access tokens or a gateway's signed identity, over
+// mutual TLS when lark has an identity.
 func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
 	auth := rpc.Auth{Apps: cfg.AppIDs(), Verifier: c.Need[*wardsdk.Verifier]()}
@@ -216,9 +218,19 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		}
 		auth.Admins = admins
 	}
+	id, middleware := c.Need[membership]().identity, rpc.Middleware(auth, logger)
+	var httpMiddleware []func(http.Handler) http.Handler
+	if id != nil {
+		// The calling service, such as the gateway, by its certificate or
+		// service token, apart from the user or app in authorization.
+		middleware = append([]mw.Server{mw.Workload(id.Authenticate)}, middleware...)
+		httpMiddleware = append(httpMiddleware, id.HTTP)
+		lifecycle.Add(srv.Worker("identity", id.Run))
+	}
 	server := rest.NewServer(rest.ServerOptions{
 		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
-		Middleware:      rpc.Middleware(auth, logger),
+		GRPCTLS: id.ServerTLS(), TLSConfig: id.ServerTLS(), HTTPMiddleware: httpMiddleware,
+		Middleware:      middleware,
 		Gateway:         rest.Options{ForwardHeaders: wardsdk.GatewayHeaders},
 		Ready:           lifecycle.ReadyHandler(),
 		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),

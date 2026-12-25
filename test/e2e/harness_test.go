@@ -41,11 +41,13 @@ import (
 	pier "github.com/luminyra/pier/api"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/seal/pass"
+	"github.com/luminyra/seal/workload"
 	wardevent "github.com/luminyra/ward/event"
 	"github.com/nats-io/nats-server/v2/server"
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -104,7 +106,8 @@ type ward struct {
 
 const secretKey = "sk_test"
 
-func startWard(t testing.TB) *ward {
+// startWard serves plain text, or with id the mutual TLS of ward's identity.
+func startWard(t testing.TB, id *workload.Identity) *ward {
 	t.Helper()
 	key, err := seal.GenerateKey("EdDSA")
 	if err != nil {
@@ -118,10 +121,20 @@ func startWard(t testing.TB) *ward {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &ward{t: t, signer: signer, grpc: wardtest.Start(t, map[string]string{secretKey: appID})}
+	var opts []grpc.ServerOption
+	if id != nil {
+		opts = append(opts, grpc.Creds(credentials.NewTLS(id.ServerTLS())))
+	}
+	w := &ward{t: t, signer: signer, grpc: wardtest.Start(t, map[string]string{secretKey: appID}, opts...)}
 	mux := http.NewServeMux()
 	mux.Handle("GET /.well-known/jwks.json", ring.Handler(time.Minute))
-	w.server = httptest.NewServer(mux)
+	w.server = httptest.NewUnstartedServer(mux)
+	if id != nil {
+		w.server.TLS = id.ServerTLS()
+		w.server.StartTLS()
+	} else {
+		w.server.Start()
+	}
 	t.Cleanup(w.server.Close)
 	return w
 }
@@ -234,6 +247,9 @@ type env struct {
 	words      string
 	// adminKeys are the admin keys of app-1 and app-2, by app.
 	adminKeys map[string]string
+	// as is the service whose certificate admin and api call with, nil for
+	// plain text.
+	as *workload.Identity
 }
 
 // settings change the configuration of a test's lark.
@@ -243,7 +259,7 @@ type settings struct {
 	onDelete      string
 	sendRate      int
 	// extra is TOML tables appended to the configuration, such as an events
-	// section.
+	// section. {ward} stands for the URL of ward's keys.
 	extra string
 	// limits is TOML lines appended to the limits table.
 	limits string
@@ -253,6 +269,8 @@ type settings struct {
 	maxMembers int
 	// messages and users are TOML keys added to those tables.
 	messages, users string
+	// ward is ward's identity, with which it then serves mutual TLS.
+	ward *workload.Identity
 }
 
 func start(t testing.TB, s settings) *env {
@@ -278,7 +296,7 @@ func start(t testing.TB, s settings) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, ward: startWard(t), push: newPusher(), secret: hail.NewSecret(), gateway: gateway, log: &logBuffer{}}
+	e := &env{t: t, ward: startWard(t, s.ward), push: newPusher(), secret: hail.NewSecret(), gateway: gateway, log: &logBuffer{}}
 	nc, err := natsgo.Connect(natsURL)
 	if err != nil {
 		t.Fatal(err)
@@ -325,7 +343,7 @@ gateway_secrets = ["%[13]s"]
 
 [ward]
 address = "%[14]s"
-insecure = true
+insecure = %[22]t
 targets_ttl = "1h"
 
 [ward.webhook]
@@ -391,7 +409,7 @@ level = "debug"
 [lifecycle]
 shutdown_timeout = "10s"
 `, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, casktest.URL(t, "LARK_TEST_DATABASE_URL"), natsURL, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
-		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers, s.messages, s.users, s.limits) + s.extra
+		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers, s.messages, s.users, s.limits, s.ward == nil) + strings.ReplaceAll(s.extra, "{ward}", e.ward.server.URL)
 	path := filepath.Join(dir, "lark.toml")
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
@@ -658,7 +676,11 @@ func (e *env) call(user, sid string, command chatv1.Command, in, out proto.Messa
 // or with authorization as it is when app is "".
 func (e *env) admin(app, authorization string) (chatv1.AdminServiceClient, context.Context) {
 	e.t.Helper()
-	conn, err := grpc.NewClient(e.addrs["grpc"].String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	creds := insecure.NewCredentials()
+	if e.as != nil {
+		creds = credentials.NewTLS(e.as.ClientTLS("lark"))
+	}
+	conn, err := grpc.NewClient(e.addrs["grpc"].String(), grpc.WithTransportCredentials(creds))
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -709,7 +731,11 @@ func (e *env) api(user, method, path string, in proto.Message, out proto.Message
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(e.t.Context(), method, "http://"+e.addrs["http"].String()+path, body)
+	scheme := "http://"
+	if e.as != nil {
+		scheme = "https://"
+	}
+	req, err := http.NewRequestWithContext(e.t.Context(), method, scheme+e.addrs["http"].String()+path, body)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -725,7 +751,11 @@ func (e *env) api(user, method, path string, in proto.Message, out proto.Message
 		req.Header.Set("Authorization", "Bearer "+e.ward.token(user, "web-"+user))
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	client := e.as.HTTPClient("lark")
+	if e.as != nil {
+		defer client.CloseIdleConnections()
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		e.t.Fatal(err)
 	}

@@ -215,6 +215,7 @@ func TestValidate(t *testing.T) {
 		"streams":          func(c *Config) { c.Streams.IdleTimeout = 0 },
 		"append rate":      func(c *Config) { c.Streams.AppendRate = 1 },
 		"machine prefix":   func(c *Config) { c.Users.MachinePrefixes = []string{"agent :"} },
+		"insecure ward":    func(c *Config) { c.Identity.Enabled, c.Ward.Insecure = true, true },
 		"node":             func(c *Config) { c.IDs.Node = 1024 },
 		"events prefix":    func(c *Config) { c.Events = eventsOn(); c.Events.SubjectPrefix = "lark.*" },
 		"events stream":    func(c *Config) { c.Events = eventsOn(); c.Events.Stream = "" },

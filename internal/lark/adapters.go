@@ -24,6 +24,7 @@ import (
 	"github.com/luminyra/obs/oteltrans"
 	"github.com/luminyra/obs/telemetry"
 	pier "github.com/luminyra/pier/sdk"
+	"github.com/luminyra/seal/workload"
 	"github.com/luminyra/srv"
 	wardsdk "github.com/luminyra/ward/sdk"
 	natsgo "github.com/nats-io/nats.go"
@@ -158,23 +159,29 @@ func registerAdapters(c *ioc.Container) {
 	// holds the push tokens, read with the apps' secret keys and cached.
 	c.Provide(func(c *ioc.Container) (*wardsdk.Verifier, error) {
 		cfg := c.Need[Config]()
-		v, err := wardsdk.NewVerifier(verifierConfig(cfg))
+		v, err := wardsdk.NewVerifier(verifierConfig(cfg, c.Need[membership]().identity))
 		if err != nil {
 			return nil, srv.UsageError(fmt.Errorf("auth: %w", err))
 		}
 		return v, nil
 	})
 	c.Provide(func(c *ioc.Container) (membership, error) {
-		d, a, err := discovery.Join(c.Need[Config]().Discovery, "lark", nil, c.Need[*slog.Logger]())
+		cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
+		d, a, err := discovery.Join(cfg.Discovery, "lark", nil, logger)
 		if err != nil {
 			return membership{}, srv.UsageError(fmt.Errorf("discovery: %w", err))
 		}
-		return membership{discoverer: d, announcer: a}, nil
+		id, err := workload.New(cfg.Identity, "lark", logger)
+		if err != nil {
+			return membership{}, srv.UsageError(fmt.Errorf("identity: %w", err))
+		}
+		return membership{discoverer: d, announcer: a, identity: id}, nil
 	})
 	c.Provide(func(c *ioc.Container) (*ward.Client, error) {
 		cfg := c.Need[Config]()
 		opts := oteltrans.Client(c.Need[*telemetry.Instruments](), oteltrans.ClientConfig{
 			Name: "ward", Discoverer: c.Need[membership]().discoverer, Timeout: cfg.Ward.Timeout, Metrics: c.Need[*otelresil.Metrics](),
+			Identity: c.Need[membership]().identity,
 		})
 		client, err := ward.Dial(wardsdk.ClientConfig{Address: cfg.Ward.Address, SecretKeys: cfg.SecretKeys(), Insecure: cfg.Ward.Insecure}, opts, cfg.Ward.Timeout)
 		if err != nil {
@@ -207,10 +214,15 @@ func registerAdapters(c *ioc.Container) {
 }
 
 // verifierConfig is what ward's verifier takes of cfg. Without jwks_url, the
-// keys come from <issuer>/.well-known/jwks.json; with it, from jwks_url.
-func verifierConfig(cfg Config) wardsdk.VerifierConfig {
+// keys come from <issuer>/.well-known/jwks.json; with it, from jwks_url. With
+// an identity they come from ward itself, over mutual TLS.
+func verifierConfig(cfg Config, id *workload.Identity) wardsdk.VerifierConfig {
+	jwks := cfg.Auth.JWKS
+	if id != nil {
+		jwks.Client = id.HTTPClient("ward")
+	}
 	return wardsdk.VerifierConfig{
-		Issuer: cfg.Auth.Issuer, Apps: cfg.AppIDs(), JWKSURL: cfg.Auth.JWKSURL, JWKS: cfg.Auth.JWKS, Leeway: cfg.Auth.Leeway,
+		Issuer: cfg.Auth.Issuer, Apps: cfg.AppIDs(), JWKSURL: cfg.Auth.JWKSURL, JWKS: jwks, Leeway: cfg.Auth.Leeway,
 		GatewaySecrets: cfg.Auth.GatewaySecrets,
 	}
 }
@@ -237,10 +249,11 @@ func connect(c NATS, logger *slog.Logger) (*natsgo.Conn, error) {
 	return dovenats.Connect(dovenats.Connection{URL: c.URL, CredsFile: c.CredsFile}, dovenats.ConnectOptions{Name: "lark", Logger: logger})
 }
 
-// membership is lark's place in service discovery: the discoverer of the
+// membership is lark's place among the services: the discoverer of the
 // disc:/// addresses it calls, and the announcer of its own, each nil
-// without discovery.
+// without discovery, and its identity, nil without one.
 type membership struct {
 	discoverer disc.Discoverer
 	announcer  *disc.Announcer
+	identity   *workload.Identity
 }
