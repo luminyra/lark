@@ -15,7 +15,9 @@ option go_package = "github.com/luminyra/lark/api/gen/go/lark/admin/v1;adminv1";
 // keys, a gateway's signed identities and users of the apps do not work here.
 // An operator with one of console.viewer_roles may read; one with one of
 // console.admin_roles may also make changes, each with a reason, and open the
-// messages of a report. Each change, and each opening, is recorded in the
+// messages of a report; and one with one of console.settings_roles may also
+// change which apps lark serves and how, and make keys for their backends.
+// Neither of the two includes the other. Each change, and each opening, is recorded in the
 // audit log in the transaction that makes it.
 //
 // No method reads the messages of a conversation. The only ones that an
@@ -31,9 +33,126 @@ service AdminService {
     option (trans.v1.access) = {};
   }
 
-  // ListApps lists the apps of lark's configuration, all of them.
+  // ListApps lists the apps that lark serves, those that are turned off among
+  // them.
   rpc ListApps(ListAppsRequest) returns (ListAppsResponse) {
     option (google.api.http) = {get: "/v1/admin/apps"};
+    option (trans.v1.access) = {};
+  }
+
+  // GetApp returns the settings of an app. Of its key at ward it tells only how
+  // it ends.
+  rpc GetApp(GetAppRequest) returns (AppSettings) {
+    option (google.api.http) = {get: "/v1/admin/apps/{app_id}"};
+    option (trans.v1.access) = {};
+  }
+
+  // CreateApp adds an app of ward to those that lark serves, once ward says
+  // that it has it. It starts with the default rules, and without reactions,
+  // reports, a word list and push notifications. Needs one of console.settings_roles.
+  rpc CreateApp(CreateAppRequest) returns (AppSettings) {
+    option (google.api.http) = {
+      post: "/v1/admin/apps"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // UpdateApp replaces the settings of an app, which hold for every replica
+  // within about a second. Needs one of console.settings_roles.
+  rpc UpdateApp(UpdateAppRequest) returns (AppSettings) {
+    option (google.api.http) = {
+      put: "/v1/admin/apps/{app_id}"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // SetWardKey sets the app's secret key at ward, with which lark reads the
+  // users' push tokens, and "lark user delete" asks who was deleted, once ward
+  // says that it is one of the app's. An empty one removes it. Needs one of console.settings_roles.
+  rpc SetWardKey(SetWardKeyRequest) returns (AppSettings) {
+    option (google.api.http) = {
+      post: "/v1/admin/apps/{app_id}:setWardKey"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // DeleteApp deletes an app that has never been used, with its keys, push
+  // settings and word list. One that has fails with LARK_APP_IN_USE, and can be
+  // turned off. Needs one of console.settings_roles.
+  rpc DeleteApp(DeleteAppRequest) returns (DeleteAppResponse) {
+    option (google.api.http) = {delete: "/v1/admin/apps/{app_id}"};
+    option (trans.v1.access) = {};
+  }
+
+  // ListAppKeys lists the keys of an app's backends, without the keys
+  // themselves.
+  rpc ListAppKeys(ListAppKeysRequest) returns (ListAppKeysResponse) {
+    option (google.api.http) = {get: "/v1/admin/apps/{app_id}/keys"};
+    option (trans.v1.access) = {};
+  }
+
+  // CreateAppKey makes a key for the app's backends, which call
+  // lark.chat.v1.AdminService with it. The answer has the key, which is shown
+  // this once. Needs one of console.settings_roles.
+  rpc CreateAppKey(CreateAppKeyRequest) returns (CreateAppKeyResponse) {
+    option (google.api.http) = {
+      post: "/v1/admin/apps/{app_id}/keys"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // RevokeAppKey deletes a key, which stops working within about a second.
+  // Needs one of console.settings_roles.
+  rpc RevokeAppKey(RevokeAppKeyRequest) returns (RevokeAppKeyResponse) {
+    option (google.api.http) = {delete: "/v1/admin/apps/{app_id}/keys/{key_id}"};
+    option (trans.v1.access) = {};
+  }
+
+  // GetPush returns with which push services the app's notifications are sent.
+  // Of the secrets it tells only which there are, and how they end. The
+  // revision is 0 when push is not set up.
+  rpc GetPush(GetPushRequest) returns (PushSettings) {
+    option (google.api.http) = {get: "/v1/admin/apps/{app_id}/push"};
+    option (trans.v1.access) = {};
+  }
+
+  // SavePush sets up the push services of an app or replaces their settings.
+  // An address in an internal network fails with LARK_INTERNAL_ADDRESS, unless
+  // push.allow_networks lists it. Needs one of console.settings_roles.
+  rpc SavePush(SavePushRequest) returns (PushSettings) {
+    option (google.api.http) = {
+      put: "/v1/admin/apps/{app_id}/push"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // DeletePush deletes the push settings of an app, whose notifications are
+  // dropped from then on. Needs one of console.settings_roles.
+  rpc DeletePush(DeletePushRequest) returns (DeletePushResponse) {
+    option (google.api.http) = {delete: "/v1/admin/apps/{app_id}/push"};
+    option (trans.v1.access) = {};
+  }
+
+  // GetWordList returns the words that the app's texts are checked against.
+  // The revision is 0 when none was ever saved.
+  rpc GetWordList(GetWordListRequest) returns (WordList) {
+    option (google.api.http) = {get: "/v1/admin/apps/{app_id}/wordList"};
+    option (trans.v1.access) = {};
+  }
+
+  // SaveWordList replaces the words that the app's texts are checked against,
+  // and what happens to a text that has one. It holds for texts written from
+  // then on. Needs one of console.settings_roles.
+  rpc SaveWordList(SaveWordListRequest) returns (WordList) {
+    option (google.api.http) = {
+      put: "/v1/admin/apps/{app_id}/wordList"
+      body: "*"
+    };
     option (trans.v1.access) = {};
   }
 
@@ -184,8 +303,11 @@ message Operator {
   string user_id = 1;
   // Their username or email address, when the token carries one.
   string name = 2;
-  // Whether they may make changes and open the messages of reports.
+  // Whether they may act on groups, members and reports, and open the messages
+  // of reports.
   bool admin = 3;
+  // Whether they may change the apps and their settings.
+  bool settings = 4;
 }
 
 message ListAppsRequest {}
@@ -197,12 +319,256 @@ message ListAppsResponse {
 // App is one of the apps that lark serves.
 message App {
   string app_id = 1;
-  // What the configuration calls it; its ID when that says nothing.
+  // What ward calls it; its ID while ward does not say.
   string name = 2;
   // Whether its users can report messages now.
   bool reports = 3;
   // The kinds of report that they choose from.
   repeated string report_kinds = 4;
+  // The app's icon at ward, a PNG image 128 pixels wide, or empty.
+  string icon_url = 5;
+  // Whether its backends and users may call. What there is of an app that is
+  // turned off stays.
+  bool enabled = 6;
+  // Why its settings cannot be used as they are stored, empty when they can.
+  // Saving them again repairs them.
+  string problem = 7;
+  // With a problem, whether lark has none from before to go on with either,
+  // and does not serve the app.
+  bool stopped = 8;
+}
+
+// AppSettings is how lark serves an app. With a problem, they are those that
+// are in use in place of the stored ones.
+message AppSettings {
+  App app = 1;
+  // Grows with each change, and also when the app is deleted and added again.
+  // Give it to UpdateApp.
+  int64 revision = 2;
+  AppRules rules = 3;
+  // The end of the app's secret key at ward, empty without one.
+  string ward_key_hint = 4;
+  // Why that key cannot be used, empty when it can.
+  string ward_key_problem = 5;
+  google.protobuf.Timestamp create_time = 6;
+  google.protobuf.Timestamp update_time = 7;
+}
+
+// AppRules are what operators decide for an app.
+message AppRules {
+  // Whether two users talk directly only once the app's backend allowed it,
+  // with SetDirectAccess. Off, they may unless it denied it.
+  bool restricted_direct_access = 1;
+  // Whether the other user of a direct conversation hears how far one read.
+  bool direct_read_receipts = 2;
+  // Whether the members of a group do, up to delivery.full_push_limit of them.
+  bool group_read_receipts = 3;
+  // Who adds members to groups.
+  GroupAdditions group_additions = 4;
+  // Whether members who are not admins may mention everyone in a group.
+  bool members_can_mention_all = 5;
+  // The most members of a group, at least 2.
+  int32 max_group_members = 6;
+  // Whether a message may mention only members of its conversation.
+  bool strict_mentions = 7;
+  // How long after sending a sender may recall a message, and edit a text. Zero
+  // is always.
+  int64 recall_window_seconds = 8;
+  int64 edit_window_seconds = 9;
+  // Whether a group's owner and admins may recall any message, at any time.
+  bool moderators_recall = 10;
+  // The emoji that members put on messages.
+  ReactionRules reactions = 11;
+  // Whether users may report messages to the operators.
+  bool reports_enabled = 12;
+  // What they choose from, each of lower case letters, digits, _ and -, such as
+  // spam; at most 30.
+  repeated string report_kinds = 13;
+  // How long the copies of the messages, and the reporter's note, are kept
+  // after a report is settled. A shorter time also deletes the copies of the
+  // reports that were settled before.
+  int64 report_copy_retention_seconds = 14;
+  // Whether push notifications say neither who wrote nor what.
+  bool hide_previews = 15;
+}
+
+// GroupAdditions is who adds members to groups. The app's backend always may.
+enum GroupAdditions {
+  GROUP_ADDITIONS_UNSPECIFIED = 0;
+  // Every member of the group.
+  GROUP_ADDITIONS_MEMBERS = 1;
+  // Its owner and admins.
+  GROUP_ADDITIONS_ADMINS = 2;
+  // The backend alone: users create groups without members.
+  GROUP_ADDITIONS_BACKEND = 3;
+}
+
+// ReactionRules are the rules of the emoji on messages.
+message ReactionRules {
+  bool enabled = 1;
+  // The most emoji of one member on one message, and the most different ones
+  // on it; 1 to 1000 each.
+  int32 max_per_user = 2;
+  int32 max_emojis = 3;
+}
+
+message GetAppRequest {
+  string app_id = 1;
+}
+
+message CreateAppRequest {
+  // The app's ID at ward, the aud of its access tokens.
+  string app_id = 1;
+}
+
+message UpdateAppRequest {
+  string app_id = 1;
+  // The revision that was read. LARK_SETTINGS_CHANGED when somebody changed
+  // the app since.
+  int64 revision = 2;
+  // An app that is turned off refuses its backends and users, and sends
+  // them no notifications. What lark keeps of it stays, and goes with its users.
+  bool enabled = 3;
+  // All rules. What is left out is off or zero.
+  AppRules rules = 4;
+}
+
+message SetWardKeyRequest {
+  string app_id = 1;
+  // One of the app's secret keys at ward. With an rk_ key, which only reads,
+  // lark cannot tell ward of push tokens that no longer work. Empty removes the one there is.
+  string key = 2;
+}
+
+message DeleteAppRequest {
+  string app_id = 1;
+}
+
+message DeleteAppResponse {}
+
+message ListAppKeysRequest {
+  string app_id = 1;
+}
+
+message ListAppKeysResponse {
+  // The oldest first.
+  repeated AppKey keys = 1;
+}
+
+// AppKey is what lark knows of a key of an app's backends.
+message AppKey {
+  string key_id = 1;
+  string name = 2;
+  // The end of the key.
+  string hint = 3;
+  google.protobuf.Timestamp create_time = 4;
+  // The ward user ID of who made it, or import.
+  string created_by = 5;
+}
+
+message CreateAppKeyRequest {
+  string app_id = 1;
+  // Such as what uses it.
+  string name = 2;
+}
+
+message CreateAppKeyResponse {
+  AppKey key = 1;
+  // The key itself.
+  string secret = 2;
+}
+
+message RevokeAppKeyRequest {
+  string app_id = 1;
+  string key_id = 2;
+}
+
+message RevokeAppKeyResponse {}
+
+message GetPushRequest {
+  string app_id = 1;
+}
+
+// PushSettings is with which push services the notifications of an app are
+// sent, each optional: apns and apns_sandbox, which take the tokens that ward
+// has of development builds, with the settings key_id, team_id, topic and the
+// secret key; fcm with the secret credentials, the JSON of a service account; and wns with tenant_id,
+// client_id and the secret client_secret. A setting is named by its service and
+// itself, such as apns.topic. An endpoint of a service may be set too: its
+// secrets have to be entered again when that changes. Reading the tokens needs
+// the app's key at ward.
+message PushSettings {
+  bool enabled = 1;
+  // Grows with each change, and also when the settings are deleted and set up
+  // again. Give it to SavePush.
+  int64 revision = 2;
+  map<string, string> settings = 3;
+  // The secrets that are set, by name, each with what may be shown of it: how
+  // it ends.
+  map<string, string> secret_hints = 4;
+  // Why the stored settings are not in use, empty when they are. Those from
+  // before are in use, or, without any, the notifications are dropped.
+  string problem = 5;
+  google.protobuf.Timestamp update_time = 6;
+}
+
+message SavePushRequest {
+  string app_id = 1;
+  // The revision that was read. LARK_SETTINGS_CHANGED when somebody changed
+  // the settings since.
+  int64 revision = 2;
+  // Turned off, notifications are dropped. The settings stay.
+  bool enabled = 3;
+  // All settings that are no secret. Those left out are not set.
+  map<string, string> settings = 4;
+  // The secrets that are new.
+  map<string, string> secrets = 5;
+  // The names of the secrets that stay as they are; any other is dropped.
+  repeated string keep_secrets = 6;
+}
+
+message DeletePushRequest {
+  string app_id = 1;
+}
+
+message DeletePushResponse {}
+
+message GetWordListRequest {
+  string app_id = 1;
+}
+
+// WordListMode is what happens to a text that has one of the words.
+enum WordListMode {
+  WORD_LIST_MODE_UNSPECIFIED = 0;
+  // Nothing.
+  WORD_LIST_MODE_OFF = 1;
+  // The words are replaced with asterisks.
+  WORD_LIST_MODE_MASK = 2;
+  // The text is refused with LARK_CONTENT_REJECTED.
+  WORD_LIST_MODE_REJECT = 3;
+}
+
+// WordList is the words that an app's texts are checked against.
+message WordList {
+  WordListMode mode = 1;
+  // One word to a line, in the text format of
+  // https://github.com/luminyra/comb; at most 1 MiB.
+  string words = 2;
+  // Grows with each change. Give it to SaveWordList.
+  int64 revision = 3;
+  // Why the stored list is not in use, empty when it is. The one from before is
+  // in use, or, without one, the app's texts are refused.
+  string problem = 4;
+  google.protobuf.Timestamp update_time = 5;
+}
+
+message SaveWordListRequest {
+  string app_id = 1;
+  // The revision that was read. LARK_SETTINGS_CHANGED when somebody changed
+  // the list since.
+  int64 revision = 2;
+  WordListMode mode = 3;
+  string words = 4;
 }
 
 // Person is a user of an app, or an agent.
@@ -561,7 +927,7 @@ message ListAuditEventsRequest {
   string actor_id = 4;
   // Such as report.open.
   string action = 5;
-  // group or report, and the ID of one.
+  // group, report, app, key, push or filter, and the ID of one.
   string resource_type = 6;
   string resource_id = 7;
   google.protobuf.Timestamp since = 8;
@@ -583,14 +949,16 @@ message AuditEvent {
   string actor_id = 4;
   // group.silence, group.unsilence, group.disband, member.silence,
   // member.unsilence, member.remove, message.recall, report.open or
-  // report.settle.
+  // report.settle; or, of the settings, app.create, app.update, app.ward_key,
+  // app.delete, key.create, key.revoke, push.save, push.delete or filter.save.
   string action = 5;
-  // group, for changes to its members too, or report.
+  // group, for changes to its members too, report, app, key, push or filter.
   string resource_type = 6;
   string resource_id = 7;
-  // Why, as the operator gave it.
+  // Why, as the operator gave it. Changes of settings have none.
   string reason = 8;
-  // Details, such as user, the member who was silenced.
+  // Details, such as user, the member who was silenced, or fields, the names of
+  // the settings that were changed, never their values.
   map<string, string> attributes = 9;
   string client_ip = 10;
 }

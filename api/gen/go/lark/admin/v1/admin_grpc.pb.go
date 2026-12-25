@@ -21,6 +21,19 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	AdminService_GetOperator_FullMethodName           = "/lark.admin.v1.AdminService/GetOperator"
 	AdminService_ListApps_FullMethodName              = "/lark.admin.v1.AdminService/ListApps"
+	AdminService_GetApp_FullMethodName                = "/lark.admin.v1.AdminService/GetApp"
+	AdminService_CreateApp_FullMethodName             = "/lark.admin.v1.AdminService/CreateApp"
+	AdminService_UpdateApp_FullMethodName             = "/lark.admin.v1.AdminService/UpdateApp"
+	AdminService_SetWardKey_FullMethodName            = "/lark.admin.v1.AdminService/SetWardKey"
+	AdminService_DeleteApp_FullMethodName             = "/lark.admin.v1.AdminService/DeleteApp"
+	AdminService_ListAppKeys_FullMethodName           = "/lark.admin.v1.AdminService/ListAppKeys"
+	AdminService_CreateAppKey_FullMethodName          = "/lark.admin.v1.AdminService/CreateAppKey"
+	AdminService_RevokeAppKey_FullMethodName          = "/lark.admin.v1.AdminService/RevokeAppKey"
+	AdminService_GetPush_FullMethodName               = "/lark.admin.v1.AdminService/GetPush"
+	AdminService_SavePush_FullMethodName              = "/lark.admin.v1.AdminService/SavePush"
+	AdminService_DeletePush_FullMethodName            = "/lark.admin.v1.AdminService/DeletePush"
+	AdminService_GetWordList_FullMethodName           = "/lark.admin.v1.AdminService/GetWordList"
+	AdminService_SaveWordList_FullMethodName          = "/lark.admin.v1.AdminService/SaveWordList"
 	AdminService_GetOverview_FullMethodName           = "/lark.admin.v1.AdminService/GetOverview"
 	AdminService_ListGroups_FullMethodName            = "/lark.admin.v1.AdminService/ListGroups"
 	AdminService_GetGroup_FullMethodName              = "/lark.admin.v1.AdminService/GetGroup"
@@ -49,7 +62,9 @@ const (
 // keys, a gateway's signed identities and users of the apps do not work here.
 // An operator with one of console.viewer_roles may read; one with one of
 // console.admin_roles may also make changes, each with a reason, and open the
-// messages of a report. Each change, and each opening, is recorded in the
+// messages of a report; and one with one of console.settings_roles may also
+// change which apps lark serves and how, and make keys for their backends.
+// Neither of the two includes the other. Each change, and each opening, is recorded in the
 // audit log in the transaction that makes it.
 //
 // No method reads the messages of a conversation. The only ones that an
@@ -61,8 +76,55 @@ const (
 type AdminServiceClient interface {
 	// GetOperator returns who is calling and what they may do.
 	GetOperator(ctx context.Context, in *GetOperatorRequest, opts ...grpc.CallOption) (*Operator, error)
-	// ListApps lists the apps of lark's configuration, all of them.
+	// ListApps lists the apps that lark serves, those that are turned off among
+	// them.
 	ListApps(ctx context.Context, in *ListAppsRequest, opts ...grpc.CallOption) (*ListAppsResponse, error)
+	// GetApp returns the settings of an app. Of its key at ward it tells only how
+	// it ends.
+	GetApp(ctx context.Context, in *GetAppRequest, opts ...grpc.CallOption) (*AppSettings, error)
+	// CreateApp adds an app of ward to those that lark serves, once ward says
+	// that it has it. It starts with the default rules, and without reactions,
+	// reports, a word list and push notifications. Needs one of console.settings_roles.
+	CreateApp(ctx context.Context, in *CreateAppRequest, opts ...grpc.CallOption) (*AppSettings, error)
+	// UpdateApp replaces the settings of an app, which hold for every replica
+	// within about a second. Needs one of console.settings_roles.
+	UpdateApp(ctx context.Context, in *UpdateAppRequest, opts ...grpc.CallOption) (*AppSettings, error)
+	// SetWardKey sets the app's secret key at ward, with which lark reads the
+	// users' push tokens, and "lark user delete" asks who was deleted, once ward
+	// says that it is one of the app's. An empty one removes it. Needs one of console.settings_roles.
+	SetWardKey(ctx context.Context, in *SetWardKeyRequest, opts ...grpc.CallOption) (*AppSettings, error)
+	// DeleteApp deletes an app that has never been used, with its keys, push
+	// settings and word list. One that has fails with LARK_APP_IN_USE, and can be
+	// turned off. Needs one of console.settings_roles.
+	DeleteApp(ctx context.Context, in *DeleteAppRequest, opts ...grpc.CallOption) (*DeleteAppResponse, error)
+	// ListAppKeys lists the keys of an app's backends, without the keys
+	// themselves.
+	ListAppKeys(ctx context.Context, in *ListAppKeysRequest, opts ...grpc.CallOption) (*ListAppKeysResponse, error)
+	// CreateAppKey makes a key for the app's backends, which call
+	// lark.chat.v1.AdminService with it. The answer has the key, which is shown
+	// this once. Needs one of console.settings_roles.
+	CreateAppKey(ctx context.Context, in *CreateAppKeyRequest, opts ...grpc.CallOption) (*CreateAppKeyResponse, error)
+	// RevokeAppKey deletes a key, which stops working within about a second.
+	// Needs one of console.settings_roles.
+	RevokeAppKey(ctx context.Context, in *RevokeAppKeyRequest, opts ...grpc.CallOption) (*RevokeAppKeyResponse, error)
+	// GetPush returns with which push services the app's notifications are sent.
+	// Of the secrets it tells only which there are, and how they end. The
+	// revision is 0 when push is not set up.
+	GetPush(ctx context.Context, in *GetPushRequest, opts ...grpc.CallOption) (*PushSettings, error)
+	// SavePush sets up the push services of an app or replaces their settings.
+	// An address in an internal network fails with LARK_INTERNAL_ADDRESS, unless
+	// push.allow_networks lists it. Needs one of console.settings_roles.
+	SavePush(ctx context.Context, in *SavePushRequest, opts ...grpc.CallOption) (*PushSettings, error)
+	// DeletePush deletes the push settings of an app, whose notifications are
+	// dropped from then on. Needs one of console.settings_roles.
+	DeletePush(ctx context.Context, in *DeletePushRequest, opts ...grpc.CallOption) (*DeletePushResponse, error)
+	// GetWordList returns the words that the app's texts are checked against.
+	// The revision is 0 when none was ever saved.
+	GetWordList(ctx context.Context, in *GetWordListRequest, opts ...grpc.CallOption) (*WordList, error)
+	// SaveWordList replaces the words that the app's texts are checked against,
+	// and what happens to a text that has one. It holds for texts written from
+	// then on. Needs one of console.settings_roles.
+	SaveWordList(ctx context.Context, in *SaveWordListRequest, opts ...grpc.CallOption) (*WordList, error)
 	// GetOverview counts an app's groups and open reports, and its messages of
 	// each of the last 30 days.
 	GetOverview(ctx context.Context, in *GetOverviewRequest, opts ...grpc.CallOption) (*Overview, error)
@@ -140,6 +202,136 @@ func (c *adminServiceClient) ListApps(ctx context.Context, in *ListAppsRequest, 
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListAppsResponse)
 	err := c.cc.Invoke(ctx, AdminService_ListApps_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) GetApp(ctx context.Context, in *GetAppRequest, opts ...grpc.CallOption) (*AppSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AppSettings)
+	err := c.cc.Invoke(ctx, AdminService_GetApp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) CreateApp(ctx context.Context, in *CreateAppRequest, opts ...grpc.CallOption) (*AppSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AppSettings)
+	err := c.cc.Invoke(ctx, AdminService_CreateApp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) UpdateApp(ctx context.Context, in *UpdateAppRequest, opts ...grpc.CallOption) (*AppSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AppSettings)
+	err := c.cc.Invoke(ctx, AdminService_UpdateApp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) SetWardKey(ctx context.Context, in *SetWardKeyRequest, opts ...grpc.CallOption) (*AppSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AppSettings)
+	err := c.cc.Invoke(ctx, AdminService_SetWardKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) DeleteApp(ctx context.Context, in *DeleteAppRequest, opts ...grpc.CallOption) (*DeleteAppResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteAppResponse)
+	err := c.cc.Invoke(ctx, AdminService_DeleteApp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) ListAppKeys(ctx context.Context, in *ListAppKeysRequest, opts ...grpc.CallOption) (*ListAppKeysResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListAppKeysResponse)
+	err := c.cc.Invoke(ctx, AdminService_ListAppKeys_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) CreateAppKey(ctx context.Context, in *CreateAppKeyRequest, opts ...grpc.CallOption) (*CreateAppKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateAppKeyResponse)
+	err := c.cc.Invoke(ctx, AdminService_CreateAppKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) RevokeAppKey(ctx context.Context, in *RevokeAppKeyRequest, opts ...grpc.CallOption) (*RevokeAppKeyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevokeAppKeyResponse)
+	err := c.cc.Invoke(ctx, AdminService_RevokeAppKey_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) GetPush(ctx context.Context, in *GetPushRequest, opts ...grpc.CallOption) (*PushSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PushSettings)
+	err := c.cc.Invoke(ctx, AdminService_GetPush_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) SavePush(ctx context.Context, in *SavePushRequest, opts ...grpc.CallOption) (*PushSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PushSettings)
+	err := c.cc.Invoke(ctx, AdminService_SavePush_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) DeletePush(ctx context.Context, in *DeletePushRequest, opts ...grpc.CallOption) (*DeletePushResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeletePushResponse)
+	err := c.cc.Invoke(ctx, AdminService_DeletePush_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) GetWordList(ctx context.Context, in *GetWordListRequest, opts ...grpc.CallOption) (*WordList, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WordList)
+	err := c.cc.Invoke(ctx, AdminService_GetWordList_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *adminServiceClient) SaveWordList(ctx context.Context, in *SaveWordListRequest, opts ...grpc.CallOption) (*WordList, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WordList)
+	err := c.cc.Invoke(ctx, AdminService_SaveWordList_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +508,9 @@ func (c *adminServiceClient) ListAuditEvents(ctx context.Context, in *ListAuditE
 // keys, a gateway's signed identities and users of the apps do not work here.
 // An operator with one of console.viewer_roles may read; one with one of
 // console.admin_roles may also make changes, each with a reason, and open the
-// messages of a report. Each change, and each opening, is recorded in the
+// messages of a report; and one with one of console.settings_roles may also
+// change which apps lark serves and how, and make keys for their backends.
+// Neither of the two includes the other. Each change, and each opening, is recorded in the
 // audit log in the transaction that makes it.
 //
 // No method reads the messages of a conversation. The only ones that an
@@ -328,8 +522,55 @@ func (c *adminServiceClient) ListAuditEvents(ctx context.Context, in *ListAuditE
 type AdminServiceServer interface {
 	// GetOperator returns who is calling and what they may do.
 	GetOperator(context.Context, *GetOperatorRequest) (*Operator, error)
-	// ListApps lists the apps of lark's configuration, all of them.
+	// ListApps lists the apps that lark serves, those that are turned off among
+	// them.
 	ListApps(context.Context, *ListAppsRequest) (*ListAppsResponse, error)
+	// GetApp returns the settings of an app. Of its key at ward it tells only how
+	// it ends.
+	GetApp(context.Context, *GetAppRequest) (*AppSettings, error)
+	// CreateApp adds an app of ward to those that lark serves, once ward says
+	// that it has it. It starts with the default rules, and without reactions,
+	// reports, a word list and push notifications. Needs one of console.settings_roles.
+	CreateApp(context.Context, *CreateAppRequest) (*AppSettings, error)
+	// UpdateApp replaces the settings of an app, which hold for every replica
+	// within about a second. Needs one of console.settings_roles.
+	UpdateApp(context.Context, *UpdateAppRequest) (*AppSettings, error)
+	// SetWardKey sets the app's secret key at ward, with which lark reads the
+	// users' push tokens, and "lark user delete" asks who was deleted, once ward
+	// says that it is one of the app's. An empty one removes it. Needs one of console.settings_roles.
+	SetWardKey(context.Context, *SetWardKeyRequest) (*AppSettings, error)
+	// DeleteApp deletes an app that has never been used, with its keys, push
+	// settings and word list. One that has fails with LARK_APP_IN_USE, and can be
+	// turned off. Needs one of console.settings_roles.
+	DeleteApp(context.Context, *DeleteAppRequest) (*DeleteAppResponse, error)
+	// ListAppKeys lists the keys of an app's backends, without the keys
+	// themselves.
+	ListAppKeys(context.Context, *ListAppKeysRequest) (*ListAppKeysResponse, error)
+	// CreateAppKey makes a key for the app's backends, which call
+	// lark.chat.v1.AdminService with it. The answer has the key, which is shown
+	// this once. Needs one of console.settings_roles.
+	CreateAppKey(context.Context, *CreateAppKeyRequest) (*CreateAppKeyResponse, error)
+	// RevokeAppKey deletes a key, which stops working within about a second.
+	// Needs one of console.settings_roles.
+	RevokeAppKey(context.Context, *RevokeAppKeyRequest) (*RevokeAppKeyResponse, error)
+	// GetPush returns with which push services the app's notifications are sent.
+	// Of the secrets it tells only which there are, and how they end. The
+	// revision is 0 when push is not set up.
+	GetPush(context.Context, *GetPushRequest) (*PushSettings, error)
+	// SavePush sets up the push services of an app or replaces their settings.
+	// An address in an internal network fails with LARK_INTERNAL_ADDRESS, unless
+	// push.allow_networks lists it. Needs one of console.settings_roles.
+	SavePush(context.Context, *SavePushRequest) (*PushSettings, error)
+	// DeletePush deletes the push settings of an app, whose notifications are
+	// dropped from then on. Needs one of console.settings_roles.
+	DeletePush(context.Context, *DeletePushRequest) (*DeletePushResponse, error)
+	// GetWordList returns the words that the app's texts are checked against.
+	// The revision is 0 when none was ever saved.
+	GetWordList(context.Context, *GetWordListRequest) (*WordList, error)
+	// SaveWordList replaces the words that the app's texts are checked against,
+	// and what happens to a text that has one. It holds for texts written from
+	// then on. Needs one of console.settings_roles.
+	SaveWordList(context.Context, *SaveWordListRequest) (*WordList, error)
 	// GetOverview counts an app's groups and open reports, and its messages of
 	// each of the last 30 days.
 	GetOverview(context.Context, *GetOverviewRequest) (*Overview, error)
@@ -398,6 +639,45 @@ func (UnimplementedAdminServiceServer) GetOperator(context.Context, *GetOperator
 }
 func (UnimplementedAdminServiceServer) ListApps(context.Context, *ListAppsRequest) (*ListAppsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListApps not implemented")
+}
+func (UnimplementedAdminServiceServer) GetApp(context.Context, *GetAppRequest) (*AppSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetApp not implemented")
+}
+func (UnimplementedAdminServiceServer) CreateApp(context.Context, *CreateAppRequest) (*AppSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateApp not implemented")
+}
+func (UnimplementedAdminServiceServer) UpdateApp(context.Context, *UpdateAppRequest) (*AppSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateApp not implemented")
+}
+func (UnimplementedAdminServiceServer) SetWardKey(context.Context, *SetWardKeyRequest) (*AppSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetWardKey not implemented")
+}
+func (UnimplementedAdminServiceServer) DeleteApp(context.Context, *DeleteAppRequest) (*DeleteAppResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteApp not implemented")
+}
+func (UnimplementedAdminServiceServer) ListAppKeys(context.Context, *ListAppKeysRequest) (*ListAppKeysResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListAppKeys not implemented")
+}
+func (UnimplementedAdminServiceServer) CreateAppKey(context.Context, *CreateAppKeyRequest) (*CreateAppKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateAppKey not implemented")
+}
+func (UnimplementedAdminServiceServer) RevokeAppKey(context.Context, *RevokeAppKeyRequest) (*RevokeAppKeyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RevokeAppKey not implemented")
+}
+func (UnimplementedAdminServiceServer) GetPush(context.Context, *GetPushRequest) (*PushSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetPush not implemented")
+}
+func (UnimplementedAdminServiceServer) SavePush(context.Context, *SavePushRequest) (*PushSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SavePush not implemented")
+}
+func (UnimplementedAdminServiceServer) DeletePush(context.Context, *DeletePushRequest) (*DeletePushResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeletePush not implemented")
+}
+func (UnimplementedAdminServiceServer) GetWordList(context.Context, *GetWordListRequest) (*WordList, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetWordList not implemented")
+}
+func (UnimplementedAdminServiceServer) SaveWordList(context.Context, *SaveWordListRequest) (*WordList, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SaveWordList not implemented")
 }
 func (UnimplementedAdminServiceServer) GetOverview(context.Context, *GetOverviewRequest) (*Overview, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetOverview not implemented")
@@ -500,6 +780,240 @@ func _AdminService_ListApps_Handler(srv interface{}, ctx context.Context, dec fu
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AdminServiceServer).ListApps(ctx, req.(*ListAppsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_GetApp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAppRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).GetApp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_GetApp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).GetApp(ctx, req.(*GetAppRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_CreateApp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateAppRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).CreateApp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_CreateApp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).CreateApp(ctx, req.(*CreateAppRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_UpdateApp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateAppRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).UpdateApp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_UpdateApp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).UpdateApp(ctx, req.(*UpdateAppRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_SetWardKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetWardKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).SetWardKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_SetWardKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).SetWardKey(ctx, req.(*SetWardKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_DeleteApp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteAppRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).DeleteApp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_DeleteApp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).DeleteApp(ctx, req.(*DeleteAppRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_ListAppKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAppKeysRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).ListAppKeys(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_ListAppKeys_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).ListAppKeys(ctx, req.(*ListAppKeysRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_CreateAppKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateAppKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).CreateAppKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_CreateAppKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).CreateAppKey(ctx, req.(*CreateAppKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_RevokeAppKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeAppKeyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).RevokeAppKey(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_RevokeAppKey_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).RevokeAppKey(ctx, req.(*RevokeAppKeyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_GetPush_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPushRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).GetPush(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_GetPush_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).GetPush(ctx, req.(*GetPushRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_SavePush_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SavePushRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).SavePush(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_SavePush_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).SavePush(ctx, req.(*SavePushRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_DeletePush_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeletePushRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).DeletePush(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_DeletePush_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).DeletePush(ctx, req.(*DeletePushRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_GetWordList_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetWordListRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).GetWordList(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_GetWordList_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).GetWordList(ctx, req.(*GetWordListRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AdminService_SaveWordList_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SaveWordListRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AdminServiceServer).SaveWordList(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AdminService_SaveWordList_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AdminServiceServer).SaveWordList(ctx, req.(*SaveWordListRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -806,6 +1320,58 @@ var AdminService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListApps",
 			Handler:    _AdminService_ListApps_Handler,
+		},
+		{
+			MethodName: "GetApp",
+			Handler:    _AdminService_GetApp_Handler,
+		},
+		{
+			MethodName: "CreateApp",
+			Handler:    _AdminService_CreateApp_Handler,
+		},
+		{
+			MethodName: "UpdateApp",
+			Handler:    _AdminService_UpdateApp_Handler,
+		},
+		{
+			MethodName: "SetWardKey",
+			Handler:    _AdminService_SetWardKey_Handler,
+		},
+		{
+			MethodName: "DeleteApp",
+			Handler:    _AdminService_DeleteApp_Handler,
+		},
+		{
+			MethodName: "ListAppKeys",
+			Handler:    _AdminService_ListAppKeys_Handler,
+		},
+		{
+			MethodName: "CreateAppKey",
+			Handler:    _AdminService_CreateAppKey_Handler,
+		},
+		{
+			MethodName: "RevokeAppKey",
+			Handler:    _AdminService_RevokeAppKey_Handler,
+		},
+		{
+			MethodName: "GetPush",
+			Handler:    _AdminService_GetPush_Handler,
+		},
+		{
+			MethodName: "SavePush",
+			Handler:    _AdminService_SavePush_Handler,
+		},
+		{
+			MethodName: "DeletePush",
+			Handler:    _AdminService_DeletePush_Handler,
+		},
+		{
+			MethodName: "GetWordList",
+			Handler:    _AdminService_GetWordList_Handler,
+		},
+		{
+			MethodName: "SaveWordList",
+			Handler:    _AdminService_SaveWordList_Handler,
 		},
 		{
 			MethodName: "GetOverview",
