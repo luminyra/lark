@@ -1,0 +1,25 @@
+#!/bin/sh
+# Sourced by the nginx image before it renders its templates: writes
+# config.json, and has the Content-Security-Policy admit ward, lark and where
+# the pictures of reported messages are.
+set -eu
+: "${WARD_ISSUER:?name the issuer of ward, such as https://auth.example.com}"
+: "${LARK_CONSOLE_APP:?name the console app in ward, which is console.app of lark}"
+: "${LARK_SERVER:?name where the HTTP API of lark is, such as https://lark.example.com, or / for the same origin}"
+
+# origin prints the origin of an absolute URL, and nothing for a path.
+origin() { printf '%s' "$1" | sed -nE 's#^(https?://[^/]+).*#\1#p'; }
+
+printf '{"issuer":"%s","client_id":"%s","server":"%s","look_domain":"%s"}\n' "$WARD_ISSUER" "$LARK_CONSOLE_APP" "$LARK_SERVER" "${LOOK_DOMAIN:-}" > /usr/share/nginx/html/config.json
+WARD_ORIGIN="$(origin "$WARD_ISSUER")"
+LARK_CONNECT="$WARD_ORIGIN $(origin "$LARK_SERVER")"
+
+# The pictures of reported messages come from the storage. What could end the
+# policy, or loosen it, is refused.
+LARK_IMAGES=
+for at in ${LARK_FILES:-}; do
+    printf '%s' "$at" | grep -Eq '^https?://[A-Za-z0-9.-]+(:[0-9]+)?/?$' || { echo "LARK_FILES takes origins, such as https://files.example.com, not $at" >&2; exit 1; }
+    LARK_IMAGES="$LARK_IMAGES $(origin "$at")"
+done
+export WARD_ORIGIN LARK_CONNECT LARK_IMAGES
+set +eu
