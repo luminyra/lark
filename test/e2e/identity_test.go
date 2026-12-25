@@ -234,3 +234,60 @@ tokens = { issuer = "` + issuer + `", jwks_url = "{ward}/.well-known/jwks.json",
 		t.Error("HTTP served a certificate that callers does not name")
 	}
 }
+
+// lark reads its certificate and its authorities again while it runs: a
+// platform changes to another authority without a restart, by trusting both,
+// renewing lark, and trusting the next alone.
+func TestIdentityRenewal(t *testing.T) {
+	p, next := newPlatform(t), newPlatform(t)
+	e := start(t, settings{ward: p.identity("ward"), extra: p.section("callers = [\"quay\"]\nreload_interval = \"100ms\"\n")})
+	files := p.config("quay")
+	both := x509.NewCertPool()
+	both.AppendCertsFromPEM(p.ca.PEM())
+	both.AppendCertsFromPEM(next.ca.PEM())
+	quay := func(files workload.Config) *tls.Config {
+		pair, err := tls.LoadX509KeyPair(files.CertFile, files.KeyFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The certificate is sent whichever authorities lark asks for.
+		return &tls.Config{RootCAs: both, ServerName: "lark", GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return &pair, nil }}
+	}
+	refused := func(quay *tls.Config) bool {
+		return refusedHTTP(t, e, &http.Client{Transport: &http.Transport{TLSClientConfig: quay.Clone()}})
+	}
+	replace := func(path string, data []byte) {
+		if err := os.WriteFile(path+".new", data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(path+".new", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, renewed := quay(files), quay(next.config("quay"))
+	if refused(old) || !refused(renewed) {
+		t.Fatal("lark does not trust its own authority alone")
+	}
+
+	replace(files.CAFile, append(p.ca.PEM(), next.ca.PEM()...))
+	eventually(t, "both authorities trusted", func() bool { return !refused(renewed) })
+	if refused(old) {
+		t.Error("the authority that was there is trusted no more")
+	}
+
+	pair, err := next.ca.Issue(mint.Leaf{Hosts: []string{"lark", workload.ID(trustDomain, "lark")}, TTL: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	replace(filepath.Join(p.dir, "lark-key.pem"), pair.Key)
+	replace(filepath.Join(p.dir, "lark.pem"), pair.Cert)
+	// Over gRPC, by a service that trusts the next authority alone.
+	e.as = next.identity("quay")
+	eventually(t, "the renewed certificate", func() bool { return adminCode(t, e) == codes.OK })
+
+	replace(files.CAFile, next.ca.PEM())
+	eventually(t, "the old authority dropped", func() bool { return refused(old) })
+	if refused(renewed) || adminCode(t, e) != codes.OK {
+		t.Error("the next authority is refused")
+	}
+}
