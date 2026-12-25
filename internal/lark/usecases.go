@@ -25,6 +25,7 @@ import (
 	"github.com/luminyra/lark/internal/adapter/storage"
 	"github.com/luminyra/lark/internal/adapter/ward"
 	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/lark/internal/application/console"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/obs/otelresil"
 	"github.com/luminyra/obs/telemetry"
@@ -32,6 +33,7 @@ import (
 	"github.com/luminyra/resil"
 	resilnats "github.com/luminyra/resil/nats"
 	"github.com/luminyra/silo"
+	"github.com/luminyra/wake"
 	"github.com/luminyra/writ"
 	"github.com/luminyra/writ/otelwrit"
 	"github.com/luminyra/writ/writsql"
@@ -77,7 +79,8 @@ func registerUseCases(c *ioc.Container) {
 			Reactions: chats.ReactionRules{
 				Enabled: cfg.Reactions.Enabled, ReactionLimits: chat.ReactionLimits{MaxPerUser: cfg.Reactions.MaxPerUser, MaxEmojis: cfg.Reactions.MaxEmojis},
 			},
-			Apps: cfg.Policies(),
+			Reports: chats.ReportRules{Kinds: cfg.Reports.Kinds, CopyRetention: cfg.Reports.CopyRetention},
+			Apps:    cfg.Policies(),
 			Groups: chat.GroupRules{
 				MaxMembers: cfg.Groups.MaxMembers, MembersCanAdd: cfg.Groups.MembersCanAdd, MembersCanMentionAll: cfg.Groups.MembersCanMentionAll,
 			},
@@ -100,11 +103,18 @@ func registerUseCases(c *ioc.Container) {
 			sinks = append(sinks, writsql.Outbox(db, c.Need[eventOutbox]().Outbox, mapper.Map, writsql.WithoutHeaders()))
 		}
 		options.Commit = writsql.CommitTo(db, sinks...)
+		if cfg.Console.App != "" {
+			options.Audit = c.Need[*wake.Recorder]()
+		}
 		if words := c.Need[wordList](); words.Live != nil {
 			options.Filter = filter.Filter{Live: words.Live, Mode: cfg.Filter.Mode}
 		}
-		if cfg.Limits.SendRate > 0 || cfg.Limits.TypingRate > 0 || cfg.Streams.AppendRate > 0 || cfg.Search.Enabled && cfg.Limits.SearchRate > 0 {
+		reports := cfg.reports() && cfg.Limits.ReportRate > 0
+		if cfg.Limits.SendRate > 0 || cfg.Limits.TypingRate > 0 || cfg.Streams.AppendRate > 0 || cfg.Search.Enabled && cfg.Limits.SearchRate > 0 || reports {
 			window := max(cfg.Limits.SendWindow, cfg.Limits.TypingWindow, cfg.Streams.AppendWindow, cfg.Limits.SearchWindow)
+			if reports {
+				window = max(window, cfg.Limits.ReportWindow)
+			}
 			js := c.Need[jetstream.JetStream]()
 			counters, err := newCounters(c.Need[natsConn](), func(ctx context.Context) (resil.CounterStore, error) {
 				return resilnats.NewCounterStore(ctx, resilnats.CounterConfig{JetStream: js, Stream: cfg.Limits.Stream, MaxWindow: window})
@@ -133,6 +143,11 @@ func registerUseCases(c *ioc.Container) {
 					return nil, err
 				}
 			}
+			if reports {
+				if options.ReportLimit, err = sharedLimit(counters, "report", cfg.Limits.ReportRate, cfg.Limits.ReportWindow, metrics, logger); err != nil {
+					return nil, err
+				}
+			}
 		}
 		if cfg.Storage != nil {
 			bucket, err := silo.New(*cfg.Storage)
@@ -142,6 +157,14 @@ func registerUseCases(c *ioc.Container) {
 			options.Storage = storage.Storage{Client: bucket, UploadTTL: cfg.Uploads.UploadTTL, DownloadTTL: cfg.Uploads.DownloadTTL}
 		}
 		return chats.New(options)
+	})
+	c.Provide(func(c *ioc.Container) (*console.Service, error) {
+		cfg := c.Need[Config]()
+		return &console.Service{
+			Store: c.Need[*persistence.Store](), Audit: c.Need[*wake.Recorder](), Apps: cfg.consoleApps(),
+			ReportKinds: cfg.Reports.Kinds, CopyRetention: cfg.Reports.CopyRetention,
+			FirstID: ordo.Layout{}.FirstAt, Margin: cfg.Sync.Margin,
+		}, nil
 	})
 }
 

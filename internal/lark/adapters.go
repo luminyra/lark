@@ -29,6 +29,7 @@ import (
 	pier "github.com/luminyra/pier/sdk"
 	"github.com/luminyra/seal/workload"
 	"github.com/luminyra/srv"
+	"github.com/luminyra/wake"
 	wardsdk "github.com/luminyra/ward/sdk"
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -219,6 +220,24 @@ func registerAdapters(c *ioc.Container) {
 		}
 		return v, nil
 	})
+	c.Provide(func(c *ioc.Container) (consoleVerifier, error) {
+		cfg := c.Need[Config]()
+		vc := verifierConfig(cfg, c.Need[membership]().identity)
+		vc.Apps, vc.GatewaySecrets = []string{cfg.Console.App}, nil
+		v, err := wardsdk.NewVerifier(vc)
+		if err != nil {
+			return consoleVerifier{}, srv.UsageError(fmt.Errorf("console: %w", err))
+		}
+		return consoleVerifier{v}, nil
+	})
+	// The audit log of the console.
+	c.Provide(func(c *ioc.Container) (*wake.Recorder, error) {
+		store, err := wake.NewSQL(c.Need[*cask.DB](), wake.SQLConfig{Table: "lark_audit"})
+		if err != nil {
+			return nil, fmt.Errorf("audit: %w", err)
+		}
+		return wake.New(store, wake.Options{})
+	})
 	c.Provide(func(c *ioc.Container) (membership, error) {
 		cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
 		d, a, err := discovery.Join(cfg.Discovery, "lark", nil, logger)
@@ -266,6 +285,10 @@ func registerAdapters(c *ioc.Container) {
 		return newSenders(c.Need[Config]().Apps)
 	})
 }
+
+// consoleVerifier checks the access tokens of the console's app, and takes no
+// gateway's word for who is calling.
+type consoleVerifier struct{ *wardsdk.Verifier }
 
 // verifierConfig is what ward's verifier takes of cfg. Without jwks_url, the
 // keys come from <issuer>/.well-known/jwks.json; with it, from jwks_url. With

@@ -18,8 +18,8 @@ import (
 )
 
 // Mapper maps domain events to lark's events, the writsql.Mapper of the
-// events outbox. Every event is keyed by its conversation, as the delivery
-// outbox keys frames, so that the relay publishes a conversation's events
+// events outbox. Every event but those of reports, which are keyed by the
+// report, is keyed by its conversation, as the delivery outbox keys frames, so that the relay publishes a conversation's events
 // in the order they were staged, which, since the use cases lock the
 // conversation while they change it, is the order they committed in.
 //
@@ -51,8 +51,41 @@ func (f Mapper) Map(_ context.Context, e writ.Event) ([]dove.Message, error) {
 		return f.encode(event.ConversationDisbanded, conv, e.At, event.ConversationData{
 			Conversation: conv, ActorID: e.Actor, Name: c.Name, AvatarKey: c.AvatarKey, Time: e.At,
 		})
+	case *chat.ReportChanged:
+		return f.report(e)
 	}
 	return nil, nil
+}
+
+// report maps a report made or settled. Its events are in order among
+// themselves, not with those of the conversation, which it does not change.
+func (f Mapper) report(e *chat.ReportChanged) ([]dove.Message, error) {
+	r := e.Report
+	data := event.ReportData{
+		Conversation: conversation(r.App, r.ConversationID, r.ConversationType, ""),
+		ReportID:     r.ID, Kind: r.Kind, ReporterID: r.ReporterID, UserIDs: []string{}, MessageCount: len(r.Seqs), Time: e.At,
+	}
+	for _, u := range r.Reported {
+		data.UserIDs = append(data.UserIDs, u.UserID)
+		if !u.SilencedUntil.IsZero() {
+			data.SilencedIDs = append(data.SilencedIDs, u.UserID)
+		}
+	}
+	t := event.ReportCreated
+	switch r.State {
+	case chat.ReportDismissed:
+		t, data.Outcome = event.ReportSettled, event.Dismissed
+	case chat.ReportUpheld:
+		t, data.Outcome = event.ReportSettled, event.Upheld
+	default:
+		data.UserID = r.ReporterID
+	}
+	data.RecalledCount = r.Recalled
+	msgs, err := f.encode(t, data.Conversation, e.At, data)
+	for i := range msgs {
+		msgs[i].Key = "r:" + strconv.FormatInt(r.ID, 10)
+	}
+	return msgs, err
 }
 
 // message maps a numbered message, unless it is of a kind that tells

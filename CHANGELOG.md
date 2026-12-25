@@ -19,6 +19,125 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The metric `messaging_client_connected`, whether lark is connected to NATS.
 - `[identity]`: with it, both listeners serve mutual TLS with lark's seal/workload identity and learn the calling service, `callers` limits which services may call, and lark calls ward and reads its keys with its certificate, adding a service token when it has a secret. `ward.insecure` cannot go with it, and `auth.jwks_url` must name ward itself. Without the section nothing changes. See [Between services](README.md#between-services).
 - `data.userId` in every event: who did what it tells of, under the name that all services' events share. It is absent when the app's backend did it. `senderId` and `actorId` stay.
+- `ReportMessages`, over pier (`0x00010028`), gRPC and HTTP (`:report`), reports up to 20 messages of a conversation to the operators of lark, with a kind of `reports.kinds` and a note. Off by default; an app turns it on with `reports = true`, which needs `console.app`. A report keeps a copy of the messages until `reports.copy_retention`, 90 days, after it was settled. `limits.report_rate` bounds reports per user. See [Reporting messages](README.md#reporting-messages).
+- `[console]` and `lark.admin.v1.AdminService`: the API of a web console for lark's operators, over HTTP under `/v1/admin` and gRPC, off while `console.app` is empty. Operators sign in to a ward app of their own with the role `lark.viewer` or `lark.admin`; they look through groups, users and reports, silence and remove members, silence and disband groups, and settle reports, each change with a reason and a record in the audit log. They cannot read messages, except those that were reported. `lark.chat.v1.AdminService`, for the apps' backends, stays as it is. See [The console](README.md#the-console).
+- The events `report.created` and `report.settled`, with the new `event.ReportData` and `event.Handlers.Report`. They say nothing of what was written.
+- sdk: `Client.ReportMessages`.
+- `apps[].name`, what the console calls an app.
+- **Breaking:** `0001_init` changes in place: new tables for reports, the messages per day and the audit log, and indexes of groups. A database made by v0.17.0 fails cask's checksum check: recreate it, or stop lark, back the database up and run this on it before the new version starts. The indexes of groups take a while on a large `conversations`. What it adds is there whether or not the console is on.
+
+  ```sql
+  BEGIN;
+  CREATE INDEX conversations_groups ON conversations (app_id, id) WHERE type = 2;
+  CREATE INDEX conversations_silenced ON conversations (app_id, id) WHERE type = 2 AND silence_all;
+  CREATE INDEX conversations_owner ON conversations (app_id, owner_id, id) WHERE type = 2;
+  CREATE INDEX conversations_name ON conversations (app_id, lower(name) text_pattern_ops) WHERE type = 2;
+  CREATE TABLE reports (
+      id                BIGINT PRIMARY KEY,
+      app_id            TEXT NOT NULL,
+      conversation_id   BIGINT NOT NULL,
+      conversation_type SMALLINT NOT NULL,
+      conversation_name TEXT NOT NULL DEFAULT '',
+      reporter_id       TEXT NOT NULL,
+      kind              TEXT NOT NULL,
+      note              TEXT NOT NULL DEFAULT '',
+      seqs              JSONB NOT NULL,
+      state             SMALLINT NOT NULL DEFAULT 1,
+      copied            BOOLEAN NOT NULL DEFAULT true,
+      recalled          INTEGER NOT NULL DEFAULT 0,
+      created_at        TIMESTAMPTZ NOT NULL,
+      settled_at        TIMESTAMPTZ NULL,
+      settled_by        TEXT NOT NULL DEFAULT '',
+      settle_reason     TEXT NOT NULL DEFAULT ''
+  );
+  CREATE UNIQUE INDEX reports_once ON reports (app_id, conversation_id, reporter_id, seqs) WHERE state = 1 AND reporter_id <> '';
+  CREATE INDEX reports_app ON reports (app_id, id);
+  CREATE INDEX reports_state ON reports (app_id, state, id);
+  CREATE INDEX reports_kind ON reports (app_id, kind, id);
+  CREATE INDEX reports_reporter ON reports (app_id, reporter_id, id) WHERE reporter_id <> '';
+  CREATE INDEX reports_conversation ON reports (conversation_id, id);
+  CREATE INDEX reports_expiry ON reports (settled_at) WHERE copied AND settled_at IS NOT NULL;
+  CREATE TABLE report_users (
+      report_id      BIGINT NOT NULL REFERENCES reports (id) ON DELETE CASCADE,
+      user_id        TEXT NOT NULL,
+      app_id         TEXT NOT NULL,
+      silenced_until TIMESTAMPTZ NULL,
+      PRIMARY KEY (report_id, user_id)
+  );
+  CREATE INDEX report_users_user ON report_users (app_id, user_id, report_id);
+  CREATE TABLE report_messages (
+      report_id  BIGINT NOT NULL REFERENCES reports (id) ON DELETE CASCADE,
+      seq        BIGINT NOT NULL,
+      message_id BIGINT NOT NULL,
+      sender_id  TEXT NOT NULL,
+      kind       SMALLINT NOT NULL,
+      content    JSONB NOT NULL,
+      edited_at  TIMESTAMPTZ NULL,
+      created_at TIMESTAMPTZ NOT NULL,
+      PRIMARY KEY (report_id, seq)
+  );
+  CREATE TABLE message_days (
+      app_id   TEXT NOT NULL,
+      day      DATE NOT NULL,
+      messages BIGINT NOT NULL,
+      PRIMARY KEY (app_id, day)
+  );
+  CREATE INDEX message_days_day ON message_days (day);
+  CREATE TABLE message_days_progress (
+      one             BOOLEAN PRIMARY KEY DEFAULT true CHECK (one),
+      counted_through BIGINT NOT NULL,
+      counted_until   TIMESTAMPTZ NULL
+  );
+  INSERT INTO message_days_progress (counted_through) VALUES (0);
+  CREATE TABLE IF NOT EXISTS lark_audit (
+  	id uuid PRIMARY KEY,
+  	stream text NOT NULL,
+  	seq bigint NOT NULL DEFAULT 0,
+  	occurred_at timestamptz NOT NULL,
+  	recorded_at timestamptz NOT NULL,
+  	actor_kind text NOT NULL,
+  	actor_id text NOT NULL,
+  	on_behalf_of_kind text NOT NULL DEFAULT '',
+  	on_behalf_of_id text NOT NULL DEFAULT '',
+  	action text NOT NULL,
+  	resource_type text NOT NULL,
+  	resource_id text NOT NULL DEFAULT '',
+  	parent_type text NOT NULL DEFAULT '',
+  	parent_id text NOT NULL DEFAULT '',
+  	outcome text NOT NULL,
+  	reason text NOT NULL DEFAULT '',
+  	request_id text NOT NULL DEFAULT '',
+  	trace_id text NOT NULL DEFAULT '',
+  	client_ip text NOT NULL DEFAULT '',
+  	user_agent text NOT NULL DEFAULT '',
+  	attrs json NOT NULL DEFAULT '{}',
+  	prev_hash text NOT NULL DEFAULT '',
+  	hash text NOT NULL DEFAULT ''
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS lark_audit_chain ON lark_audit (stream, seq) WHERE seq > 0;
+  CREATE INDEX IF NOT EXISTS lark_audit_stream ON lark_audit (stream, occurred_at, id);
+  CREATE INDEX IF NOT EXISTS lark_audit_time ON lark_audit (occurred_at, id);
+  CREATE INDEX IF NOT EXISTS lark_audit_actor ON lark_audit (actor_id, occurred_at, id);
+  CREATE INDEX IF NOT EXISTS lark_audit_resource ON lark_audit (resource_type, resource_id, occurred_at, id);
+  CREATE INDEX IF NOT EXISTS lark_audit_request ON lark_audit (request_id) WHERE request_id <> '';
+  CREATE INDEX IF NOT EXISTS lark_audit_trace ON lark_audit (trace_id) WHERE trace_id <> '';
+  CREATE TABLE IF NOT EXISTS lark_audit_heads (
+  	stream text PRIMARY KEY,
+  	seq bigint NOT NULL,
+  	hash text NOT NULL,
+  	purged_seq bigint NOT NULL DEFAULT 0,
+  	purged_hash text NOT NULL DEFAULT ''
+  );
+  CREATE OR REPLACE FUNCTION lark_audit_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN
+  	RAISE EXCEPTION 'wake: % is append-only', TG_TABLE_NAME;
+  END
+  $$;
+  CREATE OR REPLACE TRIGGER lark_audit_append_only BEFORE UPDATE ON lark_audit
+  	FOR EACH ROW EXECUTE FUNCTION lark_audit_append_only();
+  UPDATE cask_migrations SET checksum = 'd8a0b71d0b1c6f29a25b4caf14ed0da13df80ba728ff2c2dd143eb6bfdeb21dd' WHERE version = 1;
+  COMMIT;
+  ```
 
 ### Fixed
 

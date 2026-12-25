@@ -20,8 +20,8 @@ require (
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.10.0
 	github.com/luminyra/ioc v0.4.1
-	github.com/luminyra/lark/api v0.6.0
-	github.com/luminyra/lark/event v0.4.2-0.20261225145908-31e7b551bc39
+	github.com/luminyra/lark/api v0.6.1-0.20261225184319-6ee8558eed34
+	github.com/luminyra/lark/event v0.4.2-0.20261225184319-6ee8558eed34
 	github.com/luminyra/lore v0.3.0
 	github.com/luminyra/memo v0.9.2
 	github.com/luminyra/memo/nats v0.3.1
@@ -48,6 +48,7 @@ require (
 	github.com/luminyra/trans/rest v0.7.1
 	github.com/luminyra/trans/rpc v0.8.1
 	github.com/luminyra/veto v0.4.0
+	github.com/luminyra/wake v0.3.0
 	github.com/luminyra/ward/api v0.8.1-0.20261225132453-ebb39f879226
 	github.com/luminyra/ward/event v0.4.1-0.20261225163116-303e63360695
 	github.com/luminyra/ward/sdk v0.10.1-0.20261225163116-303e63360695

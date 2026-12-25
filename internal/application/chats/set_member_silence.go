@@ -38,39 +38,53 @@ type setMemberSilenceHandler struct{ s *Service }
 
 // prepare checks that the time is in the future, by the server's clock.
 func (h setMemberSilenceHandler) prepare(c SetMemberSilence) (SetMemberSilence, error) {
-	c.Until = c.Until.UTC().Round(time.Microsecond)
-	if !c.Until.IsZero() && !c.Until.After(h.s.now()) {
-		return c, chat.Invalid("until", "until must be in the future, or clear set")
+	var err error
+	c.Until, err = h.s.silenceTime(c.Until)
+	return c, err
+}
+
+// silenceTime checks that a silence until t, unless zero, ends in the future.
+func (s *Service) silenceTime(t time.Time) (time.Time, error) {
+	t = t.UTC().Round(time.Microsecond)
+	if !t.IsZero() && !t.After(s.now()) {
+		return t, chat.Invalid("until", "until must be in the future, or clear set")
 	}
-	return c, nil
+	return t, nil
 }
 
 func (h setMemberSilenceHandler) Handle(ctx context.Context, in SetMemberSilence) (struct{}, error) {
-	s, user, until := h.s, in.UserID, in.Until
-	c, m, err := s.group(ctx, in.Caller, in.ConversationID)
+	c, m, err := h.s.group(ctx, in.Caller, in.ConversationID)
 	if err != nil {
 		return struct{}{}, err
 	}
-	target, err := s.o.Store.Member(ctx, c.ID, user)
+	target, err := h.s.o.Store.Member(ctx, c.ID, in.UserID)
 	if err != nil {
 		return struct{}{}, err
 	}
 	if err := chat.CanSilence(m.Role, target.Role); err != nil {
 		return struct{}{}, err
 	}
-	was := target.SilencedUntil
+	_, err = h.s.silence(ctx, in.Caller, c, target, in.Until)
+	return struct{}{}, err
+}
+
+// silence silences target, a member of c, a group that the transaction has
+// locked, until a time, or lets them speak with the zero time, for actor. It
+// reports whether that changed anything.
+func (s *Service) silence(ctx context.Context, actor Caller, c chat.Conversation, target chat.Membership, until time.Time) (bool, error) {
+	user, was := target.UserID, target.SilencedUntil
 	if !was.After(s.now()) {
 		was = time.Time{}
 	}
 	if was.Equal(until) {
-		return struct{}{}, nil
+		return false, nil
 	}
 	if err := s.o.Store.SetSilence(ctx, c.ID, user, until); err != nil {
-		return struct{}{}, err
+		return false, err
 	}
 	managers, err := s.o.Store.Managers(ctx, c.ID)
 	if err != nil {
-		return struct{}{}, err
+		return false, err
 	}
 	data := chat.ChangeData{UserID: user, SilencedUntil: until}
 	changes := []chat.Change{change(c, user, chat.ChangeSilenced, data)}
@@ -79,7 +93,7 @@ func (h setMemberSilenceHandler) Handle(ctx context.Context, in SetMemberSilence
 			changes = append(changes, change(c, manager.UserID, chat.ChangeSilenced, data))
 		}
 	}
-	return struct{}{}, s.record(ctx, in.Caller, changes...)
+	return true, s.record(ctx, actor, changes...)
 }
 
 // SetMemberSilence runs the SetMemberSilence command.

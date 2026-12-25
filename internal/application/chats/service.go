@@ -15,6 +15,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/luminyra/lark/internal/application/audit"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/writ"
 )
@@ -58,6 +59,12 @@ type Options struct {
 	SearchLimit Limiter
 	// Reactions are the rules of reactions.
 	Reactions ReactionRules
+	// Reports are the rules of members' reports of messages.
+	Reports ReportRules
+	// ReportLimit bounds how often a user reports messages; nil does not.
+	ReportLimit Limiter
+	// Audit records what operators do; nil refuses all they ask for.
+	Audit audit.Recorder
 	// AppendLimit bounds how often a user appends to streams; nil does
 	// not.
 	AppendLimit Limiter
@@ -119,6 +126,17 @@ type AppPolicy struct {
 	// AdminAdditions leaves adding members to groups to the app's trusted
 	// backend: users create groups alone and add no one.
 	AdminAdditions bool
+	// Reports lets members report messages to the operators.
+	Reports bool
+}
+
+// ReportRules are the operator's rules of reports.
+type ReportRules struct {
+	// Kinds are the kinds of report that members choose from.
+	Kinds []string
+	// CopyRetention is how long the copies of a report's messages are kept
+	// after it was settled.
+	CopyRetention time.Duration
 }
 
 // StreamRules are the operator's rules of streams.
@@ -172,6 +190,7 @@ func New(o Options) (*Service, error) {
 	o.GroupIDRetention = cmp.Or(o.GroupIDRetention, 30*24*time.Hour)
 	o.Reactions.MaxPerUser = cmp.Or(o.Reactions.MaxPerUser, 10)
 	o.Reactions.MaxEmojis = cmp.Or(o.Reactions.MaxEmojis, 50)
+	o.Reports.CopyRetention = cmp.Or(o.Reports.CopyRetention, 90*24*time.Hour)
 	if o.Now == nil {
 		o.Now = time.Now
 	}

@@ -13,7 +13,7 @@ import (
 
 // Every use case that writes is a writ command in a file of its own
 // (send_message.go, create_group.go, ...): an input that embeds the Caller
-// or the Admin and validates what it can by itself, and a handler. Service
+// the Admin or the Operator and validates what it can by itself, and a handler. Service
 // builds each command once, in New, with these layers, outermost first:
 //
 //	Options.Layers   trace and log each call (otelwrit, and writ.Log,
@@ -70,6 +70,16 @@ type commands struct {
 	expireStream      writ.Command[ExpireStream, bool]
 	removeDeletedUser writ.Command[RemoveDeletedUser, struct{}]
 	recordUser        writ.Command[RecordUser, struct{}]
+	reportMessages    writ.Command[ReportMessages, Reported]
+
+	// The operators' commands.
+	operatorSilenceGroup  writ.Command[OperatorSilenceGroup, struct{}]
+	operatorSilenceMember writ.Command[OperatorSilenceMember, chat.Membership]
+	operatorRemoveMember  writ.Command[OperatorRemoveMember, struct{}]
+	operatorDisband       writ.Command[OperatorDisband, struct{}]
+	openReport            writ.Command[OpenReport, OpenedReport]
+	recallReported        writ.Command[RecallReported, struct{}]
+	settleReport          writ.Command[SettleReport, struct{}]
 }
 
 // build builds the commands of s.
@@ -87,6 +97,7 @@ func (s *Service) build() {
 	silence := setMemberSilenceHandler{s}
 	send, edit, recall := sendHandler{s}, editHandler{s}, recallHandler{s}
 	react := reactHandler{s}
+	report, settle, silenceMember := reportMessagesHandler{s}, settleReportHandler{s}, operatorSilenceMemberHandler{s}
 	setAttributes, startStream := setAttributesHandler{s}, startStreamHandler{s}
 	s.cmd = commands{
 		createDirect:      writ.NewCommand("chats.CreateDirect", createDirectHandler{s}, chain(valid)...),
@@ -123,6 +134,17 @@ func (s *Service) build() {
 		expireStream:      writ.NewCommand("chats.ExpireStream", expireStreamHandler{s}, chain()...),
 		removeDeletedUser: writ.NewCommand("chats.RemoveDeletedUser", removeDeletedUserHandler{s}, chain()...),
 		recordUser:        writ.NewCommand("chats.RecordUser", recordUserHandler{s}, chain()...),
+		// The limit comes last, so that a report that is refused as it stands
+		// costs the caller nothing.
+		reportMessages: writ.NewCommand("chats.ReportMessages", report, chain(valid, before[ReportMessages, Reported](report.prepare), limit(s.o.ReportLimit))...),
+
+		operatorSilenceGroup:  writ.NewCommand("chats.OperatorSilenceGroup", operatorSilenceGroupHandler{s}, chain(valid)...),
+		operatorSilenceMember: writ.NewCommand("chats.OperatorSilenceMember", silenceMember, chain(valid, before[OperatorSilenceMember, chat.Membership](silenceMember.prepare))...),
+		operatorRemoveMember:  writ.NewCommand("chats.OperatorRemoveMember", operatorRemoveMemberHandler{s}, chain(valid)...),
+		operatorDisband:       writ.NewCommand("chats.OperatorDisband", operatorDisbandHandler{s}, chain(valid)...),
+		openReport:            writ.NewCommand("chats.OpenReport", openReportHandler{s}, chain(valid)...),
+		recallReported:        writ.NewCommand("chats.RecallReported", recallReportedHandler{s}, chain(valid)...),
+		settleReport:          writ.NewCommand("chats.SettleReport", settle, chain(valid, before[SettleReport, struct{}](settle.prepare))...),
 	}
 }
 

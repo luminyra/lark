@@ -23,6 +23,13 @@ CREATE TABLE conversations (
     updated_at   TIMESTAMPTZ NOT NULL
 );
 CREATE UNIQUE INDEX conversations_direct ON conversations (app_id, direct_key) WHERE direct_key IS NOT NULL;
+-- An app's groups, the newest first, for its operators: all, those that are
+-- silenced, and those of an owner or with a name. None holds a column that
+-- sending changes, so that a send still updates its row in place.
+CREATE INDEX conversations_groups ON conversations (app_id, id) WHERE type = 2;
+CREATE INDEX conversations_silenced ON conversations (app_id, id) WHERE type = 2 AND silence_all;
+CREATE INDEX conversations_owner ON conversations (app_id, owner_id, id) WHERE type = 2;
+CREATE INDEX conversations_name ON conversations (app_id, lower(name) text_pattern_ops) WHERE type = 2;
 
 -- Who is in which conversation, with their read position, as the
 -- conversation's seq and msg_count at it.
@@ -165,6 +172,86 @@ CREATE INDEX streams_active ON streams (conversation_id, created_at) WHERE state
 CREATE INDEX streams_expiry ON streams (expires_at) WHERE state = 1;
 CREATE INDEX streams_ended ON streams (updated_at) WHERE state <> 1;
 
+-- Members' reports of messages to the operators of lark. A report outlives
+-- its conversation, and so names it without a foreign key.
+CREATE TABLE reports (
+    id                BIGINT PRIMARY KEY,
+    app_id            TEXT NOT NULL,
+    conversation_id   BIGINT NOT NULL,
+    conversation_type SMALLINT NOT NULL,
+    -- The group's name when the report was made.
+    conversation_name TEXT NOT NULL DEFAULT '',
+    -- Empty, as the note is, once ward deleted the user.
+    reporter_id       TEXT NOT NULL,
+    kind              TEXT NOT NULL,
+    note              TEXT NOT NULL DEFAULT '',
+    -- The messages' sequence numbers, a JSON array in ascending order.
+    seqs              JSONB NOT NULL,
+    -- 1 open, 2 dismissed, 3 upheld.
+    state             SMALLINT NOT NULL DEFAULT 1,
+    -- Whether report_messages still has the copies. The note goes with them.
+    copied            BOOLEAN NOT NULL DEFAULT true,
+    recalled          INTEGER NOT NULL DEFAULT 0,
+    created_at        TIMESTAMPTZ NOT NULL,
+    settled_at        TIMESTAMPTZ NULL,
+    -- The operator's ward user ID, and why.
+    settled_by        TEXT NOT NULL DEFAULT '',
+    settle_reason     TEXT NOT NULL DEFAULT ''
+);
+-- One open report per reporter and set of messages.
+CREATE UNIQUE INDEX reports_once ON reports (app_id, conversation_id, reporter_id, seqs) WHERE state = 1 AND reporter_id <> '';
+CREATE INDEX reports_app ON reports (app_id, id);
+CREATE INDEX reports_state ON reports (app_id, state, id);
+CREATE INDEX reports_kind ON reports (app_id, kind, id);
+CREATE INDEX reports_reporter ON reports (app_id, reporter_id, id) WHERE reporter_id <> '';
+CREATE INDEX reports_conversation ON reports (conversation_id, id);
+CREATE INDEX reports_expiry ON reports (settled_at) WHERE copied AND settled_at IS NOT NULL;
+
+-- Who sent the messages of a report. Users whom ward deleted are not here.
+CREATE TABLE report_users (
+    report_id      BIGINT NOT NULL REFERENCES reports (id) ON DELETE CASCADE,
+    user_id        TEXT NOT NULL,
+    app_id         TEXT NOT NULL,
+    -- Until when settling the report silenced them.
+    silenced_until TIMESTAMPTZ NULL,
+    PRIMARY KEY (report_id, user_id)
+);
+CREATE INDEX report_users_user ON report_users (app_id, user_id, report_id);
+
+-- The messages of a report as they were when it was made, so that a recall
+-- does not take them from the operators. They are deleted
+-- reports.copy_retention after the report was settled.
+CREATE TABLE report_messages (
+    report_id  BIGINT NOT NULL REFERENCES reports (id) ON DELETE CASCADE,
+    seq        BIGINT NOT NULL,
+    message_id BIGINT NOT NULL,
+    sender_id  TEXT NOT NULL,
+    kind       SMALLINT NOT NULL,
+    content    JSONB NOT NULL,
+    edited_at  TIMESTAMPTZ NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (report_id, seq)
+);
+
+-- How many messages the members of each app sent in each of the last days,
+-- in UTC. With the console on, a background job counts each message once, in
+-- the order of their IDs, which is that of time: counted_through is the last
+-- ID it looked at, and counted_until the time up to which it has counted,
+-- NULL until it first caught up.
+CREATE TABLE message_days (
+    app_id   TEXT NOT NULL,
+    day      DATE NOT NULL,
+    messages BIGINT NOT NULL,
+    PRIMARY KEY (app_id, day)
+);
+CREATE INDEX message_days_day ON message_days (day);
+CREATE TABLE message_days_progress (
+    one             BOOLEAN PRIMARY KEY DEFAULT true CHECK (one),
+    counted_through BIGINT NOT NULL,
+    counted_until   TIMESTAMPTZ NULL
+);
+INSERT INTO message_days_progress (counted_through) VALUES (0);
+
 -- Each user's change log, numbered per user.
 CREATE TABLE user_changes (
     app_id          TEXT NOT NULL,
@@ -228,3 +315,62 @@ CREATE TABLE IF NOT EXISTS lark_events (seq BIGSERIAL PRIMARY KEY, lane INTEGER 
 CREATE INDEX IF NOT EXISTS lark_events_unsent ON lark_events(lane,seq) WHERE sent IS NULL AND dead IS NULL;
 CREATE INDEX IF NOT EXISTS lark_events_sent ON lark_events(sent);
 CREATE TABLE IF NOT EXISTS lark_events_dedup (claim_key CHAR(64) PRIMARY KEY, owner VARCHAR(64) NOT NULL, done INTEGER NOT NULL, expires BIGINT NOT NULL);
+
+-- What operators changed, and which reports they opened, in the console:
+-- wake's schema, whose rows no statement can update.
+CREATE TABLE IF NOT EXISTS lark_audit (
+	id uuid PRIMARY KEY,
+	stream text NOT NULL,
+	seq bigint NOT NULL DEFAULT 0,
+	occurred_at timestamptz NOT NULL,
+	recorded_at timestamptz NOT NULL,
+	actor_kind text NOT NULL,
+	actor_id text NOT NULL,
+	on_behalf_of_kind text NOT NULL DEFAULT '',
+	on_behalf_of_id text NOT NULL DEFAULT '',
+	action text NOT NULL,
+	resource_type text NOT NULL,
+	resource_id text NOT NULL DEFAULT '',
+	parent_type text NOT NULL DEFAULT '',
+	parent_id text NOT NULL DEFAULT '',
+	outcome text NOT NULL,
+	reason text NOT NULL DEFAULT '',
+	request_id text NOT NULL DEFAULT '',
+	trace_id text NOT NULL DEFAULT '',
+	client_ip text NOT NULL DEFAULT '',
+	user_agent text NOT NULL DEFAULT '',
+	attrs json NOT NULL DEFAULT '{}',
+	prev_hash text NOT NULL DEFAULT '',
+	hash text NOT NULL DEFAULT ''
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS lark_audit_chain ON lark_audit (stream, seq) WHERE seq > 0;
+
+CREATE INDEX IF NOT EXISTS lark_audit_stream ON lark_audit (stream, occurred_at, id);
+
+CREATE INDEX IF NOT EXISTS lark_audit_time ON lark_audit (occurred_at, id);
+
+CREATE INDEX IF NOT EXISTS lark_audit_actor ON lark_audit (actor_id, occurred_at, id);
+
+CREATE INDEX IF NOT EXISTS lark_audit_resource ON lark_audit (resource_type, resource_id, occurred_at, id);
+
+CREATE INDEX IF NOT EXISTS lark_audit_request ON lark_audit (request_id) WHERE request_id <> '';
+
+CREATE INDEX IF NOT EXISTS lark_audit_trace ON lark_audit (trace_id) WHERE trace_id <> '';
+
+CREATE TABLE IF NOT EXISTS lark_audit_heads (
+	stream text PRIMARY KEY,
+	seq bigint NOT NULL,
+	hash text NOT NULL,
+	purged_seq bigint NOT NULL DEFAULT 0,
+	purged_hash text NOT NULL DEFAULT ''
+);
+
+CREATE OR REPLACE FUNCTION lark_audit_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+	RAISE EXCEPTION 'wake: % is append-only', TG_TABLE_NAME;
+END
+$$;
+
+CREATE OR REPLACE TRIGGER lark_audit_append_only BEFORE UPDATE ON lark_audit
+	FOR EACH ROW EXECUTE FUNCTION lark_audit_append_only();

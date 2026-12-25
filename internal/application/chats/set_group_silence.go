@@ -28,14 +28,22 @@ func (h setGroupSilenceHandler) Handle(ctx context.Context, in SetGroupSilence) 
 	if m.Role != chat.Owner {
 		return chat.View{}, chat.ErrForbidden
 	}
-	if c.SilenceAll == in.On {
-		return chat.View{Conversation: c, Member: m}, nil
-	}
-	c.SilenceAll = in.On
-	if _, err := h.s.system(ctx, &c, in.Caller, chat.SystemEvent{Type: chat.SilenceChanged, SilenceAll: in.On}); err != nil {
+	if _, err := h.s.silenceAll(ctx, in.Caller, &c, in.On); err != nil {
 		return chat.View{}, err
 	}
 	return chat.View{Conversation: c, Member: m}, nil
+}
+
+// silenceAll silences c, a group that the transaction has locked, or lets
+// its members speak again, for actor. It reports whether that changed
+// anything.
+func (s *Service) silenceAll(ctx context.Context, actor Caller, c *chat.Conversation, on bool) (bool, error) {
+	if c.SilenceAll == on {
+		return false, nil
+	}
+	c.SilenceAll = on
+	_, err := s.system(ctx, c, actor, chat.SystemEvent{Type: chat.SilenceChanged, SilenceAll: on})
+	return err == nil, err
 }
 
 // SetGroupSilence runs the SetGroupSilence command.

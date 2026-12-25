@@ -76,7 +76,7 @@ func setupFeed(t *testing.T, content bool) *feedFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &feedFixture{fixture: &fixture{svc: svc, store: store, f: f, events: ev}, box: box}
+	return &feedFixture{fixture: &fixture{db: db, svc: svc, store: store, f: f, events: ev}, box: box}
 }
 
 // relay publishes what the outbox holds and returns it once there are n.

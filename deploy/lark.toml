@@ -21,6 +21,9 @@ secret_key = ""
 #                               # ReadReceipt to the other user
 # group_additions = "open"      # or "admin": only AdminService.AddMembers
 #                               # adds members
+# name = "Chat"                 # what the console calls the app
+# reports = true                # users report messages to the operators, who
+#                               # read them in the console: set [console]
 # The app's backends that call AdminService; lark admin-key -name backend
 # prints a key and this line. Only the hash is kept here.
 # admin_keys = [{ name = "backend", id = "", hash = "" }]
@@ -140,6 +143,21 @@ enabled = false
 max_per_user = 10  # emoji of one member on one message
 max_emojis = 50  # different emoji on one message
 
+# What members of apps with reports = true say is wrong with a message, and
+# how long the copies of reported messages are kept once a report is settled.
+[reports]
+kinds = ["spam", "harassment", "hate", "violence", "sexual", "illegal", "other"]
+copy_retention = "2160h"
+
+# The API of the web console for lark's operators, who sign in to a ward app
+# of its own, not one of those above. Off while app is empty.
+[console]
+app = ""
+admin_roles = ["lark.admin"]
+viewer_roles = ["lark.viewer"]
+cors_origins = []  # such as ["https://console.example.com"]
+audit_retention = "8760h"
+
 [filter]
 mode = "off"
 
@@ -150,6 +168,8 @@ typing_rate = 30  # typing notices per user per typing_window, across replicas; 
 typing_window = "10s"
 search_rate = 30  # searches per user per search_window, across replicas; 0 is off
 search_window = "10s"
+report_rate = 10  # reports of messages per user per report_window, across replicas; 0 is off
+report_window = "1m"
 
 # [storage]
 # endpoint = "http://minio:9000"

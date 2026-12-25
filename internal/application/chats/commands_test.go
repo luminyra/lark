@@ -134,6 +134,7 @@ func TestRefused(t *testing.T) {
 // Inputs validate what they can by themselves, before any I/O.
 func TestValidate(t *testing.T) {
 	ada := Caller{App: "app", User: "ada"}
+	op := Operator{App: "app", ID: "root"}
 	name := "  "
 	for i, in := range []interface{ Validate() error }{
 		CreateDirect{ada, "ada"},
@@ -166,6 +167,22 @@ func TestValidate(t *testing.T) {
 		AbortStream{Caller: ada},
 		Disband{ada, 0}, Hide{ada, 0}, Unhide{ada, 0}, SetMuted{ada, 0, true}, SetPinned{ada, 0, true}, MarkUnread{ada, 0}, Leave{ada, 0},
 		SetGroupSilence{ada, 0, true}, SetAttributes{Admin{App: "app"}, 0, nil, nil},
+		ReportMessages{ada, 0, []int64{1}, "spam", ""},
+		ReportMessages{ada, 1, nil, "spam", ""},
+		ReportMessages{ada, 1, make([]int64, 21), "spam", ""},
+		ReportMessages{ada, 1, []int64{1, 0}, "spam", ""},
+		ReportMessages{ada, 1, []int64{1}, "", ""},
+		ReportMessages{ada, 1, []int64{1}, "spam", strings.Repeat("é", 501)},
+		ReportMessages{ada, 1, []int64{1}, "spam", "a\x00"},
+		OperatorSilenceGroup{op, 0, true, "why"}, OperatorSilenceGroup{op, 1, true, " "}, OperatorSilenceGroup{op, 1, true, strings.Repeat("a", 501)},
+		OperatorDisband{op, 0, "why"}, OperatorDisband{op, 1, ""},
+		OperatorSilenceMember{op, 1, "", time.Time{}, "why"}, OperatorSilenceMember{op, 1, "ada", time.Time{}, ""},
+		OperatorRemoveMember{op, 1, "a b", "why"}, OperatorRemoveMember{op, 1, "ada", ""},
+		OpenReport{op, 0},
+		RecallReported{op, 0, 1, "why"}, RecallReported{op, 1, 0, "why"}, RecallReported{op, 1, 1, ""},
+		SettleReport{op, 0, "why", Settlement{Dismiss: true}}, SettleReport{op, 1, "", Settlement{Dismiss: true}},
+		SettleReport{op, 1, "why", Settlement{}}, SettleReport{op, 1, "why", Settlement{Dismiss: true, Recall: true}},
+		SettleReport{op, 1, "why", Settlement{Silence: []string{"bob"}}}, SettleReport{op, 1, "why", Settlement{Recall: true, Until: time.Now()}},
 	} {
 		if err := in.Validate(); !errors.Is(err, chat.ErrInvalid) {
 			t.Errorf("%d %T: %v", i, in, err)
@@ -179,6 +196,9 @@ func TestValidate(t *testing.T) {
 		SendMessage{ada, SendInput{PeerID: "bob"}},
 		SendMessage{ada, SendInput{ConversationID: 1}},
 		UpdateGroup{Caller: ada, ConversationID: 1},
+		ReportMessages{ada, 1, []int64{3, 1}, "spam", strings.Repeat("é", 500)},
+		SettleReport{op, 1, "why", Settlement{Dismiss: true}},
+		SettleReport{op, 1, "why", Settlement{Recall: true, Silence: []string{"bob"}, Until: time.Now()}},
 	} {
 		if err := in.Validate(); err != nil {
 			t.Errorf("%T: %v", in, err)

@@ -145,6 +145,32 @@ func TestCreatedWithAttributes(t *testing.T) {
 	}
 }
 
+// TestReports checks the events of a report, which say nothing of what the
+// reporter or the operator wrote.
+func TestReports(t *testing.T) {
+	at := time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
+	r := chat.Report{
+		ID: 5, App: "app-1", ConversationID: 42, ConversationType: chat.Direct, ReporterID: "ada", Kind: "spam", Note: "secret", SettleReason: "secret", Seqs: []int64{1, 2},
+		Reported: []chat.ReportedUser{{UserID: "bob"}, {UserID: "eve", SilencedUntil: at}}, State: chat.ReportOpen, CreatedAt: at, SettledAt: at,
+	}
+	settled, dismissed := r, r
+	settled.State, settled.Recalled, dismissed.State, dismissed.Reported = chat.ReportUpheld, 2, chat.ReportDismissed, nil
+	r.Reported = r.Reported[:1]
+	for _, c := range []struct {
+		e    writ.Event
+		body string
+	}{
+		{chat.Reported(r), `{"type":"report.created","timestamp":"2026-12-15T09:30:00Z","data":{"appId":"app-1","conversationId":"42","conversationType":"direct","userId":"ada","reportId":"5","kind":"spam","reporterId":"ada","userIds":["bob"],"messageCount":2,"time":"2026-12-15T09:30:00Z"}}`},
+		{chat.ReportSettled(settled), `{"type":"report.settled","timestamp":"2026-12-15T09:30:00Z","data":{"appId":"app-1","conversationId":"42","conversationType":"direct","reportId":"5","kind":"spam","reporterId":"ada","userIds":["bob","eve"],"messageCount":2,"outcome":"upheld","recalledCount":2,"silencedIds":["eve"],"time":"2026-12-15T09:30:00Z"}}`},
+		{chat.ReportSettled(dismissed), `{"type":"report.settled","timestamp":"2026-12-15T09:30:00Z","data":{"appId":"app-1","conversationId":"42","conversationType":"direct","reportId":"5","kind":"spam","reporterId":"ada","userIds":[],"messageCount":2,"outcome":"dismissed","time":"2026-12-15T09:30:00Z"}}`},
+	} {
+		msgs, err := (feed.Mapper{Content: true}).Map(t.Context(), c.e)
+		if err != nil || len(msgs) != 1 || string(msgs[0].Payload) != c.body || msgs[0].Key != "r:5" || msgs[0].Headers[event.HeaderConversation] != "42" || c.e.AggregateID() != "5" {
+			t.Errorf("%s: %+v, %v\nwant %s", c.e.EventName(), msgs, err, c.body)
+		}
+	}
+}
+
 // otherEvent is an event that tells nothing to other backends.
 type otherEvent struct{ writ.EventMeta }
 

@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -72,6 +73,12 @@ func TestLoad(t *testing.T) {
 	}
 	if r := cfg.Reactions; r.Enabled || r.MaxPerUser != 10 || r.MaxEmojis != 50 {
 		t.Errorf("reactions %+v", r)
+	}
+	if k := cfg.Console; k.App != "" || !slices.Equal(k.AdminRoles, []string{"lark.admin"}) || !slices.Equal(k.ViewerRoles, []string{"lark.viewer"}) || k.AuditRetention != 8760*time.Hour {
+		t.Errorf("console %+v", k)
+	}
+	if r := cfg.Reports; cfg.reports() || len(r.Kinds) != 7 || r.CopyRetention != 90*24*time.Hour || cfg.Limits.ReportRate != 10 || cfg.Limits.ReportWindow != time.Minute {
+		t.Errorf("reports %+v", r)
 	}
 	if ids := cfg.AppIDs(); len(ids) != 1 || ids[0] != "app-1" || cfg.SecretKeys()["app-1"] != "sk_1" {
 		t.Errorf("apps %v", ids)
@@ -141,7 +148,20 @@ func eventsOn() Events {
 	return Events{Enabled: true, SubjectPrefix: "lark.events", Stream: "LARK_EVENTS", MaxAge: 1, IncludeContent: true, Interval: 1, Concurrency: 2}
 }
 
+// consoleOn is a console, and reportsOn the rules of reports.
+func consoleOn() Console {
+	return Console{App: "console", AdminRoles: []string{"lark.admin"}, CORSOrigins: []string{"https://c.example.com"}, AuditRetention: 1}
+}
+
+func reportsOn() Reports { return Reports{Kinds: []string{"spam"}, CopyRetention: 1} }
+
 func TestValidate(t *testing.T) {
+	if cfg := valid(); func() error {
+		cfg.Apps[0].Reports, cfg.Reports, cfg.Console = true, reportsOn(), consoleOn()
+		return cfg.Validate()
+	}() != nil {
+		t.Fatalf("console on: %v", cfg.Validate())
+	}
 	if err := (&Config{}).Validate(); err == nil {
 		t.Fatal("empty configuration accepted")
 	}
@@ -222,6 +242,33 @@ func TestValidate(t *testing.T) {
 		"events max age":   func(c *Config) { c.Events = eventsOn(); c.Events.MaxAge = -1 },
 		"events interval":  func(c *Config) { c.Events = eventsOn(); c.Events.Interval = 0 },
 		"events pool":      func(c *Config) { c.Events = eventsOn(); c.Events.Concurrency = 18 },
+		"report rate":      func(c *Config) { c.Limits.ReportRate = 1 },
+		"reports unread":   func(c *Config) { c.Apps[0].Reports, c.Reports = true, reportsOn() },
+		"report kinds": func(c *Config) {
+			c.Apps[0].Reports, c.Console = true, consoleOn()
+			c.Reports = Reports{CopyRetention: 1}
+		},
+		"report kind": func(c *Config) {
+			c.Apps[0].Reports, c.Console = true, consoleOn()
+			c.Reports = Reports{Kinds: []string{"Spam"}, CopyRetention: 1}
+		},
+		"report kind twice": func(c *Config) {
+			c.Apps[0].Reports, c.Console = true, consoleOn()
+			c.Reports = Reports{Kinds: []string{"spam", "spam"}, CopyRetention: 1}
+		},
+		"report copies": func(c *Config) {
+			c.Apps[0].Reports, c.Console = true, consoleOn()
+			c.Reports = Reports{Kinds: []string{"spam"}}
+		},
+		"console app":      func(c *Config) { c.Console = consoleOn(); c.Console.App = "a/b" },
+		"console served":   func(c *Config) { c.Console = consoleOn(); c.Console.App = "app" },
+		"console off":      func(c *Config) { c.Console.CORSOrigins = []string{"https://c.example.com"} },
+		"console role":     func(c *Config) { c.Console = consoleOn(); c.Console.ViewerRoles = []string{" "} },
+		"console no roles": func(c *Config) { c.Console = consoleOn(); c.Console.AdminRoles = nil },
+		"console any":      func(c *Config) { c.Console = consoleOn(); c.Console.CORSOrigins = []string{"*"} },
+		"console wildcard": func(c *Config) { c.Console = consoleOn(); c.Console.CORSOrigins = []string{"https://*.example.com"} },
+		"console path":     func(c *Config) { c.Console = consoleOn(); c.Console.CORSOrigins = []string{"https://c.example.com/"} },
+		"console audit":    func(c *Config) { c.Console = consoleOn(); c.Console.AuditRetention = 0 },
 		"direct access":    func(c *Config) { c.Apps[0].DirectAccess = "closed" },
 		"group additions":  func(c *Config) { c.Apps[0].GroupAdditions = "owner" },
 		"admin key name":   func(c *Config) { c.Apps[0].AdminKeys = []AdminKey{{ID: "k", Hash: adminHash}} },
@@ -266,10 +313,15 @@ id = "app-1"
 
 [[apps]]
 id = "app-2"
+name = "Second"
+reports = true
 direct_access = "restricted"
 direct_read_receipts = false
 group_additions = "admin"
 admin_keys = [{ name = "contacts", id = "mhPME5eznaNi", hash = "`+adminHash+`" }]
+
+[console]
+app = "console"
 `)
 	cfg, err := Load([]string{"-config", path}, noEnv, &bytes.Buffer{})
 	if err != nil {
@@ -279,8 +331,11 @@ admin_keys = [{ name = "contacts", id = "mhPME5eznaNi", hash = "`+adminHash+`" }
 	if p := policies["app-1"]; p != (chats.AppPolicy{}) {
 		t.Errorf("app-1 keeps the old rules: %+v", p)
 	}
-	if p := policies["app-2"]; p.DirectAccess != chat.AccessRestricted || !p.NoDirectReceipts || !p.AdminAdditions {
+	if p := policies["app-2"]; p.DirectAccess != chat.AccessRestricted || !p.NoDirectReceipts || !p.AdminAdditions || !p.Reports {
 		t.Errorf("app-2 %+v", p)
+	}
+	if apps := cfg.consoleApps(); apps[0].Name != "app-1" || apps[0].Reports || apps[1].Name != "Second" || !apps[1].Reports {
+		t.Errorf("apps of the console %+v", apps)
 	}
 	on := true
 	if p := (App{DirectAccess: "open", DirectReadReceipts: &on, GroupAdditions: "open"}).Policy(); p != (chats.AppPolicy{}) {

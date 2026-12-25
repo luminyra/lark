@@ -41,7 +41,8 @@ func (h removeDeletedUserHandler) Handle(ctx context.Context, in RemoveDeletedUs
 }
 
 // UserDeleted takes a deleted user out of every conversation, each with
-// the RemoveDeletedUser command, in a transaction of its own. Then their
+// the RemoveDeletedUser command, in a transaction of its own. Then their ID,
+// their notes and what is kept of their messages leave the reports, and their
 // change log and push tokens are forgotten. Running it again finishes what
 // a failure left undone. at is when ward deleted them.
 func (s *Service) UserDeleted(ctx context.Context, app, user string, at time.Time) error {
@@ -54,6 +55,9 @@ func (s *Service) UserDeleted(ctx context.Context, app, user string, at time.Tim
 		if err != nil && !errors.Is(err, chat.ErrNotFound) && !errors.Is(err, chat.ErrNotMember) {
 			return err
 		}
+	}
+	if err := s.o.Store.ForgetReports(ctx, app, user); err != nil {
+		return err
 	}
 	if err := s.o.Store.DeleteUser(ctx, app, user, at); err != nil {
 		return err

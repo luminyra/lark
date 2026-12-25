@@ -38,7 +38,8 @@ func (s *Service) Disband(ctx context.Context, caller Caller, id int64) error {
 }
 
 // disband deletes c, which the transaction has locked, for actor, its
-// owner or its last member, and raises chat.Disbanded.
+// owner, its last member or, without a user, an operator, and raises
+// chat.Disbanded.
 func (s *Service) disband(ctx context.Context, actor Caller, c chat.Conversation) error {
 	members, err := s.o.Store.Members(ctx, c.ID)
 	if err != nil {
@@ -48,7 +49,7 @@ func (s *Service) disband(ctx context.Context, actor Caller, c chat.Conversation
 	for _, m := range members {
 		changes = append(changes, change(c, m.UserID, chat.ChangeDisbanded, chat.ChangeData{}))
 	}
-	if !slices.ContainsFunc(members, func(m chat.Membership) bool { return m.UserID == actor.User }) {
+	if actor.User != "" && !slices.ContainsFunc(members, func(m chat.Membership) bool { return m.UserID == actor.User }) {
 		// The last member, who left.
 		changes = append(changes, change(c, actor.User, chat.ChangeLeft, chat.ChangeData{}))
 	}

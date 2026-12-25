@@ -33,6 +33,9 @@ func count32(n int) int32 {
 	return int32(n)
 }
 
+// Count converts a count, kept within the API's int32.
+func Count(n int) int32 { return count32(n) }
+
 // Conversation returns a conversation as the member of v sees it.
 func Conversation(v chat.View) *chatv1.Conversation {
 	pb := conversation(v.Conversation)
@@ -330,9 +333,12 @@ func DirectAccess(s chats.DirectAccessState) *chatv1.DirectAccess {
 	return pb
 }
 
-// SilenceUntil returns the time that a request silences a member until,
-// the zero time when it clears their silence.
-func SilenceUntil(r *chatv1.SetMemberSilenceRequest) (time.Time, error) {
+// SilenceUntil returns the time that a request, a member's or an operator's,
+// silences a member until, the zero time when it clears their silence.
+func SilenceUntil(r interface {
+	GetUntil() *timestamppb.Timestamp
+	GetClear() bool
+}) (time.Time, error) {
 	switch {
 	case r.GetClear() && r.GetUntil() == nil:
 		return time.Time{}, nil

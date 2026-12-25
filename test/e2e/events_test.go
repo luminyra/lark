@@ -30,6 +30,7 @@ type heard struct {
 	reaction     *event.ReactionData
 	members      *event.MembersData
 	conv         *event.ConversationData
+	report       *event.ReportData
 }
 
 // backend consumes lark's events of appID as another service would: with
@@ -75,6 +76,9 @@ func (e *env) backend(group string) *backend {
 		},
 		Conversation: func(_ context.Context, m event.Message[event.ConversationData]) error {
 			return record(heard{id: m.ID, t: m.Type, conversation: m.Data.ConversationID, seq: m.Data.Seq, conv: &m.Data})
+		},
+		Report: func(_ context.Context, m event.Message[event.ReportData]) error {
+			return record(heard{id: m.ID, t: m.Type, conversation: m.Data.ConversationID, report: &m.Data})
 		},
 	}
 	dedup, err := dove.NewMemoryDedup(10000)

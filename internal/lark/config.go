@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -29,6 +30,7 @@ import (
 	"github.com/luminyra/lark/internal/adapter/delivery"
 	"github.com/luminyra/lark/internal/adapter/filter"
 	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/lark/internal/application/console"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/lark/internal/port/rpc"
 	"github.com/luminyra/obs/telemetry"
@@ -70,9 +72,14 @@ type Config struct {
 	Search Search `toml:"search" env:"SEARCH" reload:"restart"`
 	// Reactions are the emoji that members put on messages.
 	Reactions Reactions `toml:"reactions" env:"REACTIONS" reload:"restart"`
-	Filter    Filter    `toml:"filter" env:"FILTER" reload:"restart"`
-	Limits    Limits    `toml:"limits" env:"LIMITS" reload:"restart"`
-	Uploads   Uploads   `toml:"uploads" env:"UPLOADS" reload:"restart"`
+	// Reports are what members report of others to the operators, in the
+	// apps that have them on.
+	Reports Reports `toml:"reports" env:"REPORTS" reload:"restart"`
+	// Console serves the API of lark's web console to its operators.
+	Console Console `toml:"console" env:"CONSOLE" reload:"restart"`
+	Filter  Filter  `toml:"filter" env:"FILTER" reload:"restart"`
+	Limits  Limits  `toml:"limits" env:"LIMITS" reload:"restart"`
+	Uploads Uploads `toml:"uploads" env:"UPLOADS" reload:"restart"`
 	// Storage is the bucket of attachments. Without it, uploads are off.
 	Storage   *silo.Config     `toml:"storage" reload:"restart"`
 	Sync      Sync             `toml:"sync" env:"SYNC" reload:"restart"`
@@ -93,6 +100,8 @@ type Config struct {
 type App struct {
 	// ID is the app's ID, the aud of its access tokens.
 	ID string `toml:"id"`
+	// Name is what the console calls the app. Empty is its ID.
+	Name string `toml:"name"`
 	// SecretKey is one of the app's ward secret keys (sk_...), with which
 	// lark reads push tokens over ward's gRPC API.
 	SecretKey string `toml:"secret_key" secret:"true"`
@@ -111,6 +120,10 @@ type App struct {
 	// the app's backend adds them, with AdminService.AddMembers, and users
 	// create groups without members. Empty is open.
 	GroupAdditions string `toml:"group_additions"`
+	// Reports lets the app's users report messages to the operators, who
+	// read them in the console, so console.app must be set. A report keeps a
+	// copy of the messages it is of.
+	Reports bool `toml:"reports"`
 	// AdminKeys are the keys of the app's trusted backends, which call
 	// AdminService. lark admin-key makes one. None leaves the app without
 	// an admin.
@@ -130,7 +143,7 @@ type AdminKey struct {
 
 // Policy returns the rules of the app for the use cases.
 func (a App) Policy() chats.AppPolicy {
-	p := chats.AppPolicy{AdminAdditions: a.GroupAdditions == "admin"}
+	p := chats.AppPolicy{AdminAdditions: a.GroupAdditions == "admin", Reports: a.Reports}
 	if a.DirectAccess == "restricted" {
 		p.DirectAccess = chat.AccessRestricted
 	}
@@ -435,6 +448,35 @@ type Reactions struct {
 	MaxEmojis int `toml:"max_emojis" env:"MAX_EMOJIS" default:"50"`
 }
 
+// Reports are the rules of members' reports of messages, in the apps with
+// reports on.
+type Reports struct {
+	// Kinds are what a member chooses from to say what is wrong.
+	Kinds []string `toml:"kinds" env:"KINDS" default:"spam,harassment,hate,violence,sexual,illegal,other"`
+	// CopyRetention is how long the copies of the messages, and the
+	// reporter's note, are kept after an operator settled the report.
+	CopyRetention time.Duration `toml:"copy_retention" env:"COPY_RETENTION" default:"2160h"`
+}
+
+// Console says who may use lark's web console, a static site of its own that
+// calls lark.admin.v1.AdminService from the browser.
+type Console struct {
+	// App is the ward app that operators sign in to, whose access tokens
+	// the service takes. Empty, lark does not serve it.
+	App string `toml:"app" env:"APP"`
+	// AdminRoles are the roles in that app that let someone read, make
+	// changes and open the messages of reports, and ViewerRoles those that
+	// only let them read.
+	AdminRoles  []string `toml:"admin_roles" env:"ADMIN_ROLES" default:"lark.admin"`
+	ViewerRoles []string `toml:"viewer_roles" env:"VIEWER_ROLES" default:"lark.viewer"`
+	// CORSOrigins are the origins that the console is served from, such as
+	// https://lark-console.example.com. Pages of others cannot call the
+	// service.
+	CORSOrigins []string `toml:"cors_origins" env:"CORS_ORIGINS"`
+	// AuditRetention is how long the audit log is kept.
+	AuditRetention time.Duration `toml:"audit_retention" env:"AUDIT_RETENTION" default:"8760h"`
+}
+
 // Filter checks texts against word lists.
 type Filter struct {
 	// Mode is mask, reject or off.
@@ -460,6 +502,10 @@ type Limits struct {
 	// across replicas. Zero turns the limit off.
 	SearchRate   int           `toml:"search_rate" env:"SEARCH_RATE" default:"30"`
 	SearchWindow time.Duration `toml:"search_window" env:"SEARCH_WINDOW" default:"10s"`
+	// ReportRate is how many reports a user may make per report_window,
+	// across replicas. Zero turns the limit off.
+	ReportRate   int           `toml:"report_rate" env:"REPORT_RATE" default:"10"`
+	ReportWindow time.Duration `toml:"report_window" env:"REPORT_WINDOW" default:"1m"`
 	// Stream is the JetStream stream that counts sends.
 	Stream string `toml:"stream" env:"STREAM" default:"lark_limits"`
 }
@@ -598,6 +644,20 @@ func adminKeyHash(s string) ([sha256.Size]byte, error) {
 	return hash, nil
 }
 
+// reports reports whether an app has reports on.
+func (c *Config) reports() bool {
+	return slices.ContainsFunc(c.Apps, func(a App) bool { return a.Reports })
+}
+
+// consoleApps returns the apps as the console shows them.
+func (c *Config) consoleApps() []console.App {
+	out := make([]console.App, len(c.Apps))
+	for i, a := range c.Apps {
+		out[i] = console.App{ID: a.ID, Name: cmp.Or(a.Name, a.ID), Reports: a.Reports}
+	}
+	return out
+}
+
 // Policies returns the rules of every app.
 func (c *Config) Policies() map[string]chats.AppPolicy {
 	out := make(map[string]chats.AppPolicy, len(c.Apps))
@@ -686,6 +746,10 @@ func (c *Config) Validate() error {
 	if r := c.Reactions; r.Enabled && (r.MaxPerUser < 1 || r.MaxEmojis < 1) {
 		p.Addf("reactions", "max_per_user and max_emojis must be positive")
 	}
+	if c.reports() {
+		p.Check("reports", c.Reports.validate())
+	}
+	p.Check("console", c.Console.validate())
 	p.Check("filter", c.Filter.validate())
 	p.Check("limits", c.Limits.validate())
 	if c.Storage != nil {
@@ -717,6 +781,13 @@ func (c *Config) validateApps(p *veto.Collector) {
 			}
 			keys[k.ID] = true
 		}
+	}
+	if c.Console.App != "" && apps[c.Console.App] {
+		// Else a role in that app would make its users operators of all.
+		p.Addf("console.app", "must be an app of its own, not one of apps")
+	}
+	if c.Console.App == "" && c.reports() {
+		p.Addf("console.app", "must name the console's ward app for an app to have reports, which nobody could read otherwise")
 	}
 	for app := range c.Ward.Webhook.AppSecrets {
 		if !apps[app] {
@@ -902,6 +973,54 @@ func (s Search) validate() error {
 	return p.Err()
 }
 
+func (r Reports) validate() error {
+	var p veto.Collector
+	if len(r.Kinds) == 0 {
+		p.Addf("kinds", "must name a kind for members to choose")
+	}
+	for i, k := range r.Kinds {
+		if !chat.ValidReportKind(k) || slices.Index(r.Kinds, k) != i {
+			p.Addf(at("kinds", i), "must be a name of its own, of lower case letters, digits, _ and -")
+		}
+	}
+	if r.CopyRetention <= 0 {
+		p.Addf("copy_retention", "must be positive")
+	}
+	return p.Err()
+}
+
+func (k Console) validate() error {
+	var p veto.Collector
+	if k.App == "" {
+		if len(k.CORSOrigins) > 0 {
+			p.Addf("app", "must name the console's ward app for cors_origins to mean anything")
+		}
+		return p.Err()
+	}
+	if !validAppID(k.App) {
+		p.Addf("app", "must be an app ID without slashes or spaces")
+	}
+	for field, roles := range map[string][]string{"admin_roles": k.AdminRoles, "viewer_roles": k.ViewerRoles} {
+		for i, r := range roles {
+			if strings.TrimSpace(r) == "" {
+				p.Addf(at(field, i), "must name a role")
+			}
+		}
+	}
+	if len(k.AdminRoles)+len(k.ViewerRoles) == 0 {
+		p.Addf("admin_roles", "must name a role, or no one could sign in")
+	}
+	for i, o := range k.CORSOrigins {
+		if u := httpURL(o); u == nil || strings.Contains(u.Host, "*") || u.Scheme+"://"+u.Host != o || strings.ToLower(o) != o {
+			p.Addf(at("cors_origins", i), "must be an origin such as https://lark-console.example.com, without a path or wildcard")
+		}
+	}
+	if k.AuditRetention <= 0 {
+		p.Addf("audit_retention", "must be positive")
+	}
+	return p.Err()
+}
+
 func (f Filter) validate() error {
 	var p veto.Collector
 	switch f.Mode {
@@ -921,6 +1040,7 @@ func (l Limits) validate() error {
 	checkRate(&p, "send", l.SendRate, l.SendWindow)
 	checkRate(&p, "typing", l.TypingRate, l.TypingWindow)
 	checkRate(&p, "search", l.SearchRate, l.SearchWindow)
+	checkRate(&p, "report", l.ReportRate, l.ReportWindow)
 	return p.Err()
 }
 

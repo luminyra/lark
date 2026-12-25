@@ -463,3 +463,59 @@ func (s faultyStore) SetMarkedUnread(ctx context.Context, conversation int64, us
 	}
 	return s.next.SetMarkedUnread(ctx, conversation, user, marked)
 }
+
+func (s faultyStore) MessagesAt(ctx context.Context, conversation int64, seqs []int64) ([]chat.Message, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.MessagesAt(ctx, conversation, seqs)
+}
+
+func (s faultyStore) InsertReport(ctx context.Context, r chat.Report, messages []chat.Message) (int64, error) {
+	if err := s.f.fail(); err != nil {
+		return 0, err
+	}
+	return s.next.InsertReport(ctx, r, messages)
+}
+
+func (s faultyStore) Report(ctx context.Context, app string, id int64) (chat.Report, error) {
+	if err := s.f.fail(); err != nil {
+		return chat.Report{}, err
+	}
+	return s.next.Report(ctx, app, id)
+}
+
+func (s faultyStore) LockReport(ctx context.Context, app string, id int64) (chat.Report, error) {
+	if err := s.f.fail(); err != nil {
+		return chat.Report{}, err
+	}
+	return s.next.LockReport(ctx, app, id)
+}
+
+func (s faultyStore) ReportCopies(ctx context.Context, id int64) ([]chat.Message, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.ReportCopies(ctx, id)
+}
+
+func (s faultyStore) UpdateReport(ctx context.Context, r chat.Report) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.UpdateReport(ctx, r)
+}
+
+func (s faultyStore) ForgetReports(ctx context.Context, app, user string) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.ForgetReports(ctx, app, user)
+}
+
+func (s faultyStore) DeleteReportCopiesBefore(ctx context.Context, t time.Time) (int64, error) {
+	if err := s.f.fail(); err != nil {
+		return 0, err
+	}
+	return s.next.DeleteReportCopiesBefore(ctx, t)
+}

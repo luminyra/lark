@@ -203,6 +203,35 @@ type Store interface {
 	// DeleteStreamsBefore deletes the ended streams last changed before t.
 	DeleteStreamsBefore(ctx context.Context, t time.Time) (int64, error)
 
+	// MessagesAt reads the messages of a conversation at seqs, in the order
+	// of their seqs, leaving out those that there are not.
+	MessagesAt(ctx context.Context, conversation int64, seqs []int64) ([]chat.Message, error)
+	// InsertReport inserts an open report with copies of messages, unless
+	// its reporter has one of the same messages open, and returns the ID of
+	// the open one, that of r when it is new.
+	InsertReport(ctx context.Context, r chat.Report, messages []chat.Message) (int64, error)
+	// Report reads a report of app without its note, or fails with
+	// chat.ErrReportNotFound.
+	Report(ctx context.Context, app string, id int64) (chat.Report, error)
+	// LockReport is Report with the note, and locks the report until the
+	// transaction ends. Who also locks its conversation does that first.
+	LockReport(ctx context.Context, app string, id int64) (chat.Report, error)
+	// ReportCopies reads the copies of the messages of a report, in the order
+	// of their seqs.
+	ReportCopies(ctx context.Context, id int64) ([]chat.Message, error)
+	// UpdateReport writes the state, the settlement, the recalled count and
+	// the silences of r. Once it is not open, the copies of messages whose
+	// sender was deleted go.
+	UpdateReport(ctx context.Context, r chat.Report) error
+	// ForgetReports takes a deleted user out of the reports: as a reporter,
+	// with their notes, and as a sender. The copies of their messages in
+	// settled reports are deleted; those in open ones stay without their ID
+	// until the report is settled.
+	ForgetReports(ctx context.Context, app, user string) error
+	// DeleteReportCopiesBefore deletes the copies and notes of the reports
+	// settled before t, and returns of how many reports.
+	DeleteReportCopiesBefore(ctx context.Context, t time.Time) (int64, error)
+
 	// PutUser records a user's display name, from ward, unless one is
 	// recorded that changed, or the user was deleted, after at.
 	PutUser(ctx context.Context, app, user, name string, at time.Time) error

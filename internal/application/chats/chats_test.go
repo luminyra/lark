@@ -19,6 +19,7 @@ import (
 	"github.com/luminyra/lark/internal/adapter/persistence/migrations"
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/domain/chat"
+	"github.com/luminyra/wake"
 )
 
 // openDB returns a database of the test's own, with lark's tables.
@@ -188,7 +189,35 @@ func (b bucket) PresignGet(key string) (string, time.Time, error) {
 	return "https://bucket/" + key, time.Now(), nil
 }
 
+// recorder records in a real audit log.
+type recorder struct {
+	*wake.Recorder
+	f *injector
+}
+
+func (r recorder) Record(ctx context.Context, e wake.Event) (wake.Event, error) {
+	if err := r.f.fail(); err != nil {
+		return wake.Event{}, err
+	}
+	return r.Recorder.Record(ctx, e)
+}
+
+func newRecorder(t *testing.T, db *cask.DB, f *injector) recorder {
+	t.Helper()
+	store, err := wake.NewSQL(db, wake.SQLConfig{Table: "lark_audit"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := wake.New(store, wake.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return recorder{r, f}
+}
+
 type fixture struct {
+	db     *cask.DB
+	audit  recorder
 	svc    *chats.Service
 	store  chats.Store
 	f      *injector
@@ -201,8 +230,10 @@ func setup(t *testing.T, change func(*chats.Options)) *fixture {
 	f := &injector{}
 	ev := &events{f: f}
 	limit := &limiter{allow: true}
-	store := persistence.New(openDB(t))
+	db := openDB(t)
+	store, audit := persistence.New(db), newRecorder(t, db, f)
 	o := chats.Options{
+		Audit: audit,
 		Store: faultyStore{next: store, f: f},
 		IDs:   &ids{f: f}, Events: ev, Typing: ev, PushTargets: ev, Filter: wordFilter{}, SendLimit: limit, TypingLimit: limit,
 		Storage: bucket{f: f}, Groups: chat.GroupRules{MaxMembers: 5},
@@ -217,7 +248,7 @@ func setup(t *testing.T, change func(*chats.Options)) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &fixture{svc: svc, store: store, f: f, events: ev, limit: limit}
+	return &fixture{db: db, audit: audit, svc: svc, store: store, f: f, events: ev, limit: limit}
 }
 
 // faults runs op with a failure at each call in turn, until it succeeds,

@@ -40,6 +40,17 @@ var (
 	ErrGroupSilenced    = sentinel("LARK_GROUP_SILENCED", "Only the owner and admins can speak in this group for now.")
 	// ErrGroupDisbanded answers a retry of creating a group that is gone.
 	ErrGroupDisbanded = sentinel("LARK_GROUP_DISBANDED", "The group was disbanded.")
+	// ErrReportsOff says that the operator did not turn reports on in the
+	// app.
+	ErrReportsOff    = sentinel("LARK_REPORTS_UNAVAILABLE", "Reporting messages is not available.")
+	ErrNotReportable = sentinel("LARK_NOT_REPORTABLE", "You cannot report this message.")
+	// The errors of the operators' calls alone.
+	ErrReportNotFound = sentinel("LARK_REPORT_NOT_FOUND", "No such report.")
+	ErrReportSettled  = sentinel("LARK_REPORT_SETTLED", "The report was settled already.")
+	ErrReportExpired  = sentinel("LARK_REPORT_EXPIRED", "The copies of the messages were deleted.")
+	ErrMemberNotFound = sentinel("LARK_MEMBER_NOT_FOUND", "No such member.")
+	ErrLastMember     = sentinel("LARK_LAST_MEMBER", "This is the last member. Disband the group instead.")
+	ErrAppNotFound    = sentinel("LARK_APP_NOT_FOUND", "lark serves no such app.")
 )
 
 // Field names the request field an error is about.

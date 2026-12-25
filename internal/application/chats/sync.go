@@ -147,8 +147,9 @@ const userMarkRetention = 30 * 24 * time.Hour
 
 // Housekeep deletes the change log entries older than SyncRetention, the
 // streams that ended longer than Streams.Retention ago, the client IDs of
-// groups disbanded longer than GroupIDRetention ago, and the marks of users
-// deleted long ago.
+// groups disbanded longer than GroupIDRetention ago, the copies of messages
+// in the reports settled longer than Reports.CopyRetention ago, and the marks
+// of users deleted long ago.
 func (s *Service) Housekeep(ctx context.Context) error {
 	now, err := s.o.Store.Now(ctx)
 	if err != nil {
@@ -169,6 +170,13 @@ func (s *Service) Housekeep(ctx context.Context) error {
 		return err
 	}
 	if _, err = s.o.Store.DeleteGroupClaimsBefore(ctx, now.Add(-s.o.GroupIDRetention)); err != nil {
+		return err
+	}
+	n, err = s.o.Store.DeleteReportCopiesBefore(ctx, now.Add(-s.o.Reports.CopyRetention))
+	if n > 0 {
+		s.o.Logger.InfoContext(ctx, "deleted the messages of settled reports", slog.Int64("count", n))
+	}
+	if err != nil {
 		return err
 	}
 	_, err = s.o.Store.DeleteUserMarksBefore(ctx, now.Add(-userMarkRetention))

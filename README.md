@@ -20,6 +20,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 - **Delivered after commit.** Frames and notifications are written in the transaction of the change that needs them and sent right after it commits, in commit order for each conversation. A message that rolled back is never seen.
 - **Push notifications.** lark sends APNs, FCM and WNS notifications to the tokens your users' devices register with ward. It skips devices that have the app open and members who muted the conversation. Notifications of one conversation replace each other, and the badge is the total unread count.
 - **Word filter.** lark checks texts against word lists. Matches are masked or the message is refused, and the lists reload when their files change.
+- **Reports and a console's API.** With `reports` on in an app, members report messages of others to the people who operate lark. These work through the API of a [web console](#the-console): they look through groups, silence, remove and disband, and settle reports. They cannot read messages, except those that were reported. Every change is in an audit log.
 - **Limits.** lark limits each user's send rate across replicas, and also the size of messages, groups and attachments. Only members send.
 - **Replicas.** lark is stateless apart from PostgreSQL and NATS. Run as many replicas as you like.
 - **Events for other backends.** With `events.enabled`, lark publishes what happens in conversations to NATS JetStream, committed with the change, at least once and in order per conversation, so that a backend such as a bot or an agent platform hears of new messages without connecting to pier. The event types are in the dependency-free module [`github.com/luminyra/lark/event`](event).
@@ -30,8 +31,8 @@ lark is the message service of an instant messaging platform. It keeps the conve
 
 ## Contents
 
-- [Status](#status) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Conversations](#conversations) · [Messages](#messages) · [Searching](#searching) · [Unread counts](#unread-counts) · [Syncing](#syncing)
-- [Delivery](#delivery) · [Push notifications](#push-notifications) · [Hearing from ward](#hearing-from-ward) · [Telling other backends](#telling-other-backends) · [API](#api) · [Errors](#errors) · [Configuration](#configuration) · [Operating lark](#operating-lark) · [Limitations](#limitations) · [Development](#development)
+- [Status](#status) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Conversations](#conversations) · [Messages](#messages) · [Searching](#searching) · [Unread counts](#unread-counts) · [Syncing](#syncing) · [Reporting messages](#reporting-messages)
+- [Delivery](#delivery) · [Push notifications](#push-notifications) · [Hearing from ward](#hearing-from-ward) · [Telling other backends](#telling-other-backends) · [API](#api) · [The console](#the-console) · [Errors](#errors) · [Configuration](#configuration) · [Operating lark](#operating-lark) · [Limitations](#limitations) · [Development](#development)
 
 ## Status
 
@@ -260,6 +261,21 @@ A device syncs when it connects, when it gets a `ChangeNotice` or `ConversationN
 
 The cursor holds the position in the change log and a database timestamp. Activity is read from a little before that time, `sync.margin`, so a transaction that committed late with an earlier timestamp is still seen. A device may see a conversation twice, but never misses one. Cursors older than `sync.retention` fail with `LARK_CURSOR_EXPIRED`, and the device then lists its conversations again.
 
+## Reporting messages
+
+In an app with `reports = true`, `ReportMessages` reports messages to the operators of lark, over pier, HTTP and gRPC. It is off by default, and then fails with `LARK_REPORTS_UNAVAILABLE`.
+
+| Field | Meaning |
+| --- | --- |
+| `conversation_id`, `seqs` | 1 to 20 messages of one conversation, direct or group, that the caller can read: after they joined and after what they cleared. Texts, attachments and custom messages that others sent and nobody recalled; anything else fails with `LARK_NOT_REPORTABLE` or `LARK_MESSAGE_NOT_FOUND` |
+| `kind` | One of `reports.kinds`, such as `spam`. Clients word the kinds themselves |
+| `note` | What the caller adds, up to 500 characters |
+
+- **A copy.** The report keeps the messages as they are at that moment, in the transaction that makes it, so neither an edit, a recall nor the end of the group takes them from the operators. The copy and the note are deleted `reports.copy_retention`, 90 days by default, after the report was settled, and cannot be read from then on. The report itself stays, without them. An open report keeps its copy until it is settled. Attachments are not copied, only their keys: a file that leaves the bucket cannot be downloaded.
+- **Once.** While a report is open, the same caller reporting the same messages gets it again, with `duplicate`, whatever the kind and note. `limits.report_rate` bounds the reports of each user.
+- **Quiet.** The members hear nothing of a report, and neither does the reporter of what became of it. Other backends hear `report.created` and `report.settled`, without what anybody wrote; see [Telling other backends](#telling-other-backends).
+- **Deleted users.** When ward deletes a user, their ID leaves every report, as its reporter, with their note, and as a sender. The copies of their messages in settled reports are deleted at once; those in open ones stay as evidence, without the ID, until the report is settled. With `users.on_delete: remove`, the messages that a deleted user left in conversations still carry their ID, and so does a new report of them.
+
 ## Delivery
 
 Frames are delivered at most once, in commit order per conversation. The replica that commits a change wakes its delivery relay, so the frames leave right after the commit. Relays also poll every `delivery.interval`, which bounds the wait of an event that the committing replica's relay could not take, such as one whose lane another replica's relay held at the time. Each event is keyed by its conversation, so one conversation's frames never overtake each other. A device that misses a frame finds the gap by number and pulls.
@@ -308,7 +324,7 @@ ward publishes every change to an app's users and sessions to the JetStream stre
 
 | Consumer | Subjects | Shared by | lark |
 | --- | --- | --- | --- |
-| `ward.events.group`, `lark` | `ward.events.*.user.>` | All replicas, durable | `user.created`, `user.updated`: keeps the user's display name, for notifications. `user.deleted`: removes the user from their conversations, and with `users.on_delete: anonymize` also clears their ID from their messages |
+| `ward.events.group`, `lark` | `ward.events.*.user.>` | All replicas, durable | `user.created`, `user.updated`: keeps the user's display name, for notifications. `user.deleted`: removes the user from their conversations and from [reports](#reporting-messages), and with `users.on_delete: anonymize` also clears their ID from their messages |
 | `<group>-sessions-v2`, `lark-sessions-v2` | `ward.events.*.session.>` | All replicas, durable | `session.ended`, `session.push_tokens_changed` invalidate cached targets on all replicas |
 
 New session durables use DeliverNew to skip retained events on first deployment. Existing durables resume acknowledged progress. User events keep their history. If invalidation fails after user deletion, retries safely repeat deletion and anonymization. One replica handles each session event and broadcasts the app and user key through Core NATS. Allow publishing and subscribing on `memo.invalidate.<ward.events.subject_prefix>.lark.push_targets`. Webhooks use the same invalidation path. Token values stay local. Delivery is best effort, so `ward.targets_ttl` bounds reuse after message loss and reconnect clears local targets.
@@ -329,6 +345,9 @@ With `events.enabled`, lark publishes an event to NATS JetStream for each of the
 | `members.added`, `members.removed`, `members.role_changed` | Users are added to a group; members leave or are removed (`reason` `left` or `removed`); members get another role, a new owner included | `MembersData`: the conversation, the `seq` and `messageId` of the System message, `actorId`, `userIds`, `reason`, `role`, `time` |
 | `conversation.created`, `conversation.updated`, `conversation.disbanded` | A direct conversation or group is created; a group is renamed or gets another picture; a group is disbanded | `ConversationData`: the conversation, `actorId`, `name`, `avatarKey`, `memberIds` of a new conversation, `attributes` of a new group whose backend gave it some, `time`, and the `seq` and `messageId` of the System message where there is one |
 | `conversation.attributes_changed` | The backend changes a conversation's [attributes](#attributes) | `ConversationData`: the conversation, `attributes`, all of them after the change, `time`, and the `seq` and `messageId` of the System message |
+| `report.created`, `report.settled` | A member [reports messages](#reporting-messages); an operator settles the report | `ReportData`: the conversation, `reportId`, `kind`, `reporterId`, `userIds`, who sent the messages, `messageCount`, `time` and, once settled, `outcome` (`dismissed` or `upheld`), `recalledCount` and `silencedIds`. Never what the messages, the note or the operator's reason say |
+
+What an [operator](#the-console) does comes as the same events, with an empty `actorId` and no `userId`.
 
 Every data starts with `appId`, `conversationId` and `conversationType`, `direct` or `group`. Snowflakes and seqs travel as decimal strings, as in lark's HTTP API, so JavaScript reads them whole; the Go types read them as `int64`. Receipts, typing, mutes, hides and marks of unread are not told: they matter only to the user's own devices. A message that finished a [stream](#streaming) has `streamId`; a stream's pieces, start and end are not told, only its message. `mentions`, `mentionAll`, `replyToSeq` and `streamId` are left out when empty, and are sent even with `events.include_content` off, so a backend can route a message to the agent it mentions without reading what it says. `MessageData.Mentioned(id)` reports whether a message addresses an ID, directly or with everyone.
 
@@ -350,7 +369,7 @@ Every data starts with `appId`, `conversationId` and `conversationType`, `direct
 | --- | --- |
 | Subject | `<events.subject_prefix>.<app>.<type>`, such as `lark.events.<app>.message.created`. Subscribe to `lark.events.<app>.>` for one app's events, `lark.events.<app>.message.>` for its messages, or `lark.events.>` for every app |
 | Stream | `events.stream`, `LARK_EVENTS`, which lark creates over `<prefix>.>` when it publishes and finds none, keeping events `events.max_age`, 7 days, and dropping a copy published again within two minutes. An existing stream is left as it is |
-| Headers | `Lark-Event-Type`, the type; `Lark-App-Id`, the app; `Lark-Conversation-Id`, the conversation; `Dove-Id`, the event's ID; `Dove-Key`, `c:<conversation>` |
+| Headers | `Lark-Event-Type`, the type; `Lark-App-Id`, the app; `Lark-Conversation-Id`, the conversation; `Dove-Id`, the event's ID; `Dove-Key`, `c:<conversation>`, or `r:<report>` for the events of a report, which are in order among themselves alone |
 | Body | `type`, `timestamp` and `data` |
 
 **Guarantees.** An event is staged in the `lark_events` outbox by writsql's outbox sink, in the transaction of the change it tells of, and the outbox's relay publishes it once that commits; a change that rolls back tells nothing. The replica that commits wakes its relay at once, and relays also poll every `events.interval`. Nothing is lost when NATS or lark is down: the relay publishes what waits when NATS is back. Each event arrives **at least once**: a relay that crashes between publishing and recording it publishes it again, with the same `Dove-Id`, which JetStream drops within its two-minute window. Consumers should drop repeats by that ID all the same. A conversation's events are staged while its row is locked and relayed in that order, so they reach the stream **in commit order per conversation**; `seq` numbers a conversation's messages, edits, recalls, reactions, member changes and renames without gaps, each of which has an event, so a receiver of every type that sees a seq skip knows it missed one, such as an event published before it subscribed, or older than the stream keeps. Events of different conversations have no order between them. A NATS outage holds up only events, never frames or push notifications, which have outboxes of their own.
@@ -450,6 +469,7 @@ The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1)
 | `0x00010025` | ListReactions | `ListReactionsRequest` → `ListReactionsResponse` |
 | `0x00010026` | MarkUnread | `MarkUnreadRequest` → `MarkUnreadResponse` |
 | `0x00010027` | UnhideConversation | `UnhideConversationRequest` → `UnhideConversationResponse` |
+| `0x00010028` | ReportMessages | `ReportMessagesRequest` → `ReportMessagesResponse` |
 
 `AdminService` is not among them: see [AdminService](#adminservice).
 
@@ -484,7 +504,7 @@ msg, err = st.Finish(ctx)
 for m, err := range client.History(lark.AsUser(ctx, token), 7340, 0, true, 50) { … }
 ```
 
-- `Dial` connects over TLS unless `Insecure` is set. `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead: with a discoverer, `Address` may be `disc:///lark`, and [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds tracing, a default deadline, retries of idempotent methods and a breaker. `client.Chat` is the whole `ChatService`; `SendText` sends a text, `StartStream` writes one a piece at a time, and `History`, `Conversations`, `ConversationsWith`, which filters by an attribute, `Members`, `Search` and `Reactions` walk the paged lists as iterators. `React` and `Unreact` add and remove a reaction, `CreateGroup` makes a group, once for each `ClientGroupID`, and `MarkUnread` marks a conversation unread.
+- `Dial` connects over TLS unless `Insecure` is set. `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead: with a discoverer, `Address` may be `disc:///lark`, and [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds tracing, a default deadline, retries of idempotent methods and a breaker. `client.Chat` is the whole `ChatService`; `SendText` sends a text, `StartStream` writes one a piece at a time, and `History`, `Conversations`, `ConversationsWith`, which filters by an attribute, `Members`, `Search` and `Reactions` walk the paged lists as iterators. `React` and `Unreact` add and remove a reaction, `CreateGroup` makes a group, once for each `ClientGroupID`, `MarkUnread` marks a conversation unread, and `ReportMessages` reports messages to lark's operators.
 - `AsUser` sends a ward access token, in place of one the context already carries. `As` names an app and a user or agent, and the client signs the identity with `IdentitySecret`, the way pier and quay do, so lark must list that secret in `auth.gateway_secrets`. Whoever holds it can act as any user of lark's apps: keep it to trusted backends.
 - `ClientConfig.AdminKey` sets the app's admin key, and `client.Admin` is `AdminService` called with it; `SetDirectAccess`, `CreateGroupFor`, which makes a group with its attributes for a user, and `SetAttributes` are its shortcuts. Without a key, `Admin` fails with `ErrNoAdminKey`.
 - `Events`, `Dove`, `NewConsumer` and `Subjects` receive lark's [events](#telling-other-backends) from NATS with the types of `lark/event`: a service of the platform subscribes with dove/nats to `lark.Subjects("", "")` and runs `lark.NewConsumer`; the backend of one app reads [the consumer made for it](https://github.com/luminyra/dove#let-an-app-read-its-own-events-alone) and names the app in `Events.AppID`.
@@ -515,6 +535,7 @@ The whole service, `lark.chat.v1.ChatService`, is also served over gRPC on `grpc
 | `POST /v1/conversations/{id}/uploads`, `GET /v1/conversations/{id}/downloads?key=` | CreateUpload, GetDownloadURL |
 | `POST /v1/conversations/{id}/members/{user}:silence`, `POST /v1/conversations/{id}:setSilence` | SetMemberSilence, SetGroupSilence |
 | `POST /v1/conversations/{id}:clearHistory`, `:setPinned` | ClearHistory, SetPinned |
+| `POST /v1/conversations/{id}:report` | ReportMessages |
 | `POST /v1/conversations/{id}/streams`, `GET /v1/conversations/{id}/streams` | StartStream, ListStreams |
 | `POST /v1/conversations/{id}/streams/{stream_id}:append`, `:finish`, `:abort`, `GET /v1/conversations/{id}/streams/{stream_id}` | AppendStream, FinishStream, AbortStream, GetStream |
 
@@ -558,6 +579,45 @@ jwks_url = "https://ward:8080/.well-known/jwks.json"
 
 Renewed certificate files are picked up within `reload_interval`, 10 seconds by default; other changes of the section wait for a restart. Turn it on in lark and in what calls lark together: neither side reaches the other while only one has it, unless `client_certs` is `optional` and the callers already use TLS.
 
+## The console
+
+`lark.admin.v1.AdminService` is the API of a web console for the people who operate lark, over HTTP/JSON and gRPC. It is served once `console.app` names a ward app:
+
+```toml
+[console]
+app = "luminyra-console"                       # the ward app that operators sign in to; not one of apps
+admin_roles = ["lark.admin"]                   # roles in it that may do everything
+viewer_roles = ["lark.viewer"]                 # roles in it that may look
+cors_origins = ["https://console.example.com"]  # where the console is served from
+```
+
+Operators call it with their access token of that app, which every call checks with its roles. Nothing else opens it: no token of the apps' users or of a machine, no admin key and no gateway's signed identity. It is apart from [`lark.chat.v1.AdminService`](#adminservice), which is for the apps' backends.
+
+| HTTP, under `/v1/admin` | Method | Role |
+| --- | --- | --- |
+| `GET /operator`, `GET /apps` | GetOperator, ListApps | viewer |
+| `GET /apps/{app}/overview` | GetOverview: groups, open reports, and messages of each of the last 30 days | viewer |
+| `GET /apps/{app}/groups?namePrefix=&ownerId=&memberId=&state=` | ListGroups, the newest first | viewer |
+| `GET /apps/{app}/groups/{id}`, `.../members` | GetGroup, ListGroupMembers | viewer |
+| `POST /apps/{app}/groups/{id}:setSilence`, `:disband` | SetGroupSilence, DisbandGroup | admin |
+| `POST /apps/{app}/groups/{id}/members/{user}:silence`, `:remove` | SetMemberSilence, RemoveGroupMember | admin |
+| `GET /apps/{app}/reports?state=&kind=&reportedUserId=&reporterId=&conversationId=` | ListReports, the newest first | viewer |
+| `GET /apps/{app}/reports/{id}` | GetReport | viewer |
+| `POST /apps/{app}/reports/{id}:openMessages` | OpenReportMessages: the note and the copied messages | admin |
+| `POST /apps/{app}/reports/{id}/messages/{seq}:recall` | RecallReportedMessage | admin |
+| `POST /apps/{app}/reports/{id}:settle` | SettleReport: dismiss it, or recall its messages, silence their senders, or both | admin |
+| `GET /apps/{app}/users/{user}`, `.../groups` | GetUser, ListUserGroups | viewer |
+| `GET /audit?appId=&actorId=&action=&resourceType=&resourceId=&since=&until=` | ListAuditEvents | viewer |
+
+Lists take `pageSize`, up to 100 and 50 by default, and `pageToken`.
+
+- **What operators cannot see.** No method reads, lists or searches the messages of a conversation, and none names a direct conversation except in a report of its messages: a user's page only says how many they have. The one method that shows what messages say is `OpenReportMessages`. It shows the copies that a report holds and nothing around them, needs an admin role, and is recorded before it answers. Lists of reports say whether a report has messages, not what they or the note say.
+- **Changes** need a `reason` and go the way of the members' own: the system messages, change logs, frames and events are the same, without an actor. An operator may also silence or remove a group's owner; the group of a removed owner passes on as if they had left. The last member cannot be removed: disband the group instead. A silence by an operator is one like any other, which the owner and admins who may silence the member can lift.
+- **Settling** happens once, and all of it or nothing. A dismissed report did nothing; an upheld one recalled the messages that were not recalled yet, silenced members until `silenceUntil`, or both. In a direct conversation, messages can be recalled and nobody silenced.
+- **The audit log** has each change, and each opening of a report, with the operator's ward user ID, their address, the reason and what it was done to, in the transaction of the change; what cannot be recorded does not happen. lark puts nothing of a message or a note in it. Its rows cannot be updated ([wake](https://github.com/luminyra/wake)) and are kept for `console.audit_retention`, a year by default, IDs of users deleted meanwhile included.
+- **Messages per day** are counted in the background: once a minute, one replica adds the messages sent since to `message_days`, by their IDs, so that an overview reads 30 rows and sending is not slowed. `messagesCountedUntil` says how far it is. After the console is first turned on, it counts the last 30 days once, 5,000 messages at a time, and is unset until then. Days are in UTC, and a message recalled later stays counted.
+- **Counts** stop at 10,000, with `more` set, so that no page counts a whole table.
+
 ## Errors
 
 Over pier, an error's code reaches the client as the response's `code` and its message as `message`. Over HTTP, errors are `application/problem+json` of type `https://lark.luminyra.dev/problems/<code in kebab case>`, with the code in `details[].reason`. Over gRPC they carry the code in an `ErrorInfo` of domain `lark.luminyra.dev`.
@@ -583,7 +643,7 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 | `LARK_GROUP_DISBANDED` | 400 | The group made with this `client_group_id` was disbanded |
 | `LARK_CURSOR_EXPIRED` | 400 | The cursor is older than `sync.retention`: list conversations again |
 | `LARK_UPLOADS_UNAVAILABLE` | 400 | No `storage` is configured |
-| `LARK_RATE_LIMITED` | 429 | Over `limits.send_rate`, or `limits.search_rate` for searches |
+| `LARK_RATE_LIMITED` | 429 | Over `limits.send_rate`, or `limits.search_rate` for searches and `limits.report_rate` for reports |
 | `LARK_SEARCH_UNAVAILABLE` | 400 | `search.enabled` is off |
 | `LARK_SEARCH_TOO_BROAD` | 504 | The search took longer than `search.timeout`: add words, or name a conversation |
 | `LARK_REACTIONS_UNAVAILABLE` | 400 | `reactions.enabled` is off |
@@ -598,6 +658,17 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 | `LARK_STREAM_ENDED` | 400 | The stream was finished, aborted, rejected or expired |
 | `LARK_STREAM_OUT_OF_ORDER` | 409 | An append skips an index, or a finish's `next_index` is not the stream's: read the stream and carry on from its `next_index` |
 | `LARK_TOO_MANY_STREAMS` | 429 | The sender has `streams.max_active` active streams in the conversation |
+| `LARK_REPORTS_UNAVAILABLE` | 400 | The app has `reports` off |
+| `LARK_NOT_REPORTABLE` | 400 | The message is the caller's own, was recalled, or is not one that a member sent |
+
+`LARK_FORBIDDEN` also refuses who has no role in [the console](#the-console), or only one to look. Its calls alone answer these:
+
+| Code | HTTP | Meaning |
+| --- | --- | --- |
+| `LARK_APP_NOT_FOUND`, `LARK_MEMBER_NOT_FOUND`, `LARK_REPORT_NOT_FOUND` | 404 | No such app, member or report |
+| `LARK_REPORT_SETTLED` | 400 | The report was settled already |
+| `LARK_REPORT_EXPIRED` | 400 | The copies of the report's messages were deleted |
+| `LARK_LAST_MEMBER` | 400 | The last member cannot be removed |
 
 ## Configuration
 
@@ -609,6 +680,8 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | --- | --- | --- |
 | `apps[]` | | `id`, `secret_key` (ward's `sk_` key, which reads push tokens), and `push.{apns, apns_sandbox, fcm, wns}` |
 | `apps[].direct_access`, `.direct_read_receipts`, `.group_additions` | `open`, on, `open` | See [Who may talk](#who-may-talk) |
+| `apps[].name` | the ID | What [the console](#the-console) calls the app |
+| `apps[].reports` | off | Lets users [report messages](#reporting-messages). Needs `console.app` |
 | `apps[].admin_keys` | none | `{ name, id, hash }` of each key of the app's backends, from `lark admin-key`. Without one, the app has no [AdminService](#adminservice). Read at start |
 | `auth.issuer` | required | ward's issuer |
 | `auth.jwks_url`, `auth.jwks`, `auth.leeway` | `<issuer>/.well-known/jwks.json`, [seal](https://github.com/luminyra/seal)'s, `30s` | Where ward's keys are fetched, how, and the clock skew allowed. A plain `http` `jwks_url` outside loopback needs `auth.jwks.allow_http` |
@@ -648,10 +721,17 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `search.interval`, `search.batch_size` | `10s`, `200` | How often each replica looks for messages not indexed yet, and how many it indexes in a transaction, up to 1,000 |
 | `reactions.enabled` | off | [Reactions](#reactions). Turn them on once every client knows the kind `REACTION` |
 | `reactions.max_per_user`, `reactions.max_emojis` | `10`, `50` | Emoji of one member, and different emoji of all members, on one message |
+| `reports.kinds` | `spam`, `harassment`, `hate`, `violence`, `sexual`, `illegal`, `other` | The kinds of report that members choose from: lower case letters, digits, `_` and `-` |
+| `reports.copy_retention` | `2160h` | How long a report's copies of messages, and its note, are kept once it is settled |
+| `console.app` | none | The ward app that operators sign in to, not one of `apps`. Without it, there is no [console API](#the-console) |
+| `console.admin_roles`, `console.viewer_roles` | `lark.admin`, `lark.viewer` | Roles in that app that may do everything, and look |
+| `console.cors_origins` | none | Origins whose pages may call the console API from a browser |
+| `console.audit_retention` | `8760h` | How long the audit log is kept |
 | `filter.mode`, `filter.words`, `filter.reload` | `off`, none, `1m` | `mask` or `reject`, and globs of [comb](https://github.com/luminyra/comb) word list files |
 | `limits.send_rate`, `limits.send_window` | `20`, `10s` | Sends, edits, recalls and changes of reactions per user, across replicas |
 | `limits.typing_rate`, `limits.typing_window` | `30`, `10s` | Typing notices per user, across replicas; lark drops the rest before any lookup, and the call still succeeds. 0 turns it off |
 | `limits.search_rate`, `limits.search_window` | `30`, `10s` | Searches per user, across replicas. 0 turns it off |
+| `limits.report_rate`, `limits.report_window` | `10`, `1m` | Reports per user, across replicas. 0 turns it off |
 | `uploads.<kind>.max_size`, `.content_types` | per kind | 20 MiB for images and audio, 100 MiB for files, 200 MiB for videos |
 | `storage` | none | A [silo](https://github.com/luminyra/silo) bucket. Without one, uploads are off |
 | `sync.margin`, `sync.retention` | `1m`, `720h` | See [Syncing](#syncing) |
@@ -694,6 +774,10 @@ The backlog of 500,000 messages took a minute to index without the rests: betwee
 | `messages` | Keyed by conversation and `seq`, with the snowflake `id`, `client_msg_id` (unique per sender), `reply_to_seq`, `stream_id` and the content, mentions included, as JSON. With search on, `terms` are the words of the content |
 | `reactions` | Each member's emoji on a message, keyed by conversation and `seq`; deleted when the message is recalled |
 | `streams` | Each stream's text as its sender wrote it, `next_index`, state, expiry and, once finished, its message's `seq`; ended streams are deleted after `streams.retention` |
+| `reports`, `report_users` | Members' reports of messages, and who sent those |
+| `report_messages` | The copies of reported messages, deleted `reports.copy_retention` after the report was settled |
+| `message_days`, `message_days_progress` | Messages per app and day, for the console's overview, and how far they are counted |
+| `lark_audit*` | The console's audit log |
 | `user_changes` | Each user's numbered change log, kept for `sync.retention` |
 | `user_logs` | The newest number of each user's change log |
 | `users` | Display names from ward's events |
@@ -763,6 +847,8 @@ lark connects when NATS comes, also for the first time, and opens its streams an
 - A client that does not know the kind `REACTION` shows each event as a message it cannot display, so update clients before turning reactions on. Turning them off hides the reactions and keeps them, and the events posted so far stay in the conversation.
 - Every change of a reaction takes a number and a row in `messages`, as an edit does, and its turn on the conversation's row. Reading counts the reactions of the page's messages row by row, so a message with thousands of reactions makes its page slower.
 - Reactions are Unicode emoji alone, without custom pictures. An emoji newer than Unicode 17.0 is refused until lark's table, which `scripts/emoji.sh` writes, is updated. lark checks the form of a joined sequence, not whether fonts have a picture for it.
+- A report cannot be withdrawn, and lark does not tell the reporter what became of it. An app that wants to can, on `report.settled`.
+- Operators act on groups and reports alone: they cannot ban a user from an app, which is ward's to do, nor see the groups that were disbanded, but for the audit log's record of those that an operator disbanded.
 - There is no history beyond PostgreSQL, and no end-to-end encryption.
 - Clearing history hides it from the member's own reads; it does not delete messages, take back downloaded files or revoke presigned URLs before they expire.
 - Mention counts in summaries scan the unread range of each conversation of the page through the primary key. A member who leaves tens of thousands of messages unread in many conversations makes the page slower; there is no mention index.
@@ -782,9 +868,9 @@ make image        # The lark:dev image, built from the workspace root
 make help         # Every target
 ```
 
-The use cases live in `internal/application/chats`. Each one that writes is a writ command in a file of its own, such as `send_message.go`: an input that validates itself, a handler that runs in the transaction of its context and raises domain events with `writ.Raise`, and frames through `delivery.Events`, which raises them too, and the method of `Service` that the transports call. `commands.go` builds them all with the same layers. `internal/adapter/feed` maps the domain events to the bodies of the [event](event) module; its golden test holds the subjects, headers and bodies byte for byte.
+The use cases live in `internal/application/chats`. Each one that writes is a writ command in a file of its own, such as `send_message.go`: an input that validates itself, a handler that runs in the transaction of its context and raises domain events with `writ.Raise`, and frames through `delivery.Events`, which raises them too, and the method of `Service` that the transports call. `commands.go` builds them all with the same layers. What operators do are commands there too, and `internal/application/console` holds what they read, whose store has no method that returns a message. `internal/adapter/feed` maps the domain events to the bodies of the [event](event) module; its golden test holds the subjects, headers and bodies byte for byte.
 
-The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, creating them once, marks of unread, recall and edit, reactions, search, streams, attributes, agents and ward's machines as members, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, mutual TLS with ward and with callers, lark's own events as a backend consumes them, and starting, serving and stopping without NATS.
+The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, creating them once, marks of unread, recall and edit, reactions, search, streams, attributes, agents and ward's machines as members, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, mutual TLS with ward and with callers, lark's own events as a backend consumes them, reports and the console's API, and starting, serving and stopping without NATS.
 
 ## License
 

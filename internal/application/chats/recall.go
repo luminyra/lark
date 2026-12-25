@@ -29,11 +29,17 @@ func (h recallHandler) Handle(ctx context.Context, in Recall) (chat.Message, err
 	if err := target.CanRecall(caller.User, m.Role, c.IsGroup(), s.o.ModeratorsRecall, s.o.RecallWindow, s.now()); err != nil {
 		return chat.Message{}, err
 	}
+	return s.recall(ctx, caller, &c, target)
+}
+
+// recall recalls target, a message of c, which the transaction has locked,
+// for actor, and returns the Recall event.
+func (s *Service) recall(ctx context.Context, actor Caller, c *chat.Conversation, target chat.Message) (chat.Message, error) {
 	target.Recalled, target.Content = true, chat.Content{}
 	if err := s.o.Store.UpdateMessage(ctx, target); err != nil {
 		return chat.Message{}, err
 	}
-	return s.post(ctx, &c, chat.Message{SenderID: caller.User, Kind: chat.Recall, TargetSeq: in.Seq}, caller.Session)
+	return s.post(ctx, c, chat.Message{SenderID: actor.User, Kind: chat.Recall, TargetSeq: target.Seq}, actor.Session)
 }
 
 // Recall runs the Recall command.

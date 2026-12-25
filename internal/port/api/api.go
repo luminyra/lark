@@ -105,6 +105,14 @@ func (a *API) EditMessage(ctx context.Context, caller chats.Caller, r *chatv1.Ed
 	return &chatv1.EditMessageResponse{Event: wire.Message(m)}, nil
 }
 
+func (a *API) ReportMessages(ctx context.Context, caller chats.Caller, r *chatv1.ReportMessagesRequest) (*chatv1.ReportMessagesResponse, error) {
+	res, err := a.Chats.ReportMessages(ctx, caller, chats.ReportInput{ConversationID: r.GetConversationId(), Seqs: r.GetSeqs(), Kind: r.GetKind(), Note: r.GetNote()})
+	if err != nil {
+		return nil, err
+	}
+	return &chatv1.ReportMessagesResponse{ReportId: res.ID, Duplicate: res.Duplicate}, nil
+}
+
 func (a *API) AddReaction(ctx context.Context, caller chats.Caller, r *chatv1.AddReactionRequest) (*chatv1.AddReactionResponse, error) {
 	res, err := a.Chats.AddReaction(ctx, caller, r.GetConversationId(), r.GetSeq(), r.GetEmoji())
 	if err != nil {

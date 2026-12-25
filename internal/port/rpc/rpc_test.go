@@ -58,6 +58,7 @@ func TestEveryMethodNeedsACaller(t *testing.T) {
 		"Sync":                     func() error { _, err := s.Sync(ctx, nil); return err },
 		"RecallMessage":            func() error { _, err := s.RecallMessage(ctx, nil); return err },
 		"EditMessage":              func() error { _, err := s.EditMessage(ctx, nil); return err },
+		"ReportMessages":           func() error { _, err := s.ReportMessages(ctx, nil); return err },
 		"AddReaction":              func() error { _, err := s.AddReaction(ctx, nil); return err },
 		"RemoveReaction":           func() error { _, err := s.RemoveReaction(ctx, nil); return err },
 		"ListReactions":            func() error { _, err := s.ListReactions(ctx, nil); return err },

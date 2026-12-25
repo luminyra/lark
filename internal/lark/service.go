@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/luminyra/cask"
@@ -17,6 +18,7 @@ import (
 	dovenats "github.com/luminyra/dove/nats"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/ioc"
+	adminv1 "github.com/luminyra/lark/api/gen/go/lark/admin/v1"
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/lark/internal/adapter/delivery"
 	"github.com/luminyra/lark/internal/adapter/meter"
@@ -24,6 +26,7 @@ import (
 	"github.com/luminyra/lark/internal/adapter/persistence/migrations"
 	"github.com/luminyra/lark/internal/adapter/ward"
 	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/lark/internal/application/console"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/lark/internal/port/api"
 	"github.com/luminyra/lark/internal/port/rpc"
@@ -36,8 +39,10 @@ import (
 	"github.com/luminyra/seal"
 	"github.com/luminyra/srv"
 	"github.com/luminyra/tick"
+	"github.com/luminyra/trans"
 	"github.com/luminyra/trans/rest"
 	"github.com/luminyra/trans/rpc/mw"
+	"github.com/luminyra/wake"
 	wardsdk "github.com/luminyra/ward/sdk"
 	"github.com/nats-io/nats.go/jetstream"
 )
@@ -140,6 +145,16 @@ func registerService(c *ioc.Container) {
 			tick.Job{Name: "housekeeping", Schedule: tick.Every(cfg.Sync.Housekeeping), Run: service.Housekeep},
 			tick.Job{Name: "streams", Schedule: tick.Every(cfg.Streams.Sweep), Run: func(ctx context.Context) error { return endIdleStreams(ctx, service) }},
 		)
+		if cfg.Console.App != "" {
+			audit, queries := c.Need[*wake.Recorder](), c.Need[*console.Service]()
+			jobs.Add(
+				tick.Job{Name: "message counts", Schedule: tick.Every(countInterval), Run: queries.CountMessages},
+				tick.Job{Name: "audit log", Schedule: tick.Every(cfg.Sync.Housekeeping), Run: func(ctx context.Context) error {
+					_, err := audit.Retain(ctx, func(string) time.Duration { return cfg.Console.AuditRetention })
+					return err
+				}},
+			)
+		}
 		lifecycle.Add(
 			srv.Hook("migrations", func(ctx context.Context) error { return db.Migrate(ctx, migrations.FS) }, nil),
 			srv.Hook("ids", func(ctx context.Context) error { return ids.start(ctx, cfg.IDs.Node, db, logger) }, ids.stop),
@@ -194,14 +209,19 @@ func registerService(c *ioc.Container) {
 	})
 }
 
+// countInterval is how often the messages sent since are counted into their
+// days, for the console's overview.
+const countInterval = time.Minute
+
 // newAPI returns the methods of ChatService, metered as transport's.
 func newAPI(c *ioc.Container, transport string) *api.API {
 	return &api.API{Chats: c.Need[*chats.Service](), Metrics: c.Need[*meter.Metrics](), Transport: transport}
 }
 
 // newServer serves lark.chat.v1.ChatService over gRPC and HTTP/JSON, for
-// callers with ward's access tokens or a gateway's signed identity, over
-// mutual TLS when lark has an identity.
+// callers with ward's access tokens or a gateway's signed identity, and, with
+// a console, lark.admin.v1.AdminService for its operators, over mutual TLS
+// when lark has an identity.
 func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
 	auth := rpc.Auth{Apps: cfg.AppIDs(), Verifier: c.Need[*wardsdk.Verifier]()}
@@ -212,8 +232,21 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		}
 		auth.Admins = admins
 	}
-	id, middleware := c.Need[membership]().identity, rpc.Middleware(auth, logger)
+	var operators *rpc.Operators
 	var httpMiddleware []func(http.Handler) http.Handler
+	crossOrigin := http.NewCrossOriginProtection()
+	if k := cfg.Console; k.App != "" {
+		operators = &rpc.Operators{Verifier: c.Need[consoleVerifier]().Verifier, AdminRoles: k.AdminRoles, ViewerRoles: k.ViewerRoles}
+		if len(k.CORSOrigins) > 0 {
+			httpMiddleware = append(httpMiddleware, consoleCORS(k.CORSOrigins))
+		}
+		for _, o := range k.CORSOrigins {
+			if err := crossOrigin.AddTrustedOrigin(o); err != nil {
+				return nil, srv.UsageError(fmt.Errorf("console.cors_origins: %w", err))
+			}
+		}
+	}
+	id, middleware := c.Need[membership]().identity, rpc.Middleware(auth, operators, logger)
 	if id != nil {
 		// The calling service, such as the gateway, by its certificate or
 		// service token, apart from the user or app in authorization.
@@ -225,7 +258,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
 		GRPCTLS: id.ServerTLS(), TLSConfig: id.ServerTLS(), HTTPMiddleware: httpMiddleware,
 		Middleware:      middleware,
-		Gateway:         rest.Options{ForwardHeaders: wardsdk.GatewayHeaders},
+		Gateway:         rest.Options{ForwardHeaders: wardsdk.GatewayHeaders, CrossOrigin: crossOrigin},
 		Ready:           lifecycle.ReadyHandler(),
 		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),
 		TrustedProxies:  cfg.HTTP.TrustedProxies,
@@ -233,9 +266,33 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	if err := chatv1.RegisterChatServiceTrans(server.Gateway(), &rpc.Server{API: newAPI(c, "http"), Auth: auth}); err != nil {
 		return nil, err
 	}
+	if operators != nil {
+		if err := adminv1.RegisterAdminServiceTrans(server.Gateway(), &rpc.ConsoleServer{Console: c.Need[*console.Service](), Chats: c.Need[*chats.Service]()}); err != nil {
+			return nil, err
+		}
+	}
 	// gRPC alone: the service declares no HTTP binding.
 	err := chatv1.RegisterAdminServiceTrans(server.Gateway(), &rpc.AdminServer{Chats: c.Need[*chats.Service](), Auth: auth})
 	return server, err
+}
+
+// consoleCORS lets pages of origins call the console's service, and nothing
+// else of lark's.
+func consoleCORS(origins []string) func(http.Handler) http.Handler {
+	cors := trans.CORS(trans.CORSConfig{
+		AllowedOrigins: origins, AllowedMethods: []string{http.MethodGet, http.MethodPost},
+		AllowedHeaders: []string{"Authorization", "Content-Type"}, MaxAge: time.Hour,
+	})
+	return func(next http.Handler) http.Handler {
+		admin := cors(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/v1/admin/") {
+				admin.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // newResponder answers the requests that pier forwards, in the queue group

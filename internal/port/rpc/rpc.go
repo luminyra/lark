@@ -1,5 +1,7 @@
 // Package rpc serves lark.chat.v1.ChatService over gRPC and, through
-// trans's gateway, HTTP/JSON, for callers with a ward access token.
+// trans's gateway, HTTP/JSON, for callers with a ward access token,
+// lark.chat.v1.AdminService for the apps' backends, and
+// lark.admin.v1.AdminService for the operators who use the console.
 package rpc
 
 import (
@@ -70,6 +72,14 @@ var toPublic = ErrorDomain.MapCodes(map[string]trans.Code{
 	"LARK_TOO_MANY_REACTIONS":     trans.FailedPrecondition,
 	"LARK_SEARCH_UNAVAILABLE":     trans.FailedPrecondition,
 	"LARK_SEARCH_TOO_BROAD":       trans.DeadlineExceeded,
+	"LARK_REPORTS_UNAVAILABLE":    trans.FailedPrecondition,
+	"LARK_NOT_REPORTABLE":         trans.FailedPrecondition,
+	"LARK_REPORT_NOT_FOUND":       trans.NotFound,
+	"LARK_REPORT_SETTLED":         trans.FailedPrecondition,
+	"LARK_REPORT_EXPIRED":         trans.FailedPrecondition,
+	"LARK_MEMBER_NOT_FOUND":       trans.NotFound,
+	"LARK_LAST_MEMBER":            trans.FailedPrecondition,
+	"LARK_APP_NOT_FOUND":          trans.NotFound,
 })
 
 // Auth authenticates calls and finds their caller: an app's backend by its
@@ -135,14 +145,20 @@ func (a Auth) Admin(ctx context.Context) (chats.Admin, error) {
 }
 
 // Middleware returns the server's middleware: authentication, the request
-// log and the error mapping.
-func Middleware(auth Auth, logger *slog.Logger) []mw.Server {
-	return []mw.Server{
+// log and the error mapping. operators, when not nil, has its own for the
+// console's service, whose credentials work nowhere else and which takes no
+// others.
+func Middleware(auth Auth, operators *Operators, logger *slog.Logger) []mw.Server {
+	apps := []mw.Server{
 		mw.Authenticate(auth.Authenticate),
 		mw.Log(logger, mw.LogConfig{}),
 		mw.Authorize(seal.RequireScopes),
 		mw.MapErrors(toPublic),
 	}
+	if operators == nil {
+		return apps
+	}
+	return []mw.Server{split(operators.middleware(logger), apps)}
 }
 
 // Server serves ChatService with API, as the user that Auth finds.
@@ -201,6 +217,10 @@ func (s *Server) RecallMessage(ctx context.Context, r *chatv1.RecallMessageReque
 
 func (s *Server) EditMessage(ctx context.Context, r *chatv1.EditMessageRequest) (*chatv1.EditMessageResponse, error) {
 	return call(ctx, s.Auth, r, s.API.EditMessage)
+}
+
+func (s *Server) ReportMessages(ctx context.Context, r *chatv1.ReportMessagesRequest) (*chatv1.ReportMessagesResponse, error) {
+	return call(ctx, s.Auth, r, s.API.ReportMessages)
 }
 
 func (s *Server) AddReaction(ctx context.Context, r *chatv1.AddReactionRequest) (*chatv1.AddReactionResponse, error) {
