@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -147,6 +148,29 @@ func TestAgentMembers(t *testing.T) {
 	slices.Sort(ids)
 	if !slices.Equal(ids, []string{agent, "alice", machine}) {
 		t.Fatalf("members %v", ids)
+	}
+
+	// ward names its machine, and then deletes it: it leaves the conversation,
+	// its token opens nothing there and the backend's own agent stays.
+	e.event("machine.updated", map[string]any{"machine": map[string]any{"machineId": machine, "displayName": "Helper"}})
+	eventually(t, "the machine's name in a notification", func() bool {
+		if _, err := chat.SendMessage(asMachine, &chatv1.SendMessageRequest{ConversationId: id, ClientMsgId: strconv.FormatInt(time.Now().UnixNano(), 10), Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "named"}); err != nil {
+			t.Fatal(err)
+		}
+		return e.push.next(t).Notification.Body == "Helper: named"
+	})
+	e.event("machine.deleted", map[string]any{"machine": map[string]any{"machineId": machine}})
+	eventually(t, "the machine to leave", func() bool {
+		members.Reset()
+		e.must("alice", "a1", chatv1.Command_COMMAND_LIST_MEMBERS, &chatv1.ListMembersRequest{ConversationId: id}, &members)
+		return len(members.GetMembers()) == 2 && !slices.ContainsFunc(members.GetMembers(), func(m *chatv1.Member) bool { return m.GetUserId() == machine })
+	})
+	e.must("alice", "a1", chatv1.Command_COMMAND_GET_CONVERSATION, &chatv1.GetConversationRequest{ConversationId: id}, &conv)
+	if conv.GetMemberCount() != 2 {
+		t.Fatalf("%d members are counted", conv.GetMemberCount())
+	}
+	if _, err := chat.SendMessage(asMachine, &chatv1.SendMessageRequest{ConversationId: id, ClientMsgId: "x9", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "late"}); err == nil {
+		t.Fatal("a deleted machine sends")
 	}
 
 	// Other backends hear the attributes change.

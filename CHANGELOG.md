@@ -141,6 +141,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- lark hears of ward's machines through a third durable consumer, `<ward.events.group>-machines`, or the same webhook: a deleted machine leaves its conversations and the reports as a deleted user does, and notifications of a machine's messages show its display name instead of its ID. A webhook of ward's for lark has to take the `machine.*` events too.
 - After a restart of PostgreSQL the first requests no longer fail with an internal error: lark does not use a pooled connection that the server has closed, with the driver of `cask/postgres`, and begins a transaction again when its connection is lost meanwhile.
 
 ### Security

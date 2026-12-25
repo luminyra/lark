@@ -97,10 +97,11 @@ func TestEventConsumersDurables(t *testing.T) {
 		for c := range stream.ListConsumers(t.Context()).Info() {
 			got[c.Name+" "+c.Config.FilterSubject] = c.Config.DeliverPolicy
 		}
-		return len(got) == 2
+		return len(got) == 3
 	})
 	want := map[string]jetstream.DeliverPolicy{
 		"lark_ward-events-any-user-all_f14da130 ward.events.*.user.>":                   jetstream.DeliverAllPolicy,
+		"lark-machines_ward-events-any-machine-all_0a851e94 ward.events.*.machine.>":    jetstream.DeliverAllPolicy,
 		"lark-sessions-v2_ward-events-any-session-all_fa749521 ward.events.*.session.>": jetstream.DeliverNewPolicy,
 	}
 	if !maps.Equal(got, want) {

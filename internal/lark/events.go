@@ -1,6 +1,7 @@
 package lark
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"math"
@@ -18,28 +19,31 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 )
 
-// userEvents records the users of ward's user events: their display names,
-// which push notifications show, and the deletions. One replica handles
-// each event.
+// userEvents records the users and machines of ward's events: their display
+// names, which push notifications show, and the deletions. One replica
+// handles each event.
 func userEvents(service *chats.Service) ward.Events {
-	return ward.Events{User: func(ctx context.Context, m event.Message[event.UserData]) error {
-		u := m.Data.User
-		if u.UserID == "" {
+	record := func(ctx context.Context, app, id, name string, deleted bool, at time.Time) error {
+		if id == "" {
 			return nil
 		}
-		at := m.Timestamp
 		if at.IsZero() {
 			at = time.Now()
 		}
-		if m.Type == event.UserDeleted {
-			return service.UserDeleted(ctx, m.Data.AppID, u.UserID, at)
+		if deleted {
+			return service.UserDeleted(ctx, app, id, at)
 		}
-		name := u.DisplayName
-		if name == "" {
-			name = u.Username
-		}
-		return service.UserChanged(ctx, m.Data.AppID, u.UserID, name, at)
-	}}
+		return service.UserChanged(ctx, app, id, name, at)
+	}
+	return ward.Events{
+		User: func(ctx context.Context, m event.Message[event.UserData]) error {
+			u := m.Data.User
+			return record(ctx, m.Data.AppID, u.UserID, cmp.Or(u.DisplayName, u.Username), m.Type == event.UserDeleted, m.Timestamp)
+		},
+		Machine: func(ctx context.Context, m event.Message[event.MachineData]) error {
+			return record(ctx, m.Data.AppID, m.Data.Machine.MachineID, m.Data.Machine.DisplayName, m.Type == event.MachineDeleted, m.Timestamp)
+		},
+	}
 }
 
 // sessionEvents drop the push tokens that replicas cached of a user
@@ -58,15 +62,21 @@ func sessionEvents(service *chats.Service) ward.Events {
 // allEvents are what a webhook, which reaches one replica, acts on.
 func allEvents(service *chats.Service) ward.Events {
 	e := sessionEvents(service)
-	e.User = userEvents(service).User
+	recorded := userEvents(service)
+	e.User, e.Machine = recorded.User, recorded.Machine
 	return e
 }
 
-// eventConsumers consume ward's user and session events, each through one
+// eventConsumers consume ward's user, machine and session events, each through one
 // durable that all replicas share. While ward's stream is missing, lark serves
 // on without them.
 func eventConsumers(cfg WardEvents, js jetstream.JetStream, service *chats.Service, logger *slog.Logger) (srv.Component, error) {
 	users, err := eventConsumer(cfg, js, dovenats.Subscription{Topic: event.Filter(cfg.SubjectPrefix, "", "user.>"), Group: cfg.Group},
+		jetstream.DeliverAllPolicy, userEvents(service), time.Second, logger)
+	if err != nil {
+		return srv.Component{}, err
+	}
+	machines, err := eventConsumer(cfg, js, dovenats.Subscription{Topic: event.Filter(cfg.SubjectPrefix, "", "machine.>"), Group: cfg.Group + "-machines"},
 		jetstream.DeliverAllPolicy, userEvents(service), time.Second, logger)
 	if err != nil {
 		return srv.Component{}, err
@@ -77,7 +87,7 @@ func eventConsumers(cfg WardEvents, js jetstream.JetStream, service *chats.Servi
 	if err != nil {
 		return srv.Component{}, err
 	}
-	return srv.Together(srv.Serve("ward-user-events", users), srv.Serve("ward-session-events", sessions)), nil
+	return srv.Together(srv.Serve("ward-user-events", users), srv.Serve("ward-machine-events", machines), srv.Serve("ward-session-events", sessions)), nil
 }
 
 // eventConsumer gives the events of sub to events, and those that fail again

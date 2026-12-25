@@ -316,18 +316,19 @@ A member is any ID of the user form, up to 128 bytes without spaces. People are 
 
 Both are added with `AdminService.AddMembers`, or by a member who may add, and send, stream, read, mark read and are mentioned like users, `messages.strict_mentions` included. `users.machine_prefixes`, `["machine_"]` by default, names the prefixes of machines' IDs: add your backend's, such as `"agent:"`. Machines get frames on any connection they have but no push notifications, and lark asks ward for no push tokens for them. A machine ID that no prefix matches still gets no notification, since ward has no tokens for it, but costs a lookup of ward per message and counts as `no_targets`.
 
-What ward's `user.deleted` removes is that user alone; agents stay members until the backend or an owner removes them. Push notifications name an agent's messages by its ID, since lark keeps display names from ward's user events alone.
+When ward deletes a machine, lark removes it from its conversations as it does a deleted user. A deleted user's own agents stay members until ward deletes them too, or the backend or an owner removes them; so do your backend's own IDs, of which ward tells nothing. Push notifications name a machine's messages by its display name at ward, and those of your backend's own IDs by the ID.
 
 ## Hearing from ward
 
-ward publishes every change to an app's users and sessions to the JetStream stream `WARD_EVENTS`, on `ward.events.<app>.<type>`, when its `nats.url` is set. Point it at the NATS that lark and pier use. lark reads the events with ward's SDK through two consumers:
+ward publishes every change to an app's users and sessions to the JetStream stream `WARD_EVENTS`, on `ward.events.<app>.<type>`, when its `nats.url` is set. Point it at the NATS that lark and pier use. lark reads the events with ward's SDK through three consumers:
 
 | Consumer | Subjects | Shared by | lark |
 | --- | --- | --- | --- |
 | `ward.events.group`, `lark` | `ward.events.*.user.>` | All replicas, durable | `user.created`, `user.updated`: keeps the user's display name, for notifications. `user.deleted`: removes the user from their conversations and from [reports](#reporting-messages), and with `users.on_delete: anonymize` also clears their ID from their messages |
+| `<group>-machines`, `lark-machines` | `ward.events.*.machine.>` | All replicas, durable | `machine.created`, `machine.updated` and `machine.deleted`: the same for ward's [machines](#agents-as-members) |
 | `<group>-sessions-v2`, `lark-sessions-v2` | `ward.events.*.session.>` | All replicas, durable | `session.ended`, `session.push_tokens_changed` invalidate cached targets on all replicas |
 
-New session durables use DeliverNew to skip retained events on first deployment. Existing durables resume acknowledged progress. User events keep their history. If invalidation fails after user deletion, retries safely repeat deletion and anonymization. One replica handles each session event and broadcasts the app and user key through Core NATS. Allow publishing and subscribing on `memo.invalidate.<ward.events.subject_prefix>.lark.push_targets`. Webhooks use the same invalidation path. Token values stay local. Delivery is best effort, so `ward.targets_ttl` bounds reuse after message loss and reconnect clears local targets.
+New session durables use DeliverNew to skip retained events on first deployment. Existing durables resume acknowledged progress. User and machine events keep their history. If invalidation fails after user deletion, retries safely repeat deletion and anonymization. One replica handles each session event and broadcasts the app and user key through Core NATS. Allow publishing and subscribing on `memo.invalidate.<ward.events.subject_prefix>.lark.push_targets`. Webhooks use the same invalidation path. Token values stay local. Delivery is best effort, so `ward.targets_ttl` bounds reuse after message loss and reconnect clears local targets.
 
 An event that fails is redelivered until it is handled, up to five minutes apart, for as long as the stream keeps it. ward creates the stream; until it exists, or when it is deleted, lark retries the consumers in the background and serves as usual. Set `ward.events.disabled` to read no events.
 

@@ -463,7 +463,7 @@ shutdown_timeout = "10s"
 		}
 	})
 
-	// Wait for the shared user and session consumers before publishing.
+	// Wait for the shared user, machine and session consumers before publishing.
 	if s.way == nil {
 		eventually(t, "ward's events consumed", e.hearsWard)
 	}
@@ -484,7 +484,7 @@ func (e *env) hearsWard() bool {
 	for range stream.ConsumerNames(e.t.Context()).Name() {
 		n++
 	}
-	return n == 2
+	return n == 3
 }
 
 // startNode runs a moor node, as pier would, that clients connect to with
