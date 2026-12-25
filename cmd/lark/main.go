@@ -3,6 +3,10 @@
 //	lark -config lark.toml        serve
 //	lark check -config lark.toml  validate the configuration and exit
 //	lark admin-key -name backend  make an admin key for apps[].admin_keys
+//	lark user delete APP [ID...] [-yes] [-config lark.toml]
+//	                              find the users whom ward deleted without lark
+//	                              hearing of it, and with -yes delete what lark
+//	                              keeps of them
 //	lark version                  print the version
 package main
 
@@ -36,6 +40,11 @@ func run(ctx context.Context, args []string, stdout io.Writer, lookup func(strin
 		return check(args[1:], stdout, lookup)
 	case "admin-key":
 		return adminKey(args[1:], stdout)
+	case "user":
+		if len(args) < 2 || args[1] != "delete" {
+			return srv.UsageError(errors.New("usage: lark user delete APP [ID...] [-yes] [-config lark.toml]"))
+		}
+		return lark.DeleteUsers(ctx, args[2:], lark.Options{Version: srv.Version(), Lookup: lookup}, stdout)
 	case "version":
 		_, err := fmt.Fprintln(stdout, srv.Version())
 		return err

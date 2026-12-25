@@ -334,6 +334,16 @@ An event that fails is redelivered until it is handled, up to five minutes apart
 
 A ward that does not share lark's NATS can send webhooks instead. Add a webhook for the app in ward that points at lark's internal listener, `POST /hooks/ward` on `internal.addr` (`ward.webhook.path`), through whatever route your network gives ward to it, and put its secret in `ward.webhook.secrets`, or in `ward.webhook.app_secrets.<app>` for one app. lark verifies each with [hail](https://github.com/luminyra/hail) and handles every event type above. The secrets reload without a restart. Without any, the path answers 404. The public `http.addr` serves no webhook.
 
+**Deletions that lark missed**, as in an outage longer than ward keeps its events or because lark is newer than the deletion, `lark user delete` finds, also while lark runs:
+
+```sh
+lark user delete APP -config lark.toml                # says who would go, and what of them
+lark user delete APP -yes -config lark.toml           # looks again, and deletes it for good
+lark user delete APP ID... [-yes] -config lark.toml   # only these; the flags come after the IDs
+```
+
+It asks ward about every user and machine that lark has something of, with the app's key in `apps[].secret_key`, and does what the event would have done. It asks ward's HTTP side beside `auth.jwks_url`, when that ends with `/.well-known/jwks.json`, else at `auth.issuer`. The groups that somebody leaves are told so, by messages that need a node ID: where `ids.node` gives each replica its own, the command uses 1023, so give no replica that one. bell, till, coffer and mast share [the rules](https://github.com/luminyra/ward/tree/main/sdk#users-deleted-unheard): whoever ward gives no clear answer about is left alone, an ID that ward does not make is skipped, and **do not use `-yes` after ward was restored from a backup** before you compared the lines. It ends with 0 when all was listed or deleted, 1 when somebody was left unsettled, and 2 for a mistake in the arguments or the configuration.
+
 ## Telling other backends
 
 With `events.enabled`, lark publishes an event to NATS JetStream for each of these:
@@ -738,7 +748,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `sync.margin`, `sync.retention` | `1m`, `720h` | See [Syncing](#syncing) |
 | `users.on_delete` | `remove` | Or `anonymize`, which also deletes the user's streams |
 | `users.machine_prefixes` | `["machine_"]` | The prefixes of the IDs of [machines](#agents-as-members), which get no push notifications |
-| `ids.node` | `-1` | The snowflake node, 0 to 1023. `-1` leases a free one from the database |
+| `ids.node` | `-1` | The snowflake node, 0 to 1023. `-1` leases a free one from the database. Leave 1023 to [`lark user delete`](#hearing-from-ward) |
 
 ## Operating lark
 

@@ -15,6 +15,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `lark user delete APP [ID...] [-yes]` finds the users and machines whom ward deleted without lark hearing of it, and with `-yes` deletes what lark keeps of them, as the event would have. It asks ward with the app's `secret_key`.
 - `Events.AppID` of the SDK: a receiver that serves one app names it, and events of any other are logged and dropped.
 - The metric `messaging_client_connected`, whether lark is connected to NATS.
 - `[identity]`: with it, both listeners serve mutual TLS with lark's seal/workload identity and learn the calling service, `callers` limits which services may call, and lark calls ward and reads its keys with its certificate, adding a service token when it has a secret. `ward.insecure` cannot go with it, and `auth.jwks_url` must name ward itself. Without the section nothing changes. See [Between services](README.md#between-services).

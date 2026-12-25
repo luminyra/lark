@@ -246,6 +246,7 @@ type env struct {
 	js         jetstream.JetStream
 	log        *logBuffer
 	words      string
+	config     string // the path of the configuration
 	// adminKeys are the admin keys of app-1 and app-2, by app.
 	adminKeys map[string]string
 	// as is the service whose certificate admin and api call with, nil for
@@ -421,6 +422,7 @@ shutdown_timeout = "10s"
 `, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, casktest.URL(t, "LARK_TEST_DATABASE_URL"), larkNATS, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
 		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers, s.messages, s.users, s.limits, s.ward == nil, cmp.Or(s.deliveryInterval, "1m")) + strings.ReplaceAll(s.extra, "{ward}", e.ward.server.URL)
 	path := filepath.Join(dir, "lark.toml")
+	e.config = path
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
