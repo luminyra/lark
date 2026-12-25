@@ -225,8 +225,8 @@ service AdminService {
     option (trans.v1.access) = {};
   }
 
-  // ListReports lists an app's reports, the newest first, without what the
-  // messages say.
+  // ListReports lists an app's reports, without what the messages say: the
+  // newest first, or in the order asked for.
   rpc ListReports(ListReportsRequest) returns (ListReportsResponse) {
     option (google.api.http) = {get: "/v1/admin/apps/{app_id}/reports"};
     option (trans.v1.access) = {};
@@ -751,6 +751,15 @@ enum ReportState {
   REPORT_STATE_UPHELD = 3;
 }
 
+// ReportOrder is the order of a list of reports.
+enum ReportOrder {
+  // The newest first.
+  REPORT_ORDER_UNSPECIFIED = 0;
+  REPORT_ORDER_NEWEST_FIRST = 1;
+  // As a queue of open reports wants it: those that wait longest first.
+  REPORT_ORDER_OLDEST_FIRST = 2;
+}
+
 message ListReportsRequest {
   string app_id = 1;
   // At most 100; zero is 50.
@@ -765,6 +774,8 @@ message ListReportsRequest {
   string reported_user_id = 6;
   string reporter_id = 7;
   int64 conversation_id = 8;
+  // The tokens of one order do not work in the other.
+  ReportOrder order = 9;
 }
 
 message ListReportsResponse {

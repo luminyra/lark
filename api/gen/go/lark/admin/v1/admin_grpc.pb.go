@@ -150,8 +150,8 @@ type AdminServiceClient interface {
 	// the group passes on as if they had left. The last member cannot be
 	// removed: disband the group instead.
 	RemoveGroupMember(ctx context.Context, in *RemoveGroupMemberRequest, opts ...grpc.CallOption) (*RemoveGroupMemberResponse, error)
-	// ListReports lists an app's reports, the newest first, without what the
-	// messages say.
+	// ListReports lists an app's reports, without what the messages say: the
+	// newest first, or in the order asked for.
 	ListReports(ctx context.Context, in *ListReportsRequest, opts ...grpc.CallOption) (*ListReportsResponse, error)
 	// GetReport returns a report, without what the messages say.
 	GetReport(ctx context.Context, in *GetReportRequest, opts ...grpc.CallOption) (*Report, error)
@@ -596,8 +596,8 @@ type AdminServiceServer interface {
 	// the group passes on as if they had left. The last member cannot be
 	// removed: disband the group instead.
 	RemoveGroupMember(context.Context, *RemoveGroupMemberRequest) (*RemoveGroupMemberResponse, error)
-	// ListReports lists an app's reports, the newest first, without what the
-	// messages say.
+	// ListReports lists an app's reports, without what the messages say: the
+	// newest first, or in the order asked for.
 	ListReports(context.Context, *ListReportsRequest) (*ListReportsResponse, error)
 	// GetReport returns a report, without what the messages say.
 	GetReport(context.Context, *GetReportRequest) (*Report, error)

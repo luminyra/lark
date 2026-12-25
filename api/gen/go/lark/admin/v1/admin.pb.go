@@ -246,6 +246,58 @@ func (ReportState) EnumDescriptor() ([]byte, []int) {
 	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{3}
 }
 
+// ReportOrder is the order of a list of reports.
+type ReportOrder int32
+
+const (
+	// The newest first.
+	ReportOrder_REPORT_ORDER_UNSPECIFIED  ReportOrder = 0
+	ReportOrder_REPORT_ORDER_NEWEST_FIRST ReportOrder = 1
+	// As a queue of open reports wants it: those that wait longest first.
+	ReportOrder_REPORT_ORDER_OLDEST_FIRST ReportOrder = 2
+)
+
+// Enum value maps for ReportOrder.
+var (
+	ReportOrder_name = map[int32]string{
+		0: "REPORT_ORDER_UNSPECIFIED",
+		1: "REPORT_ORDER_NEWEST_FIRST",
+		2: "REPORT_ORDER_OLDEST_FIRST",
+	}
+	ReportOrder_value = map[string]int32{
+		"REPORT_ORDER_UNSPECIFIED":  0,
+		"REPORT_ORDER_NEWEST_FIRST": 1,
+		"REPORT_ORDER_OLDEST_FIRST": 2,
+	}
+)
+
+func (x ReportOrder) Enum() *ReportOrder {
+	p := new(ReportOrder)
+	*p = x
+	return p
+}
+
+func (x ReportOrder) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ReportOrder) Descriptor() protoreflect.EnumDescriptor {
+	return file_lark_admin_v1_admin_proto_enumTypes[4].Descriptor()
+}
+
+func (ReportOrder) Type() protoreflect.EnumType {
+	return &file_lark_admin_v1_admin_proto_enumTypes[4]
+}
+
+func (x ReportOrder) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ReportOrder.Descriptor instead.
+func (ReportOrder) EnumDescriptor() ([]byte, []int) {
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{4}
+}
+
 type GetOperatorRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -3308,8 +3360,10 @@ type ListReportsRequest struct {
 	ReportedUserId string `protobuf:"bytes,6,opt,name=reported_user_id,json=reportedUserId,proto3" json:"reported_user_id,omitempty"`
 	ReporterId     string `protobuf:"bytes,7,opt,name=reporter_id,json=reporterId,proto3" json:"reporter_id,omitempty"`
 	ConversationId int64  `protobuf:"varint,8,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The tokens of one order do not work in the other.
+	Order         ReportOrder `protobuf:"varint,9,opt,name=order,proto3,enum=lark.admin.v1.ReportOrder" json:"order,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListReportsRequest) Reset() {
@@ -3396,6 +3450,13 @@ func (x *ListReportsRequest) GetConversationId() int64 {
 		return x.ConversationId
 	}
 	return 0
+}
+
+func (x *ListReportsRequest) GetOrder() ReportOrder {
+	if x != nil {
+		return x.Order
+	}
+	return ReportOrder_REPORT_ORDER_UNSPECIFIED
 }
 
 type ListReportsResponse struct {
@@ -5103,7 +5164,7 @@ const file_lark_admin_v1_admin_proto_rawDesc = "" +
 	"\x0fconversation_id\x18\x02 \x01(\x03R\x0econversationId\x12\x17\n" +
 	"\auser_id\x18\x03 \x01(\tR\x06userId\x12\x16\n" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\"\x1b\n" +
-	"\x19RemoveGroupMemberResponse\"\xa1\x02\n" +
+	"\x19RemoveGroupMemberResponse\"\xd3\x02\n" +
 	"\x12ListReportsRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
@@ -5114,7 +5175,8 @@ const file_lark_admin_v1_admin_proto_rawDesc = "" +
 	"\x10reported_user_id\x18\x06 \x01(\tR\x0ereportedUserId\x12\x1f\n" +
 	"\vreporter_id\x18\a \x01(\tR\n" +
 	"reporterId\x12'\n" +
-	"\x0fconversation_id\x18\b \x01(\x03R\x0econversationId\"n\n" +
+	"\x0fconversation_id\x18\b \x01(\x03R\x0econversationId\x120\n" +
+	"\x05order\x18\t \x01(\x0e2\x1a.lark.admin.v1.ReportOrderR\x05order\"n\n" +
 	"\x13ListReportsResponse\x12/\n" +
 	"\areports\x18\x01 \x03(\v2\x15.lark.admin.v1.ReportR\areports\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"F\n" +
@@ -5271,7 +5333,11 @@ const file_lark_admin_v1_admin_proto_rawDesc = "" +
 	"\x18REPORT_STATE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11REPORT_STATE_OPEN\x10\x01\x12\x1a\n" +
 	"\x16REPORT_STATE_DISMISSED\x10\x02\x12\x17\n" +
-	"\x13REPORT_STATE_UPHELD\x10\x032\xf6 \n" +
+	"\x13REPORT_STATE_UPHELD\x10\x03*i\n" +
+	"\vReportOrder\x12\x1c\n" +
+	"\x18REPORT_ORDER_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19REPORT_ORDER_NEWEST_FIRST\x10\x01\x12\x1d\n" +
+	"\x19REPORT_ORDER_OLDEST_FIRST\x10\x022\xf6 \n" +
 	"\fAdminService\x12i\n" +
 	"\vGetOperator\x12!.lark.admin.v1.GetOperatorRequest\x1a\x17.lark.admin.v1.Operator\"\x1e\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x02\x14\x12\x12/v1/admin/operator\x12g\n" +
 	"\bListApps\x12\x1e.lark.admin.v1.ListAppsRequest\x1a\x1f.lark.admin.v1.ListAppsResponse\"\x1a\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x02\x10\x12\x0e/v1/admin/apps\x12g\n" +
@@ -5320,237 +5386,239 @@ func file_lark_admin_v1_admin_proto_rawDescGZIP() []byte {
 	return file_lark_admin_v1_admin_proto_rawDescData
 }
 
-var file_lark_admin_v1_admin_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_lark_admin_v1_admin_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
 var file_lark_admin_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 73)
 var file_lark_admin_v1_admin_proto_goTypes = []any{
 	(GroupAdditions)(0),                  // 0: lark.admin.v1.GroupAdditions
 	(WordListMode)(0),                    // 1: lark.admin.v1.WordListMode
 	(GroupState)(0),                      // 2: lark.admin.v1.GroupState
 	(ReportState)(0),                     // 3: lark.admin.v1.ReportState
-	(*GetOperatorRequest)(nil),           // 4: lark.admin.v1.GetOperatorRequest
-	(*Operator)(nil),                     // 5: lark.admin.v1.Operator
-	(*ListAppsRequest)(nil),              // 6: lark.admin.v1.ListAppsRequest
-	(*ListAppsResponse)(nil),             // 7: lark.admin.v1.ListAppsResponse
-	(*App)(nil),                          // 8: lark.admin.v1.App
-	(*AppSettings)(nil),                  // 9: lark.admin.v1.AppSettings
-	(*AppRules)(nil),                     // 10: lark.admin.v1.AppRules
-	(*ReactionRules)(nil),                // 11: lark.admin.v1.ReactionRules
-	(*GetAppRequest)(nil),                // 12: lark.admin.v1.GetAppRequest
-	(*CreateAppRequest)(nil),             // 13: lark.admin.v1.CreateAppRequest
-	(*UpdateAppRequest)(nil),             // 14: lark.admin.v1.UpdateAppRequest
-	(*SetWardKeyRequest)(nil),            // 15: lark.admin.v1.SetWardKeyRequest
-	(*DeleteAppRequest)(nil),             // 16: lark.admin.v1.DeleteAppRequest
-	(*DeleteAppResponse)(nil),            // 17: lark.admin.v1.DeleteAppResponse
-	(*ListAppKeysRequest)(nil),           // 18: lark.admin.v1.ListAppKeysRequest
-	(*ListAppKeysResponse)(nil),          // 19: lark.admin.v1.ListAppKeysResponse
-	(*AppKey)(nil),                       // 20: lark.admin.v1.AppKey
-	(*CreateAppKeyRequest)(nil),          // 21: lark.admin.v1.CreateAppKeyRequest
-	(*CreateAppKeyResponse)(nil),         // 22: lark.admin.v1.CreateAppKeyResponse
-	(*RevokeAppKeyRequest)(nil),          // 23: lark.admin.v1.RevokeAppKeyRequest
-	(*RevokeAppKeyResponse)(nil),         // 24: lark.admin.v1.RevokeAppKeyResponse
-	(*GetPushRequest)(nil),               // 25: lark.admin.v1.GetPushRequest
-	(*PushSettings)(nil),                 // 26: lark.admin.v1.PushSettings
-	(*SavePushRequest)(nil),              // 27: lark.admin.v1.SavePushRequest
-	(*DeletePushRequest)(nil),            // 28: lark.admin.v1.DeletePushRequest
-	(*DeletePushResponse)(nil),           // 29: lark.admin.v1.DeletePushResponse
-	(*GetWordListRequest)(nil),           // 30: lark.admin.v1.GetWordListRequest
-	(*WordList)(nil),                     // 31: lark.admin.v1.WordList
-	(*SaveWordListRequest)(nil),          // 32: lark.admin.v1.SaveWordListRequest
-	(*Person)(nil),                       // 33: lark.admin.v1.Person
-	(*Count)(nil),                        // 34: lark.admin.v1.Count
-	(*GetOverviewRequest)(nil),           // 35: lark.admin.v1.GetOverviewRequest
-	(*Overview)(nil),                     // 36: lark.admin.v1.Overview
-	(*DayCount)(nil),                     // 37: lark.admin.v1.DayCount
-	(*ListGroupsRequest)(nil),            // 38: lark.admin.v1.ListGroupsRequest
-	(*ListGroupsResponse)(nil),           // 39: lark.admin.v1.ListGroupsResponse
-	(*Group)(nil),                        // 40: lark.admin.v1.Group
-	(*GetGroupRequest)(nil),              // 41: lark.admin.v1.GetGroupRequest
-	(*GroupDetail)(nil),                  // 42: lark.admin.v1.GroupDetail
-	(*ListGroupMembersRequest)(nil),      // 43: lark.admin.v1.ListGroupMembersRequest
-	(*ListGroupMembersResponse)(nil),     // 44: lark.admin.v1.ListGroupMembersResponse
-	(*GroupMember)(nil),                  // 45: lark.admin.v1.GroupMember
-	(*SetGroupSilenceRequest)(nil),       // 46: lark.admin.v1.SetGroupSilenceRequest
-	(*DisbandGroupRequest)(nil),          // 47: lark.admin.v1.DisbandGroupRequest
-	(*DisbandGroupResponse)(nil),         // 48: lark.admin.v1.DisbandGroupResponse
-	(*SetMemberSilenceRequest)(nil),      // 49: lark.admin.v1.SetMemberSilenceRequest
-	(*RemoveGroupMemberRequest)(nil),     // 50: lark.admin.v1.RemoveGroupMemberRequest
-	(*RemoveGroupMemberResponse)(nil),    // 51: lark.admin.v1.RemoveGroupMemberResponse
-	(*ListReportsRequest)(nil),           // 52: lark.admin.v1.ListReportsRequest
-	(*ListReportsResponse)(nil),          // 53: lark.admin.v1.ListReportsResponse
-	(*GetReportRequest)(nil),             // 54: lark.admin.v1.GetReportRequest
-	(*Report)(nil),                       // 55: lark.admin.v1.Report
-	(*ReportedUser)(nil),                 // 56: lark.admin.v1.ReportedUser
-	(*OpenReportMessagesRequest)(nil),    // 57: lark.admin.v1.OpenReportMessagesRequest
-	(*OpenReportMessagesResponse)(nil),   // 58: lark.admin.v1.OpenReportMessagesResponse
-	(*ReportedMessage)(nil),              // 59: lark.admin.v1.ReportedMessage
-	(*RecallReportedMessageRequest)(nil), // 60: lark.admin.v1.RecallReportedMessageRequest
-	(*SettleReportRequest)(nil),          // 61: lark.admin.v1.SettleReportRequest
-	(*GetUserRequest)(nil),               // 62: lark.admin.v1.GetUserRequest
-	(*User)(nil),                         // 63: lark.admin.v1.User
-	(*Silence)(nil),                      // 64: lark.admin.v1.Silence
-	(*ListUserGroupsRequest)(nil),        // 65: lark.admin.v1.ListUserGroupsRequest
-	(*ListUserGroupsResponse)(nil),       // 66: lark.admin.v1.ListUserGroupsResponse
-	(*UserGroup)(nil),                    // 67: lark.admin.v1.UserGroup
-	(*ListAuditEventsRequest)(nil),       // 68: lark.admin.v1.ListAuditEventsRequest
-	(*ListAuditEventsResponse)(nil),      // 69: lark.admin.v1.ListAuditEventsResponse
-	(*AuditEvent)(nil),                   // 70: lark.admin.v1.AuditEvent
-	nil,                                  // 71: lark.admin.v1.PushSettings.SettingsEntry
-	nil,                                  // 72: lark.admin.v1.PushSettings.SecretHintsEntry
-	nil,                                  // 73: lark.admin.v1.SavePushRequest.SettingsEntry
-	nil,                                  // 74: lark.admin.v1.SavePushRequest.SecretsEntry
-	nil,                                  // 75: lark.admin.v1.GroupDetail.AttributesEntry
-	nil,                                  // 76: lark.admin.v1.AuditEvent.AttributesEntry
-	(*timestamppb.Timestamp)(nil),        // 77: google.protobuf.Timestamp
-	(v1.Role)(0),                         // 78: lark.chat.v1.Role
-	(v1.ConversationType)(0),             // 79: lark.chat.v1.ConversationType
-	(v1.MessageKind)(0),                  // 80: lark.chat.v1.MessageKind
-	(*v1.Attachment)(nil),                // 81: lark.chat.v1.Attachment
-	(*v1.Custom)(nil),                    // 82: lark.chat.v1.Custom
+	(ReportOrder)(0),                     // 4: lark.admin.v1.ReportOrder
+	(*GetOperatorRequest)(nil),           // 5: lark.admin.v1.GetOperatorRequest
+	(*Operator)(nil),                     // 6: lark.admin.v1.Operator
+	(*ListAppsRequest)(nil),              // 7: lark.admin.v1.ListAppsRequest
+	(*ListAppsResponse)(nil),             // 8: lark.admin.v1.ListAppsResponse
+	(*App)(nil),                          // 9: lark.admin.v1.App
+	(*AppSettings)(nil),                  // 10: lark.admin.v1.AppSettings
+	(*AppRules)(nil),                     // 11: lark.admin.v1.AppRules
+	(*ReactionRules)(nil),                // 12: lark.admin.v1.ReactionRules
+	(*GetAppRequest)(nil),                // 13: lark.admin.v1.GetAppRequest
+	(*CreateAppRequest)(nil),             // 14: lark.admin.v1.CreateAppRequest
+	(*UpdateAppRequest)(nil),             // 15: lark.admin.v1.UpdateAppRequest
+	(*SetWardKeyRequest)(nil),            // 16: lark.admin.v1.SetWardKeyRequest
+	(*DeleteAppRequest)(nil),             // 17: lark.admin.v1.DeleteAppRequest
+	(*DeleteAppResponse)(nil),            // 18: lark.admin.v1.DeleteAppResponse
+	(*ListAppKeysRequest)(nil),           // 19: lark.admin.v1.ListAppKeysRequest
+	(*ListAppKeysResponse)(nil),          // 20: lark.admin.v1.ListAppKeysResponse
+	(*AppKey)(nil),                       // 21: lark.admin.v1.AppKey
+	(*CreateAppKeyRequest)(nil),          // 22: lark.admin.v1.CreateAppKeyRequest
+	(*CreateAppKeyResponse)(nil),         // 23: lark.admin.v1.CreateAppKeyResponse
+	(*RevokeAppKeyRequest)(nil),          // 24: lark.admin.v1.RevokeAppKeyRequest
+	(*RevokeAppKeyResponse)(nil),         // 25: lark.admin.v1.RevokeAppKeyResponse
+	(*GetPushRequest)(nil),               // 26: lark.admin.v1.GetPushRequest
+	(*PushSettings)(nil),                 // 27: lark.admin.v1.PushSettings
+	(*SavePushRequest)(nil),              // 28: lark.admin.v1.SavePushRequest
+	(*DeletePushRequest)(nil),            // 29: lark.admin.v1.DeletePushRequest
+	(*DeletePushResponse)(nil),           // 30: lark.admin.v1.DeletePushResponse
+	(*GetWordListRequest)(nil),           // 31: lark.admin.v1.GetWordListRequest
+	(*WordList)(nil),                     // 32: lark.admin.v1.WordList
+	(*SaveWordListRequest)(nil),          // 33: lark.admin.v1.SaveWordListRequest
+	(*Person)(nil),                       // 34: lark.admin.v1.Person
+	(*Count)(nil),                        // 35: lark.admin.v1.Count
+	(*GetOverviewRequest)(nil),           // 36: lark.admin.v1.GetOverviewRequest
+	(*Overview)(nil),                     // 37: lark.admin.v1.Overview
+	(*DayCount)(nil),                     // 38: lark.admin.v1.DayCount
+	(*ListGroupsRequest)(nil),            // 39: lark.admin.v1.ListGroupsRequest
+	(*ListGroupsResponse)(nil),           // 40: lark.admin.v1.ListGroupsResponse
+	(*Group)(nil),                        // 41: lark.admin.v1.Group
+	(*GetGroupRequest)(nil),              // 42: lark.admin.v1.GetGroupRequest
+	(*GroupDetail)(nil),                  // 43: lark.admin.v1.GroupDetail
+	(*ListGroupMembersRequest)(nil),      // 44: lark.admin.v1.ListGroupMembersRequest
+	(*ListGroupMembersResponse)(nil),     // 45: lark.admin.v1.ListGroupMembersResponse
+	(*GroupMember)(nil),                  // 46: lark.admin.v1.GroupMember
+	(*SetGroupSilenceRequest)(nil),       // 47: lark.admin.v1.SetGroupSilenceRequest
+	(*DisbandGroupRequest)(nil),          // 48: lark.admin.v1.DisbandGroupRequest
+	(*DisbandGroupResponse)(nil),         // 49: lark.admin.v1.DisbandGroupResponse
+	(*SetMemberSilenceRequest)(nil),      // 50: lark.admin.v1.SetMemberSilenceRequest
+	(*RemoveGroupMemberRequest)(nil),     // 51: lark.admin.v1.RemoveGroupMemberRequest
+	(*RemoveGroupMemberResponse)(nil),    // 52: lark.admin.v1.RemoveGroupMemberResponse
+	(*ListReportsRequest)(nil),           // 53: lark.admin.v1.ListReportsRequest
+	(*ListReportsResponse)(nil),          // 54: lark.admin.v1.ListReportsResponse
+	(*GetReportRequest)(nil),             // 55: lark.admin.v1.GetReportRequest
+	(*Report)(nil),                       // 56: lark.admin.v1.Report
+	(*ReportedUser)(nil),                 // 57: lark.admin.v1.ReportedUser
+	(*OpenReportMessagesRequest)(nil),    // 58: lark.admin.v1.OpenReportMessagesRequest
+	(*OpenReportMessagesResponse)(nil),   // 59: lark.admin.v1.OpenReportMessagesResponse
+	(*ReportedMessage)(nil),              // 60: lark.admin.v1.ReportedMessage
+	(*RecallReportedMessageRequest)(nil), // 61: lark.admin.v1.RecallReportedMessageRequest
+	(*SettleReportRequest)(nil),          // 62: lark.admin.v1.SettleReportRequest
+	(*GetUserRequest)(nil),               // 63: lark.admin.v1.GetUserRequest
+	(*User)(nil),                         // 64: lark.admin.v1.User
+	(*Silence)(nil),                      // 65: lark.admin.v1.Silence
+	(*ListUserGroupsRequest)(nil),        // 66: lark.admin.v1.ListUserGroupsRequest
+	(*ListUserGroupsResponse)(nil),       // 67: lark.admin.v1.ListUserGroupsResponse
+	(*UserGroup)(nil),                    // 68: lark.admin.v1.UserGroup
+	(*ListAuditEventsRequest)(nil),       // 69: lark.admin.v1.ListAuditEventsRequest
+	(*ListAuditEventsResponse)(nil),      // 70: lark.admin.v1.ListAuditEventsResponse
+	(*AuditEvent)(nil),                   // 71: lark.admin.v1.AuditEvent
+	nil,                                  // 72: lark.admin.v1.PushSettings.SettingsEntry
+	nil,                                  // 73: lark.admin.v1.PushSettings.SecretHintsEntry
+	nil,                                  // 74: lark.admin.v1.SavePushRequest.SettingsEntry
+	nil,                                  // 75: lark.admin.v1.SavePushRequest.SecretsEntry
+	nil,                                  // 76: lark.admin.v1.GroupDetail.AttributesEntry
+	nil,                                  // 77: lark.admin.v1.AuditEvent.AttributesEntry
+	(*timestamppb.Timestamp)(nil),        // 78: google.protobuf.Timestamp
+	(v1.Role)(0),                         // 79: lark.chat.v1.Role
+	(v1.ConversationType)(0),             // 80: lark.chat.v1.ConversationType
+	(v1.MessageKind)(0),                  // 81: lark.chat.v1.MessageKind
+	(*v1.Attachment)(nil),                // 82: lark.chat.v1.Attachment
+	(*v1.Custom)(nil),                    // 83: lark.chat.v1.Custom
 }
 var file_lark_admin_v1_admin_proto_depIdxs = []int32{
-	8,   // 0: lark.admin.v1.ListAppsResponse.apps:type_name -> lark.admin.v1.App
-	8,   // 1: lark.admin.v1.AppSettings.app:type_name -> lark.admin.v1.App
-	10,  // 2: lark.admin.v1.AppSettings.rules:type_name -> lark.admin.v1.AppRules
-	77,  // 3: lark.admin.v1.AppSettings.create_time:type_name -> google.protobuf.Timestamp
-	77,  // 4: lark.admin.v1.AppSettings.update_time:type_name -> google.protobuf.Timestamp
+	9,   // 0: lark.admin.v1.ListAppsResponse.apps:type_name -> lark.admin.v1.App
+	9,   // 1: lark.admin.v1.AppSettings.app:type_name -> lark.admin.v1.App
+	11,  // 2: lark.admin.v1.AppSettings.rules:type_name -> lark.admin.v1.AppRules
+	78,  // 3: lark.admin.v1.AppSettings.create_time:type_name -> google.protobuf.Timestamp
+	78,  // 4: lark.admin.v1.AppSettings.update_time:type_name -> google.protobuf.Timestamp
 	0,   // 5: lark.admin.v1.AppRules.group_additions:type_name -> lark.admin.v1.GroupAdditions
-	11,  // 6: lark.admin.v1.AppRules.reactions:type_name -> lark.admin.v1.ReactionRules
-	10,  // 7: lark.admin.v1.UpdateAppRequest.rules:type_name -> lark.admin.v1.AppRules
-	20,  // 8: lark.admin.v1.ListAppKeysResponse.keys:type_name -> lark.admin.v1.AppKey
-	77,  // 9: lark.admin.v1.AppKey.create_time:type_name -> google.protobuf.Timestamp
-	20,  // 10: lark.admin.v1.CreateAppKeyResponse.key:type_name -> lark.admin.v1.AppKey
-	71,  // 11: lark.admin.v1.PushSettings.settings:type_name -> lark.admin.v1.PushSettings.SettingsEntry
-	72,  // 12: lark.admin.v1.PushSettings.secret_hints:type_name -> lark.admin.v1.PushSettings.SecretHintsEntry
-	77,  // 13: lark.admin.v1.PushSettings.update_time:type_name -> google.protobuf.Timestamp
-	73,  // 14: lark.admin.v1.SavePushRequest.settings:type_name -> lark.admin.v1.SavePushRequest.SettingsEntry
-	74,  // 15: lark.admin.v1.SavePushRequest.secrets:type_name -> lark.admin.v1.SavePushRequest.SecretsEntry
+	12,  // 6: lark.admin.v1.AppRules.reactions:type_name -> lark.admin.v1.ReactionRules
+	11,  // 7: lark.admin.v1.UpdateAppRequest.rules:type_name -> lark.admin.v1.AppRules
+	21,  // 8: lark.admin.v1.ListAppKeysResponse.keys:type_name -> lark.admin.v1.AppKey
+	78,  // 9: lark.admin.v1.AppKey.create_time:type_name -> google.protobuf.Timestamp
+	21,  // 10: lark.admin.v1.CreateAppKeyResponse.key:type_name -> lark.admin.v1.AppKey
+	72,  // 11: lark.admin.v1.PushSettings.settings:type_name -> lark.admin.v1.PushSettings.SettingsEntry
+	73,  // 12: lark.admin.v1.PushSettings.secret_hints:type_name -> lark.admin.v1.PushSettings.SecretHintsEntry
+	78,  // 13: lark.admin.v1.PushSettings.update_time:type_name -> google.protobuf.Timestamp
+	74,  // 14: lark.admin.v1.SavePushRequest.settings:type_name -> lark.admin.v1.SavePushRequest.SettingsEntry
+	75,  // 15: lark.admin.v1.SavePushRequest.secrets:type_name -> lark.admin.v1.SavePushRequest.SecretsEntry
 	1,   // 16: lark.admin.v1.WordList.mode:type_name -> lark.admin.v1.WordListMode
-	77,  // 17: lark.admin.v1.WordList.update_time:type_name -> google.protobuf.Timestamp
+	78,  // 17: lark.admin.v1.WordList.update_time:type_name -> google.protobuf.Timestamp
 	1,   // 18: lark.admin.v1.SaveWordListRequest.mode:type_name -> lark.admin.v1.WordListMode
-	34,  // 19: lark.admin.v1.Overview.groups:type_name -> lark.admin.v1.Count
-	34,  // 20: lark.admin.v1.Overview.open_reports:type_name -> lark.admin.v1.Count
-	37,  // 21: lark.admin.v1.Overview.messages:type_name -> lark.admin.v1.DayCount
-	77,  // 22: lark.admin.v1.Overview.messages_counted_until:type_name -> google.protobuf.Timestamp
+	35,  // 19: lark.admin.v1.Overview.groups:type_name -> lark.admin.v1.Count
+	35,  // 20: lark.admin.v1.Overview.open_reports:type_name -> lark.admin.v1.Count
+	38,  // 21: lark.admin.v1.Overview.messages:type_name -> lark.admin.v1.DayCount
+	78,  // 22: lark.admin.v1.Overview.messages_counted_until:type_name -> google.protobuf.Timestamp
 	2,   // 23: lark.admin.v1.ListGroupsRequest.state:type_name -> lark.admin.v1.GroupState
-	40,  // 24: lark.admin.v1.ListGroupsResponse.groups:type_name -> lark.admin.v1.Group
-	33,  // 25: lark.admin.v1.Group.owner:type_name -> lark.admin.v1.Person
+	41,  // 24: lark.admin.v1.ListGroupsResponse.groups:type_name -> lark.admin.v1.Group
+	34,  // 25: lark.admin.v1.Group.owner:type_name -> lark.admin.v1.Person
 	2,   // 26: lark.admin.v1.Group.state:type_name -> lark.admin.v1.GroupState
-	77,  // 27: lark.admin.v1.Group.create_time:type_name -> google.protobuf.Timestamp
-	77,  // 28: lark.admin.v1.Group.update_time:type_name -> google.protobuf.Timestamp
-	40,  // 29: lark.admin.v1.GroupDetail.group:type_name -> lark.admin.v1.Group
-	75,  // 30: lark.admin.v1.GroupDetail.attributes:type_name -> lark.admin.v1.GroupDetail.AttributesEntry
-	34,  // 31: lark.admin.v1.GroupDetail.open_reports:type_name -> lark.admin.v1.Count
-	45,  // 32: lark.admin.v1.ListGroupMembersResponse.members:type_name -> lark.admin.v1.GroupMember
-	33,  // 33: lark.admin.v1.GroupMember.user:type_name -> lark.admin.v1.Person
-	78,  // 34: lark.admin.v1.GroupMember.role:type_name -> lark.chat.v1.Role
-	77,  // 35: lark.admin.v1.GroupMember.join_time:type_name -> google.protobuf.Timestamp
-	77,  // 36: lark.admin.v1.GroupMember.silence_until:type_name -> google.protobuf.Timestamp
-	77,  // 37: lark.admin.v1.SetMemberSilenceRequest.until:type_name -> google.protobuf.Timestamp
+	78,  // 27: lark.admin.v1.Group.create_time:type_name -> google.protobuf.Timestamp
+	78,  // 28: lark.admin.v1.Group.update_time:type_name -> google.protobuf.Timestamp
+	41,  // 29: lark.admin.v1.GroupDetail.group:type_name -> lark.admin.v1.Group
+	76,  // 30: lark.admin.v1.GroupDetail.attributes:type_name -> lark.admin.v1.GroupDetail.AttributesEntry
+	35,  // 31: lark.admin.v1.GroupDetail.open_reports:type_name -> lark.admin.v1.Count
+	46,  // 32: lark.admin.v1.ListGroupMembersResponse.members:type_name -> lark.admin.v1.GroupMember
+	34,  // 33: lark.admin.v1.GroupMember.user:type_name -> lark.admin.v1.Person
+	79,  // 34: lark.admin.v1.GroupMember.role:type_name -> lark.chat.v1.Role
+	78,  // 35: lark.admin.v1.GroupMember.join_time:type_name -> google.protobuf.Timestamp
+	78,  // 36: lark.admin.v1.GroupMember.silence_until:type_name -> google.protobuf.Timestamp
+	78,  // 37: lark.admin.v1.SetMemberSilenceRequest.until:type_name -> google.protobuf.Timestamp
 	3,   // 38: lark.admin.v1.ListReportsRequest.state:type_name -> lark.admin.v1.ReportState
-	55,  // 39: lark.admin.v1.ListReportsResponse.reports:type_name -> lark.admin.v1.Report
-	79,  // 40: lark.admin.v1.Report.conversation_type:type_name -> lark.chat.v1.ConversationType
-	33,  // 41: lark.admin.v1.Report.reporter:type_name -> lark.admin.v1.Person
-	56,  // 42: lark.admin.v1.Report.reported_users:type_name -> lark.admin.v1.ReportedUser
-	3,   // 43: lark.admin.v1.Report.state:type_name -> lark.admin.v1.ReportState
-	77,  // 44: lark.admin.v1.Report.create_time:type_name -> google.protobuf.Timestamp
-	77,  // 45: lark.admin.v1.Report.settle_time:type_name -> google.protobuf.Timestamp
-	77,  // 46: lark.admin.v1.Report.messages_expire_time:type_name -> google.protobuf.Timestamp
-	33,  // 47: lark.admin.v1.ReportedUser.user:type_name -> lark.admin.v1.Person
-	77,  // 48: lark.admin.v1.ReportedUser.silence_until:type_name -> google.protobuf.Timestamp
-	59,  // 49: lark.admin.v1.OpenReportMessagesResponse.messages:type_name -> lark.admin.v1.ReportedMessage
-	33,  // 50: lark.admin.v1.ReportedMessage.sender:type_name -> lark.admin.v1.Person
-	80,  // 51: lark.admin.v1.ReportedMessage.kind:type_name -> lark.chat.v1.MessageKind
-	81,  // 52: lark.admin.v1.ReportedMessage.attachment:type_name -> lark.chat.v1.Attachment
-	77,  // 53: lark.admin.v1.ReportedMessage.url_expire_time:type_name -> google.protobuf.Timestamp
-	82,  // 54: lark.admin.v1.ReportedMessage.custom:type_name -> lark.chat.v1.Custom
-	77,  // 55: lark.admin.v1.ReportedMessage.create_time:type_name -> google.protobuf.Timestamp
-	77,  // 56: lark.admin.v1.ReportedMessage.edit_time:type_name -> google.protobuf.Timestamp
-	77,  // 57: lark.admin.v1.SettleReportRequest.silence_until:type_name -> google.protobuf.Timestamp
-	33,  // 58: lark.admin.v1.User.user:type_name -> lark.admin.v1.Person
-	34,  // 59: lark.admin.v1.User.groups:type_name -> lark.admin.v1.Count
-	34,  // 60: lark.admin.v1.User.direct_conversations:type_name -> lark.admin.v1.Count
-	64,  // 61: lark.admin.v1.User.silences:type_name -> lark.admin.v1.Silence
-	34,  // 62: lark.admin.v1.User.reports_against:type_name -> lark.admin.v1.Count
-	34,  // 63: lark.admin.v1.User.open_reports_against:type_name -> lark.admin.v1.Count
-	34,  // 64: lark.admin.v1.User.reports_made:type_name -> lark.admin.v1.Count
-	77,  // 65: lark.admin.v1.Silence.until:type_name -> google.protobuf.Timestamp
-	67,  // 66: lark.admin.v1.ListUserGroupsResponse.groups:type_name -> lark.admin.v1.UserGroup
-	40,  // 67: lark.admin.v1.UserGroup.group:type_name -> lark.admin.v1.Group
-	78,  // 68: lark.admin.v1.UserGroup.role:type_name -> lark.chat.v1.Role
-	77,  // 69: lark.admin.v1.UserGroup.join_time:type_name -> google.protobuf.Timestamp
-	77,  // 70: lark.admin.v1.UserGroup.silence_until:type_name -> google.protobuf.Timestamp
-	77,  // 71: lark.admin.v1.ListAuditEventsRequest.since:type_name -> google.protobuf.Timestamp
-	77,  // 72: lark.admin.v1.ListAuditEventsRequest.until:type_name -> google.protobuf.Timestamp
-	70,  // 73: lark.admin.v1.ListAuditEventsResponse.events:type_name -> lark.admin.v1.AuditEvent
-	77,  // 74: lark.admin.v1.AuditEvent.time:type_name -> google.protobuf.Timestamp
-	76,  // 75: lark.admin.v1.AuditEvent.attributes:type_name -> lark.admin.v1.AuditEvent.AttributesEntry
-	4,   // 76: lark.admin.v1.AdminService.GetOperator:input_type -> lark.admin.v1.GetOperatorRequest
-	6,   // 77: lark.admin.v1.AdminService.ListApps:input_type -> lark.admin.v1.ListAppsRequest
-	12,  // 78: lark.admin.v1.AdminService.GetApp:input_type -> lark.admin.v1.GetAppRequest
-	13,  // 79: lark.admin.v1.AdminService.CreateApp:input_type -> lark.admin.v1.CreateAppRequest
-	14,  // 80: lark.admin.v1.AdminService.UpdateApp:input_type -> lark.admin.v1.UpdateAppRequest
-	15,  // 81: lark.admin.v1.AdminService.SetWardKey:input_type -> lark.admin.v1.SetWardKeyRequest
-	16,  // 82: lark.admin.v1.AdminService.DeleteApp:input_type -> lark.admin.v1.DeleteAppRequest
-	18,  // 83: lark.admin.v1.AdminService.ListAppKeys:input_type -> lark.admin.v1.ListAppKeysRequest
-	21,  // 84: lark.admin.v1.AdminService.CreateAppKey:input_type -> lark.admin.v1.CreateAppKeyRequest
-	23,  // 85: lark.admin.v1.AdminService.RevokeAppKey:input_type -> lark.admin.v1.RevokeAppKeyRequest
-	25,  // 86: lark.admin.v1.AdminService.GetPush:input_type -> lark.admin.v1.GetPushRequest
-	27,  // 87: lark.admin.v1.AdminService.SavePush:input_type -> lark.admin.v1.SavePushRequest
-	28,  // 88: lark.admin.v1.AdminService.DeletePush:input_type -> lark.admin.v1.DeletePushRequest
-	30,  // 89: lark.admin.v1.AdminService.GetWordList:input_type -> lark.admin.v1.GetWordListRequest
-	32,  // 90: lark.admin.v1.AdminService.SaveWordList:input_type -> lark.admin.v1.SaveWordListRequest
-	35,  // 91: lark.admin.v1.AdminService.GetOverview:input_type -> lark.admin.v1.GetOverviewRequest
-	38,  // 92: lark.admin.v1.AdminService.ListGroups:input_type -> lark.admin.v1.ListGroupsRequest
-	41,  // 93: lark.admin.v1.AdminService.GetGroup:input_type -> lark.admin.v1.GetGroupRequest
-	43,  // 94: lark.admin.v1.AdminService.ListGroupMembers:input_type -> lark.admin.v1.ListGroupMembersRequest
-	46,  // 95: lark.admin.v1.AdminService.SetGroupSilence:input_type -> lark.admin.v1.SetGroupSilenceRequest
-	47,  // 96: lark.admin.v1.AdminService.DisbandGroup:input_type -> lark.admin.v1.DisbandGroupRequest
-	49,  // 97: lark.admin.v1.AdminService.SetMemberSilence:input_type -> lark.admin.v1.SetMemberSilenceRequest
-	50,  // 98: lark.admin.v1.AdminService.RemoveGroupMember:input_type -> lark.admin.v1.RemoveGroupMemberRequest
-	52,  // 99: lark.admin.v1.AdminService.ListReports:input_type -> lark.admin.v1.ListReportsRequest
-	54,  // 100: lark.admin.v1.AdminService.GetReport:input_type -> lark.admin.v1.GetReportRequest
-	57,  // 101: lark.admin.v1.AdminService.OpenReportMessages:input_type -> lark.admin.v1.OpenReportMessagesRequest
-	60,  // 102: lark.admin.v1.AdminService.RecallReportedMessage:input_type -> lark.admin.v1.RecallReportedMessageRequest
-	61,  // 103: lark.admin.v1.AdminService.SettleReport:input_type -> lark.admin.v1.SettleReportRequest
-	62,  // 104: lark.admin.v1.AdminService.GetUser:input_type -> lark.admin.v1.GetUserRequest
-	65,  // 105: lark.admin.v1.AdminService.ListUserGroups:input_type -> lark.admin.v1.ListUserGroupsRequest
-	68,  // 106: lark.admin.v1.AdminService.ListAuditEvents:input_type -> lark.admin.v1.ListAuditEventsRequest
-	5,   // 107: lark.admin.v1.AdminService.GetOperator:output_type -> lark.admin.v1.Operator
-	7,   // 108: lark.admin.v1.AdminService.ListApps:output_type -> lark.admin.v1.ListAppsResponse
-	9,   // 109: lark.admin.v1.AdminService.GetApp:output_type -> lark.admin.v1.AppSettings
-	9,   // 110: lark.admin.v1.AdminService.CreateApp:output_type -> lark.admin.v1.AppSettings
-	9,   // 111: lark.admin.v1.AdminService.UpdateApp:output_type -> lark.admin.v1.AppSettings
-	9,   // 112: lark.admin.v1.AdminService.SetWardKey:output_type -> lark.admin.v1.AppSettings
-	17,  // 113: lark.admin.v1.AdminService.DeleteApp:output_type -> lark.admin.v1.DeleteAppResponse
-	19,  // 114: lark.admin.v1.AdminService.ListAppKeys:output_type -> lark.admin.v1.ListAppKeysResponse
-	22,  // 115: lark.admin.v1.AdminService.CreateAppKey:output_type -> lark.admin.v1.CreateAppKeyResponse
-	24,  // 116: lark.admin.v1.AdminService.RevokeAppKey:output_type -> lark.admin.v1.RevokeAppKeyResponse
-	26,  // 117: lark.admin.v1.AdminService.GetPush:output_type -> lark.admin.v1.PushSettings
-	26,  // 118: lark.admin.v1.AdminService.SavePush:output_type -> lark.admin.v1.PushSettings
-	29,  // 119: lark.admin.v1.AdminService.DeletePush:output_type -> lark.admin.v1.DeletePushResponse
-	31,  // 120: lark.admin.v1.AdminService.GetWordList:output_type -> lark.admin.v1.WordList
-	31,  // 121: lark.admin.v1.AdminService.SaveWordList:output_type -> lark.admin.v1.WordList
-	36,  // 122: lark.admin.v1.AdminService.GetOverview:output_type -> lark.admin.v1.Overview
-	39,  // 123: lark.admin.v1.AdminService.ListGroups:output_type -> lark.admin.v1.ListGroupsResponse
-	42,  // 124: lark.admin.v1.AdminService.GetGroup:output_type -> lark.admin.v1.GroupDetail
-	44,  // 125: lark.admin.v1.AdminService.ListGroupMembers:output_type -> lark.admin.v1.ListGroupMembersResponse
-	42,  // 126: lark.admin.v1.AdminService.SetGroupSilence:output_type -> lark.admin.v1.GroupDetail
-	48,  // 127: lark.admin.v1.AdminService.DisbandGroup:output_type -> lark.admin.v1.DisbandGroupResponse
-	45,  // 128: lark.admin.v1.AdminService.SetMemberSilence:output_type -> lark.admin.v1.GroupMember
-	51,  // 129: lark.admin.v1.AdminService.RemoveGroupMember:output_type -> lark.admin.v1.RemoveGroupMemberResponse
-	53,  // 130: lark.admin.v1.AdminService.ListReports:output_type -> lark.admin.v1.ListReportsResponse
-	55,  // 131: lark.admin.v1.AdminService.GetReport:output_type -> lark.admin.v1.Report
-	58,  // 132: lark.admin.v1.AdminService.OpenReportMessages:output_type -> lark.admin.v1.OpenReportMessagesResponse
-	55,  // 133: lark.admin.v1.AdminService.RecallReportedMessage:output_type -> lark.admin.v1.Report
-	55,  // 134: lark.admin.v1.AdminService.SettleReport:output_type -> lark.admin.v1.Report
-	63,  // 135: lark.admin.v1.AdminService.GetUser:output_type -> lark.admin.v1.User
-	66,  // 136: lark.admin.v1.AdminService.ListUserGroups:output_type -> lark.admin.v1.ListUserGroupsResponse
-	69,  // 137: lark.admin.v1.AdminService.ListAuditEvents:output_type -> lark.admin.v1.ListAuditEventsResponse
-	107, // [107:138] is the sub-list for method output_type
-	76,  // [76:107] is the sub-list for method input_type
-	76,  // [76:76] is the sub-list for extension type_name
-	76,  // [76:76] is the sub-list for extension extendee
-	0,   // [0:76] is the sub-list for field type_name
+	4,   // 39: lark.admin.v1.ListReportsRequest.order:type_name -> lark.admin.v1.ReportOrder
+	56,  // 40: lark.admin.v1.ListReportsResponse.reports:type_name -> lark.admin.v1.Report
+	80,  // 41: lark.admin.v1.Report.conversation_type:type_name -> lark.chat.v1.ConversationType
+	34,  // 42: lark.admin.v1.Report.reporter:type_name -> lark.admin.v1.Person
+	57,  // 43: lark.admin.v1.Report.reported_users:type_name -> lark.admin.v1.ReportedUser
+	3,   // 44: lark.admin.v1.Report.state:type_name -> lark.admin.v1.ReportState
+	78,  // 45: lark.admin.v1.Report.create_time:type_name -> google.protobuf.Timestamp
+	78,  // 46: lark.admin.v1.Report.settle_time:type_name -> google.protobuf.Timestamp
+	78,  // 47: lark.admin.v1.Report.messages_expire_time:type_name -> google.protobuf.Timestamp
+	34,  // 48: lark.admin.v1.ReportedUser.user:type_name -> lark.admin.v1.Person
+	78,  // 49: lark.admin.v1.ReportedUser.silence_until:type_name -> google.protobuf.Timestamp
+	60,  // 50: lark.admin.v1.OpenReportMessagesResponse.messages:type_name -> lark.admin.v1.ReportedMessage
+	34,  // 51: lark.admin.v1.ReportedMessage.sender:type_name -> lark.admin.v1.Person
+	81,  // 52: lark.admin.v1.ReportedMessage.kind:type_name -> lark.chat.v1.MessageKind
+	82,  // 53: lark.admin.v1.ReportedMessage.attachment:type_name -> lark.chat.v1.Attachment
+	78,  // 54: lark.admin.v1.ReportedMessage.url_expire_time:type_name -> google.protobuf.Timestamp
+	83,  // 55: lark.admin.v1.ReportedMessage.custom:type_name -> lark.chat.v1.Custom
+	78,  // 56: lark.admin.v1.ReportedMessage.create_time:type_name -> google.protobuf.Timestamp
+	78,  // 57: lark.admin.v1.ReportedMessage.edit_time:type_name -> google.protobuf.Timestamp
+	78,  // 58: lark.admin.v1.SettleReportRequest.silence_until:type_name -> google.protobuf.Timestamp
+	34,  // 59: lark.admin.v1.User.user:type_name -> lark.admin.v1.Person
+	35,  // 60: lark.admin.v1.User.groups:type_name -> lark.admin.v1.Count
+	35,  // 61: lark.admin.v1.User.direct_conversations:type_name -> lark.admin.v1.Count
+	65,  // 62: lark.admin.v1.User.silences:type_name -> lark.admin.v1.Silence
+	35,  // 63: lark.admin.v1.User.reports_against:type_name -> lark.admin.v1.Count
+	35,  // 64: lark.admin.v1.User.open_reports_against:type_name -> lark.admin.v1.Count
+	35,  // 65: lark.admin.v1.User.reports_made:type_name -> lark.admin.v1.Count
+	78,  // 66: lark.admin.v1.Silence.until:type_name -> google.protobuf.Timestamp
+	68,  // 67: lark.admin.v1.ListUserGroupsResponse.groups:type_name -> lark.admin.v1.UserGroup
+	41,  // 68: lark.admin.v1.UserGroup.group:type_name -> lark.admin.v1.Group
+	79,  // 69: lark.admin.v1.UserGroup.role:type_name -> lark.chat.v1.Role
+	78,  // 70: lark.admin.v1.UserGroup.join_time:type_name -> google.protobuf.Timestamp
+	78,  // 71: lark.admin.v1.UserGroup.silence_until:type_name -> google.protobuf.Timestamp
+	78,  // 72: lark.admin.v1.ListAuditEventsRequest.since:type_name -> google.protobuf.Timestamp
+	78,  // 73: lark.admin.v1.ListAuditEventsRequest.until:type_name -> google.protobuf.Timestamp
+	71,  // 74: lark.admin.v1.ListAuditEventsResponse.events:type_name -> lark.admin.v1.AuditEvent
+	78,  // 75: lark.admin.v1.AuditEvent.time:type_name -> google.protobuf.Timestamp
+	77,  // 76: lark.admin.v1.AuditEvent.attributes:type_name -> lark.admin.v1.AuditEvent.AttributesEntry
+	5,   // 77: lark.admin.v1.AdminService.GetOperator:input_type -> lark.admin.v1.GetOperatorRequest
+	7,   // 78: lark.admin.v1.AdminService.ListApps:input_type -> lark.admin.v1.ListAppsRequest
+	13,  // 79: lark.admin.v1.AdminService.GetApp:input_type -> lark.admin.v1.GetAppRequest
+	14,  // 80: lark.admin.v1.AdminService.CreateApp:input_type -> lark.admin.v1.CreateAppRequest
+	15,  // 81: lark.admin.v1.AdminService.UpdateApp:input_type -> lark.admin.v1.UpdateAppRequest
+	16,  // 82: lark.admin.v1.AdminService.SetWardKey:input_type -> lark.admin.v1.SetWardKeyRequest
+	17,  // 83: lark.admin.v1.AdminService.DeleteApp:input_type -> lark.admin.v1.DeleteAppRequest
+	19,  // 84: lark.admin.v1.AdminService.ListAppKeys:input_type -> lark.admin.v1.ListAppKeysRequest
+	22,  // 85: lark.admin.v1.AdminService.CreateAppKey:input_type -> lark.admin.v1.CreateAppKeyRequest
+	24,  // 86: lark.admin.v1.AdminService.RevokeAppKey:input_type -> lark.admin.v1.RevokeAppKeyRequest
+	26,  // 87: lark.admin.v1.AdminService.GetPush:input_type -> lark.admin.v1.GetPushRequest
+	28,  // 88: lark.admin.v1.AdminService.SavePush:input_type -> lark.admin.v1.SavePushRequest
+	29,  // 89: lark.admin.v1.AdminService.DeletePush:input_type -> lark.admin.v1.DeletePushRequest
+	31,  // 90: lark.admin.v1.AdminService.GetWordList:input_type -> lark.admin.v1.GetWordListRequest
+	33,  // 91: lark.admin.v1.AdminService.SaveWordList:input_type -> lark.admin.v1.SaveWordListRequest
+	36,  // 92: lark.admin.v1.AdminService.GetOverview:input_type -> lark.admin.v1.GetOverviewRequest
+	39,  // 93: lark.admin.v1.AdminService.ListGroups:input_type -> lark.admin.v1.ListGroupsRequest
+	42,  // 94: lark.admin.v1.AdminService.GetGroup:input_type -> lark.admin.v1.GetGroupRequest
+	44,  // 95: lark.admin.v1.AdminService.ListGroupMembers:input_type -> lark.admin.v1.ListGroupMembersRequest
+	47,  // 96: lark.admin.v1.AdminService.SetGroupSilence:input_type -> lark.admin.v1.SetGroupSilenceRequest
+	48,  // 97: lark.admin.v1.AdminService.DisbandGroup:input_type -> lark.admin.v1.DisbandGroupRequest
+	50,  // 98: lark.admin.v1.AdminService.SetMemberSilence:input_type -> lark.admin.v1.SetMemberSilenceRequest
+	51,  // 99: lark.admin.v1.AdminService.RemoveGroupMember:input_type -> lark.admin.v1.RemoveGroupMemberRequest
+	53,  // 100: lark.admin.v1.AdminService.ListReports:input_type -> lark.admin.v1.ListReportsRequest
+	55,  // 101: lark.admin.v1.AdminService.GetReport:input_type -> lark.admin.v1.GetReportRequest
+	58,  // 102: lark.admin.v1.AdminService.OpenReportMessages:input_type -> lark.admin.v1.OpenReportMessagesRequest
+	61,  // 103: lark.admin.v1.AdminService.RecallReportedMessage:input_type -> lark.admin.v1.RecallReportedMessageRequest
+	62,  // 104: lark.admin.v1.AdminService.SettleReport:input_type -> lark.admin.v1.SettleReportRequest
+	63,  // 105: lark.admin.v1.AdminService.GetUser:input_type -> lark.admin.v1.GetUserRequest
+	66,  // 106: lark.admin.v1.AdminService.ListUserGroups:input_type -> lark.admin.v1.ListUserGroupsRequest
+	69,  // 107: lark.admin.v1.AdminService.ListAuditEvents:input_type -> lark.admin.v1.ListAuditEventsRequest
+	6,   // 108: lark.admin.v1.AdminService.GetOperator:output_type -> lark.admin.v1.Operator
+	8,   // 109: lark.admin.v1.AdminService.ListApps:output_type -> lark.admin.v1.ListAppsResponse
+	10,  // 110: lark.admin.v1.AdminService.GetApp:output_type -> lark.admin.v1.AppSettings
+	10,  // 111: lark.admin.v1.AdminService.CreateApp:output_type -> lark.admin.v1.AppSettings
+	10,  // 112: lark.admin.v1.AdminService.UpdateApp:output_type -> lark.admin.v1.AppSettings
+	10,  // 113: lark.admin.v1.AdminService.SetWardKey:output_type -> lark.admin.v1.AppSettings
+	18,  // 114: lark.admin.v1.AdminService.DeleteApp:output_type -> lark.admin.v1.DeleteAppResponse
+	20,  // 115: lark.admin.v1.AdminService.ListAppKeys:output_type -> lark.admin.v1.ListAppKeysResponse
+	23,  // 116: lark.admin.v1.AdminService.CreateAppKey:output_type -> lark.admin.v1.CreateAppKeyResponse
+	25,  // 117: lark.admin.v1.AdminService.RevokeAppKey:output_type -> lark.admin.v1.RevokeAppKeyResponse
+	27,  // 118: lark.admin.v1.AdminService.GetPush:output_type -> lark.admin.v1.PushSettings
+	27,  // 119: lark.admin.v1.AdminService.SavePush:output_type -> lark.admin.v1.PushSettings
+	30,  // 120: lark.admin.v1.AdminService.DeletePush:output_type -> lark.admin.v1.DeletePushResponse
+	32,  // 121: lark.admin.v1.AdminService.GetWordList:output_type -> lark.admin.v1.WordList
+	32,  // 122: lark.admin.v1.AdminService.SaveWordList:output_type -> lark.admin.v1.WordList
+	37,  // 123: lark.admin.v1.AdminService.GetOverview:output_type -> lark.admin.v1.Overview
+	40,  // 124: lark.admin.v1.AdminService.ListGroups:output_type -> lark.admin.v1.ListGroupsResponse
+	43,  // 125: lark.admin.v1.AdminService.GetGroup:output_type -> lark.admin.v1.GroupDetail
+	45,  // 126: lark.admin.v1.AdminService.ListGroupMembers:output_type -> lark.admin.v1.ListGroupMembersResponse
+	43,  // 127: lark.admin.v1.AdminService.SetGroupSilence:output_type -> lark.admin.v1.GroupDetail
+	49,  // 128: lark.admin.v1.AdminService.DisbandGroup:output_type -> lark.admin.v1.DisbandGroupResponse
+	46,  // 129: lark.admin.v1.AdminService.SetMemberSilence:output_type -> lark.admin.v1.GroupMember
+	52,  // 130: lark.admin.v1.AdminService.RemoveGroupMember:output_type -> lark.admin.v1.RemoveGroupMemberResponse
+	54,  // 131: lark.admin.v1.AdminService.ListReports:output_type -> lark.admin.v1.ListReportsResponse
+	56,  // 132: lark.admin.v1.AdminService.GetReport:output_type -> lark.admin.v1.Report
+	59,  // 133: lark.admin.v1.AdminService.OpenReportMessages:output_type -> lark.admin.v1.OpenReportMessagesResponse
+	56,  // 134: lark.admin.v1.AdminService.RecallReportedMessage:output_type -> lark.admin.v1.Report
+	56,  // 135: lark.admin.v1.AdminService.SettleReport:output_type -> lark.admin.v1.Report
+	64,  // 136: lark.admin.v1.AdminService.GetUser:output_type -> lark.admin.v1.User
+	67,  // 137: lark.admin.v1.AdminService.ListUserGroups:output_type -> lark.admin.v1.ListUserGroupsResponse
+	70,  // 138: lark.admin.v1.AdminService.ListAuditEvents:output_type -> lark.admin.v1.ListAuditEventsResponse
+	108, // [108:139] is the sub-list for method output_type
+	77,  // [77:108] is the sub-list for method input_type
+	77,  // [77:77] is the sub-list for extension type_name
+	77,  // [77:77] is the sub-list for extension extendee
+	0,   // [0:77] is the sub-list for field type_name
 }
 
 func init() { file_lark_admin_v1_admin_proto_init() }
@@ -5563,7 +5631,7 @@ func file_lark_admin_v1_admin_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lark_admin_v1_admin_proto_rawDesc), len(file_lark_admin_v1_admin_proto_rawDesc)),
-			NumEnums:      4,
+			NumEnums:      5,
 			NumMessages:   73,
 			NumExtensions: 0,
 			NumServices:   1,
