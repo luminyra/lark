@@ -365,6 +365,7 @@ import (
 )
 
 handlers := event.Handlers{
+    AppID: appID, // drops, and logs, what is of another app
     Message: func(ctx context.Context, m event.Message[event.MessageData]) error {
         d := m.Data
         if !d.Mentioned("agent:helper") || d.Content == nil {
@@ -397,6 +398,8 @@ consumer := dove.NewConsumer(src, func(ctx context.Context, m dove.Message) erro
 }, dove.ConsumerConfig{Middleware: []dove.Middleware{dove.Dedup(seen, dove.DedupConfig{})}})
 // Start it, or run it with srv.
 ```
+
+An empty `AppID` takes the events of every app and says nothing about it: over a consumer that several apps share, always set it. With a wrong one every event is logged, acknowledged and dropped, and does not come again: compare it with the app's ID at ward.
 
 The group's durable shares the events among the backend's replicas. With dove's default `Concurrency` of one, a replica handles them in stream order, so one conversation's events in commit order; with more, use a partitioned subscription, or put the events of a conversation back in order by `seq`. A durable effect, such as a row in your database, is effectively once when the dedup record commits with it, with `outbox.DedupStore` of [dove's outbox](https://github.com/luminyra/dove). `event.Decode` and `event.TypeOf` decode a body without `Handlers`; a consumer in another language reads the same JSON and the ID from the `Dove-Id` header.
 
