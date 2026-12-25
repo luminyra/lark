@@ -94,6 +94,8 @@ enum Command {
   COMMAND_MARK_UNREAD = 65574; // 0x00010026
   // UnhideConversationRequest, answered with UnhideConversationResponse.
   COMMAND_UNHIDE_CONVERSATION = 65575; // 0x00010027
+  // ReportMessagesRequest, answered with ReportMessagesResponse.
+  COMMAND_REPORT_MESSAGES = 65576; // 0x00010028
 
   // Pushes, 0x00018xxx.
 

@@ -27,6 +27,7 @@ const (
 	ChatService_ClearHistory_FullMethodName             = "/lark.chat.v1.ChatService/ClearHistory"
 	ChatService_Typing_FullMethodName                   = "/lark.chat.v1.ChatService/Typing"
 	ChatService_Sync_FullMethodName                     = "/lark.chat.v1.ChatService/Sync"
+	ChatService_ReportMessages_FullMethodName           = "/lark.chat.v1.ChatService/ReportMessages"
 	ChatService_RecallMessage_FullMethodName            = "/lark.chat.v1.ChatService/RecallMessage"
 	ChatService_EditMessage_FullMethodName              = "/lark.chat.v1.ChatService/EditMessage"
 	ChatService_AddReaction_FullMethodName              = "/lark.chat.v1.ChatService/AddReaction"
@@ -101,6 +102,13 @@ type ChatServiceClient interface {
 	Typing(ctx context.Context, in *TypingRequest, opts ...grpc.CallOption) (*TypingResponse, error)
 	// Sync returns what changed for the caller since a cursor. Also over pier.
 	Sync(ctx context.Context, in *SyncRequest, opts ...grpc.CallOption) (*SyncResponse, error)
+	// ReportMessages reports up to 20 messages of others in a conversation to
+	// the people who operate the app, where the app has reports on. The report
+	// keeps a copy of the messages as they are now, which a recall does not
+	// take away; the operators see it, and nobody else hears of it. Reporting
+	// the same messages again while the report is open returns the first one.
+	// Also over pier.
+	ReportMessages(ctx context.Context, in *ReportMessagesRequest, opts ...grpc.CallOption) (*ReportMessagesResponse, error)
 	// RecallMessage withdraws a message. Also over pier.
 	RecallMessage(ctx context.Context, in *RecallMessageRequest, opts ...grpc.CallOption) (*RecallMessageResponse, error)
 	// EditMessage replaces the text and the mentions of the caller's text
@@ -286,6 +294,16 @@ func (c *chatServiceClient) Sync(ctx context.Context, in *SyncRequest, opts ...g
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SyncResponse)
 	err := c.cc.Invoke(ctx, ChatService_Sync_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) ReportMessages(ctx context.Context, in *ReportMessagesRequest, opts ...grpc.CallOption) (*ReportMessagesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportMessagesResponse)
+	err := c.cc.Invoke(ctx, ChatService_ReportMessages_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -643,6 +661,13 @@ type ChatServiceServer interface {
 	Typing(context.Context, *TypingRequest) (*TypingResponse, error)
 	// Sync returns what changed for the caller since a cursor. Also over pier.
 	Sync(context.Context, *SyncRequest) (*SyncResponse, error)
+	// ReportMessages reports up to 20 messages of others in a conversation to
+	// the people who operate the app, where the app has reports on. The report
+	// keeps a copy of the messages as they are now, which a recall does not
+	// take away; the operators see it, and nobody else hears of it. Reporting
+	// the same messages again while the report is open returns the first one.
+	// Also over pier.
+	ReportMessages(context.Context, *ReportMessagesRequest) (*ReportMessagesResponse, error)
 	// RecallMessage withdraws a message. Also over pier.
 	RecallMessage(context.Context, *RecallMessageRequest) (*RecallMessageResponse, error)
 	// EditMessage replaces the text and the mentions of the caller's text
@@ -777,6 +802,9 @@ func (UnimplementedChatServiceServer) Typing(context.Context, *TypingRequest) (*
 }
 func (UnimplementedChatServiceServer) Sync(context.Context, *SyncRequest) (*SyncResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Sync not implemented")
+}
+func (UnimplementedChatServiceServer) ReportMessages(context.Context, *ReportMessagesRequest) (*ReportMessagesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReportMessages not implemented")
 }
 func (UnimplementedChatServiceServer) RecallMessage(context.Context, *RecallMessageRequest) (*RecallMessageResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RecallMessage not implemented")
@@ -1032,6 +1060,24 @@ func _ChatService_Sync_Handler(srv interface{}, ctx context.Context, dec func(in
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ChatServiceServer).Sync(ctx, req.(*SyncRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_ReportMessages_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportMessagesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).ReportMessages(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_ReportMessages_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).ReportMessages(ctx, req.(*ReportMessagesRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1632,6 +1678,10 @@ var ChatService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Sync",
 			Handler:    _ChatService_Sync_Handler,
+		},
+		{
+			MethodName: "ReportMessages",
+			Handler:    _ChatService_ReportMessages_Handler,
 		},
 		{
 			MethodName: "RecallMessage",

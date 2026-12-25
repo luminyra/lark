@@ -1,7 +1,8 @@
 // Package event is what lark tells other backends: the body of the message
 // that lark publishes to NATS JetStream when a conversation gets a message,
-// an edit, a recall or a reaction, when its members change, and when it is created,
-// renamed or disbanded.
+// an edit, a recall or a reaction, when its members change, when it is created,
+// renamed or disbanded, and when a member reports messages and an operator
+// settles the report.
 //
 // It depends on the standard library and github.com/luminyra/dove/envelope
 // alone, which itself needs no other module, so that any service can decode
@@ -58,6 +59,11 @@ const (
 	// conversation or group changed by the app's backend. Its data is
 	// ConversationData, with every attribute after the change.
 	ConversationAttributesChanged Type = "conversation.attributes_changed"
+	// ReportCreated tells of a member who reported messages of others to the
+	// app's operators, and ReportSettled of an operator who dismissed the
+	// report or acted on it. Their data is ReportData.
+	ReportCreated Type = "report.created"
+	ReportSettled Type = "report.settled"
 )
 
 // Types lists every type lark sends.
@@ -65,6 +71,7 @@ var Types = []Type{
 	MessageCreated, MessageEdited, MessageRecalled, MessageReactionAdded, MessageReactionRemoved,
 	MembersAdded, MembersRemoved, MembersRoleChanged,
 	ConversationCreated, ConversationUpdated, ConversationDisbanded, ConversationAttributesChanged,
+	ReportCreated, ReportSettled,
 }
 
 // DefaultSubjectPrefix comes before the app and the type in the NATS
@@ -88,8 +95,8 @@ func Subjects(prefix, app string) string {
 }
 
 // The headers of an event published to NATS, besides dove's envelope:
-// Dove-Id, the event's ID, and Dove-Key, which names the conversation and
-// orders its events.
+// Dove-Id, the event's ID, and Dove-Key, which names the conversation, or the
+// report, and orders its events.
 const (
 	// HeaderType holds the event's Type.
 	HeaderType = "Lark-Event-Type"
@@ -126,7 +133,7 @@ type Conversation struct {
 	ConversationType ConversationType `json:"conversationType"`
 	// UserID is who did what the event tells of: the SenderID or ActorID of
 	// its data, under the name that every service's events share. It is
-	// absent when the app's backend did it.
+	// absent when the app's backend or an operator of lark did it.
 	UserID string `json:"userId,omitempty"`
 }
 
@@ -190,7 +197,7 @@ type MessageChangeData struct {
 	Seq       int64 `json:"seq,string"`
 	MessageID int64 `json:"messageId,string"`
 	// ActorID edited the message, its sender, or recalled it, its sender or
-	// a moderator of the group.
+	// a moderator of the group. It is empty when an operator recalled it.
 	ActorID string `json:"actorId"`
 	// TargetSeq is the seq of the message edited or recalled.
 	TargetSeq int64     `json:"targetSeq,string"`
@@ -236,7 +243,7 @@ const (
 	// Left is a member leaving, or a user deleted in ward, whose groups
 	// lark leaves for them.
 	Left Reason = "left"
-	// Removed is an owner or admin removing a member.
+	// Removed is an owner or admin, or an operator, removing a member.
 	Removed Reason = "removed"
 )
 
@@ -258,7 +265,8 @@ type MembersData struct {
 	// members.
 	Seq       int64 `json:"seq,string"`
 	MessageID int64 `json:"messageId,string"`
-	// ActorID made the change, or left.
+	// ActorID made the change, or left. It is empty when the app's backend
+	// or an operator made it.
 	ActorID string `json:"actorId"`
 	// UserIDs are the users added, removed or given the role.
 	UserIDs []string `json:"userIds"`
@@ -281,7 +289,8 @@ type ConversationData struct {
 	Seq       int64 `json:"seq,string,omitempty"`
 	MessageID int64 `json:"messageId,string,omitempty"`
 	// ActorID created, updated or disbanded the conversation, or was its
-	// last member and left.
+	// last member and left. It is empty when the app's backend or an
+	// operator did it.
 	ActorID string `json:"actorId"`
 	// Name and AvatarKey are a group's after the change.
 	Name      string `json:"name,omitempty"`
@@ -295,6 +304,44 @@ type ConversationData struct {
 	// made it with.
 	Attributes map[string]string `json:"attributes,omitempty"`
 	Time       time.Time         `json:"time"`
+}
+
+// Outcome says what an operator made of a report.
+type Outcome string
+
+// The outcomes of report.settled.
+const (
+	// Dismissed is an operator finding nothing to do.
+	Dismissed Outcome = "dismissed"
+	// Upheld is an operator recalling the messages, or silencing members, or
+	// both.
+	Upheld Outcome = "upheld"
+)
+
+// ReportData is the data of report.created and report.settled. It says
+// nothing of what the messages, the reporter's note or the operator's reason
+// say. Its UserID is the reporter of report.created, and absent from
+// report.settled, which no user did.
+type ReportData struct {
+	Conversation
+	// ReportID is the report's snowflake.
+	ReportID int64 `json:"reportId,string"`
+	// Kind is what the reporter chose of the kinds in lark's configuration,
+	// such as spam.
+	Kind string `json:"kind"`
+	// ReporterID reported the messages, and is empty once ward deleted them.
+	ReporterID string `json:"reporterId,omitempty"`
+	// UserIDs sent the messages, without those whom ward deleted.
+	UserIDs []string `json:"userIds"`
+	// MessageCount is how many messages the report is of.
+	MessageCount int `json:"messageCount"`
+	// Outcome is that of report.settled.
+	Outcome Outcome `json:"outcome,omitempty"`
+	// RecalledCount is how many of the messages operators recalled, and
+	// SilencedIDs are the users of UserIDs whom settling the report silenced.
+	RecalledCount int       `json:"recalledCount,omitempty"`
+	SilencedIDs   []string  `json:"silencedIds,omitempty"`
+	Time          time.Time `json:"time"`
 }
 
 // Content is what a message says. Which field is set depends on its Kind.

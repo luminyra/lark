@@ -1,0 +1,596 @@
+syntax = "proto3";
+
+package lark.admin.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "lark/chat/v1/resources.proto";
+import "trans/v1/access.proto";
+
+option go_package = "github.com/luminyra/lark/api/gen/go/lark/admin/v1;adminv1";
+
+// AdminService is the API of lark's web console, for the people who operate
+// lark. It is served only when console.app names a ward app. Call it with
+// Authorization: Bearer <the operator's access token of that app>; admin
+// keys, a gateway's signed identities and users of the apps do not work here.
+// An operator with one of console.viewer_roles may read; one with one of
+// console.admin_roles may also make changes, each with a reason, and open the
+// messages of a report. Each change, and each opening, is recorded in the
+// audit log in the transaction that makes it.
+//
+// No method reads the messages of a conversation. The only ones that an
+// operator ever sees are those that a member reported, as the report copied
+// them, with OpenReportMessages. Nor does any method list direct
+// conversations.
+//
+// It is not lark.chat.v1.AdminService, which is for the apps' backends.
+service AdminService {
+  // GetOperator returns who is calling and what they may do.
+  rpc GetOperator(GetOperatorRequest) returns (Operator) {
+    option (google.api.http) = {get: "/v1/admin/operator"};
+    option (trans.v1.access) = {};
+  }
+
+  // ListApps lists the apps of lark's configuration, all of them.
+  rpc ListApps(ListAppsRequest) returns (ListAppsResponse) {
+    option (google.api.http) = {get: "/v1/admin/apps"};
+    option (trans.v1.access) = {};
+  }
+
+  // GetOverview counts an app's groups and open reports, and its messages of
+  // each of the last 30 days.
+  rpc GetOverview(GetOverviewRequest) returns (Overview) {
+    option (google.api.http) = {get: "/v1/admin/apps/{app_id}/overview"};
+    option (trans.v1.access) = {};
+  }
+
+  // ListGroups lists an app's groups, the newest first.
+  rpc ListGroups(ListGroupsRequest) returns (ListGroupsResponse) {
+    option (google.api.http) = {get: "/v1/admin/apps/{app_id}/groups"};
+    option (trans.v1.access) = {};
+  }
+
+  // GetGroup returns a group with its settings, attributes and counts. A
+  // direct conversation is not found.
+  rpc GetGroup(GetGroupRequest) returns (GroupDetail) {
+    option (google.api.http) = {get: "/v1/admin/apps/{app_id}/groups/{conversation_id}"};
+    option (trans.v1.access) = {};
+  }
+
+  // ListGroupMembers lists a group's members in the order they joined.
+  rpc ListGroupMembers(ListGroupMembersRequest) returns (ListGroupMembersResponse) {
+    option (google.api.http) = {get: "/v1/admin/apps/{app_id}/groups/{conversation_id}/members"};
+    option (trans.v1.access) = {};
+  }
+
+  // SetGroupSilence leaves speaking in a group to its owner and admins, or
+  // lets every member speak again. A SILENCE_CHANGED system message without
+  // an actor tells the members.
+  rpc SetGroupSilence(SetGroupSilenceRequest) returns (GroupDetail) {
+    option (google.api.http) = {
+      post: "/v1/admin/apps/{app_id}/groups/{conversation_id}:setSilence"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // DisbandGroup deletes a group with its messages, for good. The copies of
+  // the messages in reports stay.
+  rpc DisbandGroup(DisbandGroupRequest) returns (DisbandGroupResponse) {
+    option (google.api.http) = {
+      post: "/v1/admin/apps/{app_id}/groups/{conversation_id}:disband"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // SetMemberSilence silences a member of a group, the owner included, until
+  // a time, or lets them speak again. The member, the owner and the admins
+  // hear of it, and those who may silence the member can lift it.
+  rpc SetMemberSilence(SetMemberSilenceRequest) returns (GroupMember) {
+    option (google.api.http) = {
+      post: "/v1/admin/apps/{app_id}/groups/{conversation_id}/members/{user_id}:silence"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // RemoveGroupMember removes a member from a group. When it is the owner,
+  // the group passes on as if they had left. The last member cannot be
+  // removed: disband the group instead.
+  rpc RemoveGroupMember(RemoveGroupMemberRequest) returns (RemoveGroupMemberResponse) {
+    option (google.api.http) = {
+      post: "/v1/admin/apps/{app_id}/groups/{conversation_id}/members/{user_id}:remove"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // ListReports lists an app's reports, the newest first, without what the
+  // messages say.
+  rpc ListReports(ListReportsRequest) returns (ListReportsResponse) {
+    option (google.api.http) = {get: "/v1/admin/apps/{app_id}/reports"};
+    option (trans.v1.access) = {};
+  }
+
+  // GetReport returns a report, without what the messages say.
+  rpc GetReport(GetReportRequest) returns (Report) {
+    option (google.api.http) = {get: "/v1/admin/apps/{app_id}/reports/{report_id}"};
+    option (trans.v1.access) = {};
+  }
+
+  // OpenReportMessages returns the messages of a report as they were when it
+  // was made, and the reporter's note. It needs an admin role, and the audit
+  // log records who opened which report. It fails with LARK_REPORT_EXPIRED
+  // once the copy was deleted.
+  rpc OpenReportMessages(OpenReportMessagesRequest) returns (OpenReportMessagesResponse) {
+    option (google.api.http) = {
+      post: "/v1/admin/apps/{app_id}/reports/{report_id}:openMessages"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // RecallReportedMessage recalls one of a report's messages for everyone in
+  // the conversation, whatever its age, and leaves the report as it is.
+  rpc RecallReportedMessage(RecallReportedMessageRequest) returns (Report) {
+    option (google.api.http) = {
+      post: "/v1/admin/apps/{app_id}/reports/{report_id}/messages/{seq}:recall"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // SettleReport closes an open report: it dismisses it, or recalls its
+  // messages, silences members it is against, or both, all at once or not at
+  // all. A report is settled once; another call fails with
+  // LARK_REPORT_SETTLED.
+  rpc SettleReport(SettleReportRequest) returns (Report) {
+    option (google.api.http) = {
+      post: "/v1/admin/apps/{app_id}/reports/{report_id}:settle"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
+  // GetUser returns what lark knows of a user of an app: how many
+  // conversations they are in, their silences in force, and how many reports
+  // they made and are the subject of, which ListReports lists. A user whom
+  // lark has never seen has none of these.
+  rpc GetUser(GetUserRequest) returns (User) {
+    option (google.api.http) = {get: "/v1/admin/apps/{app_id}/users/{user_id}"};
+    option (trans.v1.access) = {};
+  }
+
+  // ListUserGroups lists the groups that a user is in, the newest group
+  // first.
+  rpc ListUserGroups(ListUserGroupsRequest) returns (ListUserGroupsResponse) {
+    option (google.api.http) = {get: "/v1/admin/apps/{app_id}/users/{user_id}/groups"};
+    option (trans.v1.access) = {};
+  }
+
+  // ListAuditEvents lists who changed or opened what, the newest first.
+  rpc ListAuditEvents(ListAuditEventsRequest) returns (ListAuditEventsResponse) {
+    option (google.api.http) = {get: "/v1/admin/audit"};
+    option (trans.v1.access) = {};
+  }
+}
+
+message GetOperatorRequest {}
+
+// Operator is the person who signed in to the console.
+message Operator {
+  // Their ward user ID, which the audit log records.
+  string user_id = 1;
+  // Their username or email address, when the token carries one.
+  string name = 2;
+  // Whether they may make changes and open the messages of reports.
+  bool admin = 3;
+}
+
+message ListAppsRequest {}
+
+message ListAppsResponse {
+  repeated App apps = 1;
+}
+
+// App is one of the apps that lark serves.
+message App {
+  string app_id = 1;
+  // What the configuration calls it; its ID when that says nothing.
+  string name = 2;
+  // Whether its users can report messages now.
+  bool reports = 3;
+  // The kinds of report that they choose from.
+  repeated string report_kinds = 4;
+}
+
+// Person is a user of an app, or an agent.
+message Person {
+  string user_id = 1;
+  // Their display name, from ward's events; empty when lark has none.
+  string name = 2;
+}
+
+// Count is a number that is counted only so far, so that a page stays fast.
+message Count {
+  int32 value = 1;
+  // There are more than value.
+  bool more = 2;
+}
+
+message GetOverviewRequest {
+  string app_id = 1;
+}
+
+message Overview {
+  // Up to 10,000.
+  Count groups = 1;
+  // Up to 10,000.
+  Count open_reports = 2;
+  // The last 30 days in UTC, the oldest first and today last.
+  repeated DayCount messages = 3;
+  // Until when the messages are counted, a minute or two ago. Unset until
+  // lark has counted those from before the console was turned on.
+  google.protobuf.Timestamp messages_counted_until = 4;
+}
+
+// DayCount is how many messages the members of an app sent in a day, those
+// recalled since included.
+message DayCount {
+  // Such as 2026-12-26.
+  string day = 1;
+  int64 count = 2;
+}
+
+// GroupState is whether every member of a group may speak. A group that was
+// disbanded is gone; the audit log tells of those that operators disbanded.
+enum GroupState {
+  GROUP_STATE_UNSPECIFIED = 0;
+  // Every member may speak, unless silenced themselves.
+  GROUP_STATE_OPEN = 1;
+  // Only the owner and admins may.
+  GROUP_STATE_SILENCED = 2;
+}
+
+message ListGroupsRequest {
+  string app_id = 1;
+  // At most 100; zero is 50.
+  int32 page_size = 2;
+  // The next_page_token of the previous page of the same query.
+  string page_token = 3;
+  // How the name begins, in upper or lower case.
+  string name_prefix = 4;
+  // The whole user ID of the owner, or of any member.
+  string owner_id = 5;
+  string member_id = 6;
+  GroupState state = 7;
+}
+
+message ListGroupsResponse {
+  repeated Group groups = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+// Group is a group as a list shows it.
+message Group {
+  int64 conversation_id = 1;
+  string app_id = 2;
+  string name = 3;
+  Person owner = 4;
+  int32 member_count = 5;
+  // The messages that members sent, those recalled since included.
+  int64 message_count = 6;
+  GroupState state = 7;
+  google.protobuf.Timestamp create_time = 8;
+  // When a message or a change last happened.
+  google.protobuf.Timestamp update_time = 9;
+}
+
+message GetGroupRequest {
+  string app_id = 1;
+  int64 conversation_id = 2;
+}
+
+// GroupDetail is all that an operator sees of a group besides its members.
+message GroupDetail {
+  Group group = 1;
+  // The object key of its picture.
+  string avatar_key = 2;
+  // What the app's backend keeps on it.
+  map<string, string> attributes = 3;
+  // Members who are silenced now.
+  int32 silenced_count = 4;
+  // Reports of its messages that are open, up to 10,000.
+  Count open_reports = 5;
+}
+
+message ListGroupMembersRequest {
+  string app_id = 1;
+  int64 conversation_id = 2;
+  // At most 100; zero is 50.
+  int32 page_size = 3;
+  string page_token = 4;
+}
+
+message ListGroupMembersResponse {
+  repeated GroupMember members = 1;
+  string next_page_token = 2;
+}
+
+message GroupMember {
+  Person user = 1;
+  lark.chat.v1.Role role = 2;
+  google.protobuf.Timestamp join_time = 3;
+  // Until when they are silenced; unset when they are not.
+  google.protobuf.Timestamp silence_until = 4;
+}
+
+message SetGroupSilenceRequest {
+  string app_id = 1;
+  int64 conversation_id = 2;
+  bool silence_all = 3;
+  // Why, for the audit log: 1 to 500 characters. The members do not see it.
+  string reason = 4;
+}
+
+message DisbandGroupRequest {
+  string app_id = 1;
+  int64 conversation_id = 2;
+  // As in SetGroupSilenceRequest.
+  string reason = 3;
+}
+
+message DisbandGroupResponse {}
+
+message SetMemberSilenceRequest {
+  string app_id = 1;
+  int64 conversation_id = 2;
+  string user_id = 3;
+  // Exactly one of until, in the future, and clear.
+  google.protobuf.Timestamp until = 4;
+  bool clear = 5;
+  // As in SetGroupSilenceRequest.
+  string reason = 6;
+}
+
+message RemoveGroupMemberRequest {
+  string app_id = 1;
+  int64 conversation_id = 2;
+  string user_id = 3;
+  // As in SetGroupSilenceRequest.
+  string reason = 4;
+}
+
+message RemoveGroupMemberResponse {}
+
+// ReportState is what became of a report.
+enum ReportState {
+  REPORT_STATE_UNSPECIFIED = 0;
+  // Nobody settled it yet.
+  REPORT_STATE_OPEN = 1;
+  // An operator found nothing to do.
+  REPORT_STATE_DISMISSED = 2;
+  // An operator recalled its messages, or silenced members, or both.
+  REPORT_STATE_UPHELD = 3;
+}
+
+message ListReportsRequest {
+  string app_id = 1;
+  // At most 100; zero is 50.
+  int32 page_size = 2;
+  // The next_page_token of the previous page of the same query.
+  string page_token = 3;
+  ReportState state = 4;
+  // One of the app's report_kinds, or one that it had.
+  string kind = 5;
+  // The whole user ID of someone whose messages were reported, or of who
+  // reported them.
+  string reported_user_id = 6;
+  string reporter_id = 7;
+  int64 conversation_id = 8;
+}
+
+message ListReportsResponse {
+  repeated Report reports = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message GetReportRequest {
+  string app_id = 1;
+  int64 report_id = 2;
+}
+
+// Report is a member's report of messages, without what they say.
+message Report {
+  int64 report_id = 1;
+  string app_id = 2;
+  int64 conversation_id = 3;
+  lark.chat.v1.ConversationType conversation_type = 4;
+  // The group's name when the report was made; empty for a direct
+  // conversation.
+  string group_name = 5;
+  // Unset once ward deleted them.
+  Person reporter = 6;
+  // Who sent the messages. Those whom ward deleted are left out.
+  repeated ReportedUser reported_users = 7;
+  string kind = 8;
+  // The messages, by their sequence numbers in the conversation.
+  repeated int64 seqs = 9;
+  ReportState state = 10;
+  google.protobuf.Timestamp create_time = 11;
+  // When it was settled, by which operator, by their ward user ID, and why.
+  google.protobuf.Timestamp settle_time = 12;
+  string settled_by = 13;
+  string settle_reason = 14;
+  // How many of the messages operators recalled through the report.
+  int32 recalled_count = 15;
+  // Whether OpenReportMessages still has the messages, and, of a settled
+  // report, until when.
+  bool messages_available = 16;
+  google.protobuf.Timestamp messages_expire_time = 17;
+}
+
+message ReportedUser {
+  Person user = 1;
+  // Until when settling the report silenced them; unset when it did not. The
+  // silence may have been lifted since.
+  google.protobuf.Timestamp silence_until = 2;
+}
+
+message OpenReportMessagesRequest {
+  string app_id = 1;
+  int64 report_id = 2;
+}
+
+message OpenReportMessagesResponse {
+  // What the reporter added. It is here, and not in Report, since it may
+  // quote the messages.
+  string note = 1;
+  // In the order of the conversation.
+  repeated ReportedMessage messages = 2;
+}
+
+// ReportedMessage is a message as it was when it was reported.
+message ReportedMessage {
+  int64 seq = 1;
+  int64 message_id = 2;
+  // Unset once ward deleted them.
+  Person sender = 3;
+  // TEXT to CUSTOM.
+  lark.chat.v1.MessageKind kind = 4;
+  string text = 5;
+  lark.chat.v1.Attachment attachment = 6;
+  // Where to download the attachment and its preview until url_expire_time;
+  // empty when lark has no storage.
+  string attachment_url = 7;
+  string thumbnail_url = 8;
+  google.protobuf.Timestamp url_expire_time = 9;
+  lark.chat.v1.Custom custom = 10;
+  repeated string mentions = 11;
+  bool mention_all = 12;
+  google.protobuf.Timestamp create_time = 13;
+  google.protobuf.Timestamp edit_time = 14;
+  // The members no longer see it: it was recalled since, or its group was
+  // disbanded.
+  bool recalled = 15;
+}
+
+message RecallReportedMessageRequest {
+  string app_id = 1;
+  int64 report_id = 2;
+  // One of the report's seqs.
+  int64 seq = 3;
+  // As in SetGroupSilenceRequest.
+  string reason = 4;
+}
+
+message SettleReportRequest {
+  string app_id = 1;
+  int64 report_id = 2;
+  // As in SetGroupSilenceRequest.
+  string reason = 3;
+  // Either dismiss alone, or recall, silence_user_ids or both.
+  bool dismiss = 4;
+  // Recall every message of the report that is not recalled yet.
+  bool recall = 5;
+  // Silence these users, of the report's reported_users, in the group until
+  // silence_until, in the future. They must still be members.
+  repeated string silence_user_ids = 6;
+  google.protobuf.Timestamp silence_until = 7;
+}
+
+message GetUserRequest {
+  string app_id = 1;
+  string user_id = 2;
+}
+
+message User {
+  Person user = 1;
+  // Conversations they are in, up to 10,000 each. Direct ones are only
+  // counted: nothing tells with whom.
+  Count groups = 2;
+  Count direct_conversations = 3;
+  // Their silences in force, those that end last first, at most 100.
+  // ListUserGroups has them all.
+  repeated Silence silences = 4;
+  // Reports of their messages, and those that are open; reports that they
+  // made. Up to 10,000 each.
+  Count reports_against = 5;
+  Count open_reports_against = 6;
+  Count reports_made = 7;
+}
+
+message Silence {
+  int64 conversation_id = 1;
+  string group_name = 2;
+  google.protobuf.Timestamp until = 3;
+}
+
+message ListUserGroupsRequest {
+  string app_id = 1;
+  string user_id = 2;
+  // At most 100; zero is 50.
+  int32 page_size = 3;
+  string page_token = 4;
+}
+
+message ListUserGroupsResponse {
+  repeated UserGroup groups = 1;
+  string next_page_token = 2;
+}
+
+// UserGroup is a group with a user's standing in it.
+message UserGroup {
+  Group group = 1;
+  lark.chat.v1.Role role = 2;
+  google.protobuf.Timestamp join_time = 3;
+  // Until when they are silenced there; unset when they are not.
+  google.protobuf.Timestamp silence_until = 4;
+}
+
+message ListAuditEventsRequest {
+  // At most 100; zero is 50.
+  int32 page_size = 1;
+  // The next_page_token of the previous page of the same query.
+  string page_token = 2;
+  string app_id = 3;
+  // The ward user ID of the operator.
+  string actor_id = 4;
+  // Such as report.open.
+  string action = 5;
+  // group or report, and the ID of one.
+  string resource_type = 6;
+  string resource_id = 7;
+  google.protobuf.Timestamp since = 8;
+  google.protobuf.Timestamp until = 9;
+}
+
+message ListAuditEventsResponse {
+  repeated AuditEvent events = 1;
+  string next_page_token = 2;
+}
+
+// AuditEvent is one change, or one opening of a report's messages: who did
+// it, and to what. It never holds what a message says.
+message AuditEvent {
+  string id = 1;
+  string app_id = 2;
+  google.protobuf.Timestamp time = 3;
+  // The operator's ward user ID.
+  string actor_id = 4;
+  // group.silence, group.unsilence, group.disband, member.silence,
+  // member.unsilence, member.remove, message.recall, report.open or
+  // report.settle.
+  string action = 5;
+  // group, for changes to its members too, or report.
+  string resource_type = 6;
+  string resource_id = 7;
+  // Why, as the operator gave it.
+  string reason = 8;
+  // Details, such as user, the member who was silenced.
+  map<string, string> attributes = 9;
+  string client_ip = 10;
+}

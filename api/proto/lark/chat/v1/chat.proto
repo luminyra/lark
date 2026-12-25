@@ -107,6 +107,20 @@ service ChatService {
     option (trans.v1.access) = {};
   }
 
+  // ReportMessages reports up to 20 messages of others in a conversation to
+  // the people who operate the app, where the app has reports on. The report
+  // keeps a copy of the messages as they are now, which a recall does not
+  // take away; the operators see it, and nobody else hears of it. Reporting
+  // the same messages again while the report is open returns the first one.
+  // Also over pier.
+  rpc ReportMessages(ReportMessagesRequest) returns (ReportMessagesResponse) {
+    option (google.api.http) = {
+      post: "/v1/conversations/{conversation_id}:report"
+      body: "*"
+    };
+    option (trans.v1.access) = {};
+  }
+
   // RecallMessage withdraws a message. Also over pier.
   rpc RecallMessage(RecallMessageRequest) returns (RecallMessageResponse) {
     option (google.api.http) = {
@@ -924,4 +938,22 @@ message ListStreamsResponse {
 message GetStreamRequest {
   int64 conversation_id = 1;
   int64 stream_id = 2;
+}
+
+message ReportMessagesRequest {
+  int64 conversation_id = 1;
+  // The messages, 1 to 20 of them: texts, attachments and custom messages
+  // that others sent, that the caller can read and that nobody recalled.
+  repeated int64 seqs = 2;
+  // What is wrong with them: one of the kinds of lark's configuration, such
+  // as spam.
+  string kind = 3;
+  // What the caller adds in their own words, at most 500 characters.
+  string note = 4;
+}
+
+message ReportMessagesResponse {
+  int64 report_id = 1;
+  // The caller has an open report of the same messages, which this is.
+  bool duplicate = 2;
 }

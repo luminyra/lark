@@ -35,7 +35,7 @@ func TestMatches(t *testing.T) {
 	if !event.MessageEdited.MatchesAny([]string{"members.*", "message.edited"}) || event.MessageEdited.MatchesAny([]string{"members.*"}) {
 		t.Error("MatchesAny")
 	}
-	if len(event.Types) != 12 {
+	if len(event.Types) != 14 {
 		t.Errorf("Types lists %d types", len(event.Types))
 	}
 }
@@ -127,6 +127,14 @@ func TestWire(t *testing.T) {
 	if string(body) != want {
 		t.Fatalf("reaction data\n got %s\nwant %s", body, want)
 	}
+	body, err = json.Marshal(event.ReportData{AppID: "app", ConversationID: 1, ConversationType: event.Direct, ReportID: 9007199254740993, Kind: "spam", ReporterID: "ada", UserIDs: []string{"bob"}, MessageCount: 2, Outcome: event.Upheld, RecalledCount: 1, SilencedIDs: []string{"bob"}, Time: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = `{"appId":"app","conversationId":"1","conversationType":"direct","reportId":"9007199254740993","kind":"spam","reporterId":"ada","userIds":["bob"],"messageCount":2,"outcome":"upheld","recalledCount":1,"silencedIds":["bob"],"time":"2026-12-15T09:30:00Z"}`
+	if string(body) != want {
+		t.Fatalf("report data\n got %s\nwant %s", body, want)
+	}
 	m.Data.StreamID = 77
 	if body, err = json.Marshal(m.Data); err != nil || !strings.HasSuffix(string(body), `"replyToSeq":"2","streamId":"77"}`) {
 		t.Fatalf("stream ID\n got %s, %v", body, err)
@@ -169,6 +177,10 @@ func TestHandlers(t *testing.T) {
 			record(m.ID, m.Type)
 			return nil
 		},
+		Report: func(_ context.Context, m event.Message[event.ReportData]) error {
+			record(m.ID, m.Type)
+			return nil
+		},
 	}
 	ctx := t.Context()
 	for i, typ := range append(event.Types, "message.pinned") {
@@ -178,7 +190,8 @@ func TestHandlers(t *testing.T) {
 		}
 	}
 	if len(seen) != len(event.Types) || seen[0] != "a message.created" || seen[3] != "d message.reaction_added" || seen[4] != "e message.reaction_removed" ||
-		seen[10] != "k conversation.disbanded" || seen[11] != "l conversation.attributes_changed" {
+		seen[10] != "k conversation.disbanded" || seen[11] != "l conversation.attributes_changed" ||
+		seen[13] != "n report.settled" {
 		t.Fatalf("handled %v", seen)
 	}
 

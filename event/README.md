@@ -16,6 +16,7 @@ The module depends on the standard library and [`dove/envelope`](https://github.
 | `members.added`, `members.removed`, `members.role_changed` | `MembersData`: the conversation, `seq`, `messageId`, `actorId`, `userIds`, `reason` (`left` or `removed`), `role` |
 | `conversation.created`, `conversation.updated`, `conversation.disbanded` | `ConversationData`: the conversation, `actorId`, `name`, `avatarKey`, `memberIds` of a new one, `attributes` of a new group whose backend made it with some, and `seq` and `messageId` where a System message tells it |
 | `conversation.attributes_changed` | `ConversationData`: the conversation, `attributes`, every attribute after the app's backend changed them, `seq` and `messageId` |
+| `report.created`, `report.settled` | `ReportData`: the conversation, `reportId`, `kind`, `reporterId`, `userIds`, who sent the messages, `messageCount`, `time` and, once settled, `outcome` (`dismissed` or `upheld`), `recalledCount` and `silencedIds`. Never what the messages, the note or the operator's reason say |
 
 Each data embeds `Conversation`: `appId`, `conversationId` and `conversationType`, `direct` or `group`. Snowflakes and seqs are `int64` in Go and decimal strings in JSON.
 

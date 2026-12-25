@@ -43,6 +43,8 @@ type Handlers struct {
 	// Conversation is told of conversation.created, conversation.updated,
 	// conversation.disbanded and conversation.attributes_changed.
 	Conversation func(ctx context.Context, m Message[ConversationData]) error
+	// Report is told of report.created and report.settled.
+	Report func(ctx context.Context, m Message[ReportData]) error
 }
 
 // Handle gives the event of body, whose ID is id, to the function of its
@@ -67,6 +69,8 @@ func (h Handlers) Handle(ctx context.Context, id string, body []byte) error {
 		return envelope.Deliver(ctx, id, body, h.Members)
 	case ConversationCreated, ConversationUpdated, ConversationDisbanded, ConversationAttributesChanged:
 		return envelope.Deliver(ctx, id, body, h.Conversation)
+	case ReportCreated, ReportSettled:
+		return envelope.Deliver(ctx, id, body, h.Report)
 	}
 	return nil
 }
