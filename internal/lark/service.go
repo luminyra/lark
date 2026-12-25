@@ -37,6 +37,7 @@ import (
 	"github.com/luminyra/srv"
 	"github.com/luminyra/tick"
 	"github.com/luminyra/trans/rest"
+	"github.com/luminyra/trans/rpc/mw"
 	wardsdk "github.com/luminyra/ward/sdk"
 	"github.com/nats-io/nats.go/jetstream"
 )
@@ -93,7 +94,7 @@ func (s *Service) Run(ctx context.Context) error { return s.lifecycle.Run(ctx) }
 func registerService(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*Service, error) {
 		cfg, logger, db := c.Need[Config](), c.Need[*slog.Logger](), c.Need[*cask.DB]()
-		service, nc := c.Need[*chats.Service](), c.Need[natsConn]()
+		service := c.Need[*chats.Service]()
 		life := cfg.Lifecycle
 		life.Logger = logger
 		announcer := c.Need[membership]().announcer
@@ -107,12 +108,6 @@ func registerService(c *ioc.Container) {
 			return nil, srv.UsageError(fmt.Errorf("lifecycle: %w", err))
 		}
 		lifecycle.Check("postgres", db.Ping)
-		lifecycle.Check("nats", func(context.Context) error {
-			if !nc.IsConnected() {
-				return errors.New("not connected to NATS")
-			}
-			return nil
-		})
 		s := &Service{verifiesGateway: len(cfg.Auth.GatewaySecrets) > 0, lifecycle: lifecycle, webhook: &webhook{events: allEvents(service), logger: logger}, logger: logger}
 		if err := s.webhook.apply(cfg.Ward.Webhook); err != nil {
 			return nil, srv.UsageError(err)
@@ -205,7 +200,8 @@ func newAPI(c *ioc.Container, transport string) *api.API {
 }
 
 // newServer serves lark.chat.v1.ChatService over gRPC and HTTP/JSON, for
-// callers with ward's access tokens or a gateway's signed identity.
+// callers with ward's access tokens or a gateway's signed identity, over
+// mutual TLS when lark has an identity.
 func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
 	auth := rpc.Auth{Apps: cfg.AppIDs(), Verifier: c.Need[*wardsdk.Verifier]()}
@@ -216,9 +212,19 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		}
 		auth.Admins = admins
 	}
+	id, middleware := c.Need[membership]().identity, rpc.Middleware(auth, logger)
+	var httpMiddleware []func(http.Handler) http.Handler
+	if id != nil {
+		// The calling service, such as the gateway, by its certificate or
+		// service token, apart from the user or app in authorization.
+		middleware = append([]mw.Server{mw.Workload(id.Authenticate)}, middleware...)
+		httpMiddleware = append(httpMiddleware, id.HTTP)
+		lifecycle.Add(srv.Worker("identity", id.Run))
+	}
 	server := rest.NewServer(rest.ServerOptions{
 		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
-		Middleware:      rpc.Middleware(auth, logger),
+		GRPCTLS: id.ServerTLS(), TLSConfig: id.ServerTLS(), HTTPMiddleware: httpMiddleware,
+		Middleware:      middleware,
 		Gateway:         rest.Options{ForwardHeaders: wardsdk.GatewayHeaders},
 		Ready:           lifecycle.ReadyHandler(),
 		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),
@@ -236,7 +242,11 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 // of lark's replicas.
 func newResponder(c *ioc.Container) (*dove.Responder, error) {
 	cfg := c.Need[Config]()
-	calls, err := c.Need[*dovenats.Exchange]().Answer(cfg.NATS.Subject, cfg.NATS.Queue)
+	exchange := c.Need[*dovenats.Exchange]()
+	info := dove.SourceInfo{System: "nats", Topic: cfg.NATS.Subject, Group: cfg.NATS.Queue}
+	calls, err := newCalls(c.Need[natsConn](), info, func() (dove.CallReceiver, error) {
+		return exchange.Answer(cfg.NATS.Subject, cfg.NATS.Queue)
+	})
 	if err != nil {
 		return nil, err
 	}

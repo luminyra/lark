@@ -64,7 +64,7 @@ func registerUseCases(c *ioc.Container) {
 		options := chats.Options{
 			Store: c.Need[*persistence.Store](), IDs: c.Need[*lazyIDs](),
 			Events:      delivery.Events{},
-			Typing:      delivery.Typing{Router: c.Need[devices](), Metrics: metrics},
+			Typing:      typing{notices: delivery.Typing{Router: c.Need[devices](), Metrics: metrics}, devices: c.Need[devices]()},
 			PushTargets: c.Need[*ward.Targets](),
 			Limits: chat.Limits{
 				MaxTextBytes: cfg.Messages.MaxTextBytes, MaxCustomBytes: cfg.Messages.MaxCustomBytes, MaxMentions: cfg.Messages.MaxMentions,
@@ -105,7 +105,10 @@ func registerUseCases(c *ioc.Container) {
 		}
 		if cfg.Limits.SendRate > 0 || cfg.Limits.TypingRate > 0 || cfg.Streams.AppendRate > 0 || cfg.Search.Enabled && cfg.Limits.SearchRate > 0 {
 			window := max(cfg.Limits.SendWindow, cfg.Limits.TypingWindow, cfg.Streams.AppendWindow, cfg.Limits.SearchWindow)
-			counters, err := resilnats.NewCounterStore(context.Background(), resilnats.CounterConfig{JetStream: c.Need[jetstream.JetStream](), Stream: cfg.Limits.Stream, MaxWindow: window})
+			js := c.Need[jetstream.JetStream]()
+			counters, err := newCounters(c.Need[natsConn](), func(ctx context.Context) (resil.CounterStore, error) {
+				return resilnats.NewCounterStore(ctx, resilnats.CounterConfig{JetStream: js, Stream: cfg.Limits.Stream, MaxWindow: window})
+			}, logger)
 			if err != nil {
 				return nil, fmt.Errorf("limits: %w", err)
 			}

@@ -1,8 +1,10 @@
 package lark
 
 import (
+	"context"
 	"time"
 
+	"github.com/luminyra/dove"
 	dovenats "github.com/luminyra/dove/nats"
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/ioc"
@@ -18,13 +20,27 @@ import (
 func newEventRelay(c *ioc.Container) *outbox.Relay {
 	cfg := c.Need[Config]()
 	js := c.Need[jetstream.JetStream]()
-	pub := dovenats.NewStreamPublisher(js, eventStream(cfg.Events))
+	pub := linkedPublisher{dovenats.NewStreamPublisher(js, eventStream(cfg.Events)), c.Need[natsConn]()}
 	box := c.Need[eventOutbox]()
 	return box.Relay(pub, outbox.RelayConfig{
 		Interval: cfg.Events.Interval, Concurrency: cfg.Events.Concurrency, Retention: cfg.Events.Retention,
 		Retry:   c.Need[*otelresil.Metrics]().Retry("events", resil.Retry{Delay: 100 * time.Millisecond, MaxDelay: 30 * time.Second}),
 		Claimer: box.Claimer(), Logger: c.Need[baseLogger]().Logger,
 	})
+}
+
+// linkedPublisher fails at once without a connection to NATS, where a
+// publication would wait for its timeout, and hold up a relay that stops.
+type linkedPublisher struct {
+	dove.Publisher
+	conn interface{ IsConnected() bool }
+}
+
+func (p linkedPublisher) Publish(ctx context.Context, messages ...dove.Message) error {
+	if !p.conn.IsConnected() {
+		return errNoNATS
+	}
+	return p.Publisher.Publish(ctx, messages...)
 }
 
 // eventStream describes the stream of the events, which lark creates when
