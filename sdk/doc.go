@@ -9,7 +9,8 @@
 //   - SendText sends a text message; History, Conversations,
 //     ConversationsWith and Members walk lark's paged lists.
 //   - CreateGroup makes a group, once for each ClientGroupID however often it
-//     is retried, and MarkUnread marks a conversation unread.
+//     is retried, MarkUnread marks a conversation unread, and ReportMessages
+//     reports messages to lark's operators.
 //   - StartStream writes a text a piece at a time, such as an agent's
 //     answer, which members' devices watch grow: Stream numbers the pieces,
 //     so retried appends land once, and Finish posts the message.

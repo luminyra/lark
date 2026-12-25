@@ -124,6 +124,13 @@ func (c *chat) MarkUnread(_ context.Context, req *chatv1.MarkUnreadRequest) (*ch
 	return &chatv1.MarkUnreadResponse{}, nil
 }
 
+func (c *chat) ReportMessages(_ context.Context, req *chatv1.ReportMessagesRequest) (*chatv1.ReportMessagesResponse, error) {
+	if req.GetConversationId() == 404 {
+		return nil, errors.New("no such conversation")
+	}
+	return &chatv1.ReportMessagesResponse{ReportId: req.GetSeqs()[len(req.GetSeqs())-1], Duplicate: req.GetKind() == "spam" && req.GetNote() == "again"}, nil
+}
+
 func (c *chat) AddReaction(_ context.Context, req *chatv1.AddReactionRequest) (*chatv1.AddReactionResponse, error) {
 	if req.GetSeq() == 404 {
 		return nil, errors.New("no such message")
@@ -462,6 +469,12 @@ func TestGroups(t *testing.T) {
 	}
 	if err := c.MarkUnread(ctx, 404); err == nil {
 		t.Error("want the error of MarkUnread")
+	}
+	if id, dup, err := c.ReportMessages(ctx, 1, "spam", "again", 3, 7); err != nil || id != 7 || !dup {
+		t.Errorf("report: %d %v %v", id, dup, err)
+	}
+	if _, _, err := c.ReportMessages(ctx, 404, "spam", "", 3); err == nil {
+		t.Error("want the error of ReportMessages")
 	}
 }
 

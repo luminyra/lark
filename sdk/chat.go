@@ -88,6 +88,20 @@ func (c *Client) MarkUnread(ctx context.Context, conversationID int64) error {
 	return err
 }
 
+// ReportMessages reports messages of others in a conversation of the caller
+// to the operators of lark, in an app that has reports on: kind is one of
+// lark's reports.kinds, note what the caller adds, or "", and seqs name 1 to
+// 20 messages. It returns the ID of the report, and whether the caller has
+// reported the same messages before and that report is still open, in which
+// case it is that one, so a retry is harmless.
+func (c *Client) ReportMessages(ctx context.Context, conversationID int64, kind, note string, seqs ...int64) (id int64, duplicate bool, err error) {
+	resp, err := c.Chat.ReportMessages(ctx, &chatv1.ReportMessagesRequest{ConversationId: conversationID, Seqs: seqs, Kind: kind, Note: note})
+	if err != nil {
+		return 0, false, err
+	}
+	return resp.GetReportId(), resp.GetDuplicate(), nil
+}
+
 // History yields the messages of a conversation from the seq from, forward
 // or, with backward, back towards the first; from 0 backward starts at the
 // newest. It reads a page of limit at a time, 0 meaning lark's default, and
