@@ -24,7 +24,7 @@ func ExampleHandlers() {
 	}
 	body := []byte(`{"type":"message.created","timestamp":"2026-12-15T09:30:00Z","data":{
 		"appId":"app-1","conversationId":"7340","conversationType":"group","seq":"12","messageId":"7351",
-		"senderId":"ada","kind":"text","clientMsgId":"c-1","createdAt":"2026-12-15T09:30:00Z","content":{"text":"@Helper summarize"},
+		"senderId":"ada","kind":"text","clientMsgId":"c-1","createTime":"2026-12-15T09:30:00Z","content":{"text":"@Helper summarize"},
 		"mentions":["agent:helper"],"replyToSeq":"9"}}`)
 	if err := h.Handle(context.Background(), "0193f6a4-…", body); err != nil {
 		fmt.Println(err)
