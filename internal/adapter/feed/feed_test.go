@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/luminyra/dove"
+	"github.com/luminyra/dove/envelope"
 	"github.com/luminyra/lark/event"
 	"github.com/luminyra/lark/internal/adapter/feed"
 	"github.com/luminyra/lark/internal/domain/chat"
@@ -57,6 +58,23 @@ func TestGolden(t *testing.T) {
 		g, w := got[i], want[i]
 		if g.Name != w.Name || g.Topic != w.Topic || g.Key != w.Key || !maps.Equal(g.Headers, w.Headers) || g.Payload != w.Payload {
 			t.Errorf("message %d:\n got %+v\nwant %+v", i, g, w)
+		}
+	}
+}
+
+// The user of a system message's event is who did it, whoever the message is
+// from, and none when the app's backend did.
+func TestSystemUser(t *testing.T) {
+	for _, actor := range []string{"ada", ""} {
+		msgs, err := feed.Mapper{}.Map(t.Context(), chat.Posted("app-1", chat.Group, chat.Message{
+			ID: 9, ConversationID: 42, Seq: 7, SenderID: "someone", Kind: chat.System,
+			Content: chat.Content{System: &chat.SystemEvent{Type: chat.Joined, ActorID: actor, UserIDs: []string{"joe"}}},
+		}))
+		if err != nil || len(msgs) != 1 {
+			t.Fatal(msgs, err)
+		}
+		if h, err := envelope.HeadOf(msgs[0].Payload); err != nil || h.AppID != "app-1" || h.UserID != actor {
+			t.Errorf("%+v, %v; want the user %q", h, err, actor)
 		}
 	}
 }
