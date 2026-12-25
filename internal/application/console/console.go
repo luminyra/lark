@@ -44,8 +44,8 @@ type Store interface {
 	// CountGroups counts the groups of app, up to limit.
 	CountGroups(ctx context.Context, app string, limit int) (int, error)
 
-	// Reports reads the reports that q finds, the newest first, without
-	// their notes.
+	// Reports reads the reports that q finds, in its order, without their
+	// notes.
 	Reports(ctx context.Context, q ReportQuery) ([]chat.Report, error)
 	// Report reads a report of app without its note, or fails with
 	// chat.ErrReportNotFound.
@@ -142,9 +142,11 @@ func pageSize(size int) (int, error) {
 	return min(size, maxPage), nil
 }
 
-// position is a place in a list ordered by ID, the highest first.
+// position is a place in a list ordered by ID, the highest first, or with Up
+// the lowest first.
 type position struct {
 	ID int64 `json:"i"`
+	Up bool  `json:"u,omitempty"`
 }
 
 func encodeToken(v any) string {
@@ -162,7 +164,11 @@ func decodeToken(token string, v any) error {
 
 // before returns the ID that the page of token comes before, 0 for the first
 // page.
-func before(token string) (int64, error) {
+func before(token string) (int64, error) { return past(token, false) }
+
+// past returns the ID that the page of token comes after, in a list that goes
+// up or down, 0 for the first page.
+func past(token string, up bool) (int64, error) {
 	if token == "" {
 		return 0, nil
 	}
@@ -170,7 +176,7 @@ func before(token string) (int64, error) {
 	if err := decodeToken(token, &p); err != nil {
 		return 0, err
 	}
-	if p.ID <= 0 {
+	if p.ID <= 0 || p.Up != up {
 		return 0, chat.Invalid("page_token", "page_token is invalid")
 	}
 	return p.ID, nil
@@ -182,7 +188,7 @@ func page[T any](list []T, size int, id func(T) int64) ([]T, string) {
 	if len(list) <= size {
 		return list, ""
 	}
-	return list[:size], encodeToken(position{id(list[size-1])})
+	return list[:size], encodeToken(position{ID: id(list[size-1])})
 }
 
 // checkUsers validates the user IDs of filters, by field; an empty one does
@@ -315,9 +321,12 @@ type ReportQuery struct {
 	Reported     string
 	Reporter     string
 	Conversation int64
-	// Before, unless 0, finds only reports with a lower ID.
-	Before int64
-	Limit  int
+	// OldestFirst lists the reports from the oldest, not from the newest.
+	OldestFirst bool
+	// Past, unless 0, finds only reports that come after this ID in the
+	// order: with a lower ID, or a higher one from the oldest.
+	Past  int64
+	Limit int
 }
 
 // Reports returns a page of the reports that q finds, and the token of the
@@ -341,16 +350,15 @@ func (s *Service) Reports(ctx context.Context, q ReportQuery, size int, token st
 	case q.Conversation < 0:
 		return nil, "", chat.Invalid("conversation_id", "conversation_id must not be negative")
 	}
-	if q.Before, err = before(token); err != nil {
+	if q.Past, err = past(token, q.OldestFirst); err != nil {
 		return nil, "", err
 	}
 	q.Limit = size + 1
 	list, err := s.Store.Reports(ctx, q)
-	if err != nil {
-		return nil, "", err
+	if err != nil || len(list) <= size {
+		return list, "", err
 	}
-	list, next := page(list, size, func(r chat.Report) int64 { return r.ID })
-	return list, next, nil
+	return list[:size], encodeToken(position{ID: list[size-1].ID, Up: q.OldestFirst}), nil
 }
 
 // Report returns a report of app.

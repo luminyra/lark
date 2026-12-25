@@ -145,12 +145,16 @@ func reportFilters(q console.ReportQuery) filters {
 
 func (s *Store) Reports(ctx context.Context, q console.ReportQuery) ([]chat.Report, error) {
 	f := reportFilters(q)
-	if q.Before > 0 {
-		f.add("id < @before", "before", q.Before)
+	order, past := "id DESC", "id < @past"
+	if q.OldestFirst {
+		order, past = "id", "id > @past"
+	}
+	if q.Past > 0 {
+		f.add(past, "past", q.Past)
 	}
 	var out []chat.Report
 	err := s.planned(ctx, func(ctx context.Context) error {
-		pos, err := s.db.List[reportPO](ctx, "SELECT "+reportColumns+" FROM reports WHERE "+f.String()+" ORDER BY id DESC LIMIT @limit", f.args)
+		pos, err := s.db.List[reportPO](ctx, "SELECT "+reportColumns+" FROM reports WHERE "+f.String()+" ORDER BY "+order+" LIMIT @limit", f.args)
 		if err != nil {
 			return err
 		}

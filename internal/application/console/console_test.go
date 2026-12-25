@@ -273,6 +273,22 @@ func TestReports(t *testing.T) {
 	if list, next, err = fx.svc.Reports(ctx, console.ReportQuery{App: "app"}, 3, next); err != nil || len(list) != 1 || list[0].ID != 1 || next != "" {
 		t.Error(list, next, err)
 	}
+	// From the oldest, page by page, and a report made meanwhile comes last.
+	oldest := console.ReportQuery{App: "app", OldestFirst: true}
+	first, next, err := fx.svc.Reports(ctx, oldest, 2, "")
+	if err != nil || len(first) != 2 || first[0].ID != 1 || first[1].ID != 2 || next == "" {
+		t.Fatal(first, next, err)
+	}
+	if rest, end, err := fx.svc.Reports(ctx, oldest, 2, next); err != nil || len(rest) != 2 || rest[0].ID != 3 || rest[1].ID != 4 || end != "" {
+		t.Error(rest, end, err)
+	}
+	if open, _, err := fx.svc.Reports(ctx, console.ReportQuery{App: "app", OldestFirst: true, State: chat.ReportOpen}, 1, ""); err != nil || len(open) != 1 || open[0].ID != 2 {
+		t.Error(open, err)
+	}
+	// A token is of one order.
+	if _, _, err := fx.svc.Reports(ctx, console.ReportQuery{App: "app"}, 2, next); !errors.Is(err, chat.ErrInvalid) {
+		t.Errorf("a token of the other order: %v", err)
+	}
 	if ok, until := fx.svc.Readable(list[0]); !ok || !until.Equal(fx.now.Add(23*time.Hour)) {
 		t.Errorf("readable %v until %v", ok, until)
 	}
@@ -475,6 +491,11 @@ func TestPlans(t *testing.T) {
 		"open groups":           groups(console.GroupQuery{State: console.OpenGroup}),
 		"reports":               reports(console.ReportQuery{}),
 		"open reports":          reports(console.ReportQuery{State: chat.ReportOpen}),
+		"oldest reports":        reports(console.ReportQuery{OldestFirst: true}),
+		"oldest open reports":   reports(console.ReportQuery{OldestFirst: true, State: chat.ReportOpen}),
+		"the next oldest":       reports(console.ReportQuery{OldestFirst: true, State: chat.ReportOpen, Past: 30000}),
+		"oldest of a kind":      reports(console.ReportQuery{OldestFirst: true, Kind: "hate"}),
+		"oldest in":             reports(console.ReportQuery{OldestFirst: true, State: chat.ReportOpen, Conversation: 7}),
 		"reports of a kind":     reports(console.ReportQuery{Kind: "hate"}),
 		"reports against":       reports(console.ReportQuery{Reported: "u7"}),
 		"reports by":            reports(console.ReportQuery{Reporter: "u7"}),

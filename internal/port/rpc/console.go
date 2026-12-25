@@ -170,9 +170,12 @@ func (s *ConsoleServer) RemoveGroupMember(ctx context.Context, r *adminv1.Remove
 }
 
 func (s *ConsoleServer) ListReports(ctx context.Context, r *adminv1.ListReportsRequest) (*adminv1.ListReportsResponse, error) {
+	if r.GetOrder() < adminv1.ReportOrder_REPORT_ORDER_UNSPECIFIED || r.GetOrder() > adminv1.ReportOrder_REPORT_ORDER_OLDEST_FIRST {
+		return nil, chat.Invalid("order", "order is unknown")
+	}
 	list, next, err := s.Console.Reports(ctx, console.ReportQuery{
 		App: r.GetAppId(), State: chat.Enum[chat.ReportState](r.GetState()), Kind: r.GetKind(), Reported: r.GetReportedUserId(), Reporter: r.GetReporterId(),
-		Conversation: r.GetConversationId(),
+		Conversation: r.GetConversationId(), OldestFirst: r.GetOrder() == adminv1.ReportOrder_REPORT_ORDER_OLDEST_FIRST,
 	}, int(r.GetPageSize()), r.GetPageToken())
 	if err != nil {
 		return nil, err

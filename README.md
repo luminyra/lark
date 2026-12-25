@@ -627,7 +627,7 @@ Operators call it with their access token of that app, which every call checks w
 | `GET /apps/{app}/groups/{id}`, `.../members` | GetGroup, ListGroupMembers | viewer |
 | `POST /apps/{app}/groups/{id}:setSilence`, `:disband` | SetGroupSilence, DisbandGroup | admin |
 | `POST /apps/{app}/groups/{id}/members/{user}:silence`, `:remove` | SetMemberSilence, RemoveGroupMember | admin |
-| `GET /apps/{app}/reports?state=&kind=&reportedUserId=&reporterId=&conversationId=` | ListReports, the newest first | viewer |
+| `GET /apps/{app}/reports?state=&kind=&reportedUserId=&reporterId=&conversationId=&order=` | ListReports, the newest first, or with `order=REPORT_ORDER_OLDEST_FIRST` those that wait longest | viewer |
 | `GET /apps/{app}/reports/{id}` | GetReport | viewer |
 | `POST /apps/{app}/reports/{id}:openMessages` | OpenReportMessages: the note and the copied messages | admin |
 | `POST /apps/{app}/reports/{id}/messages/{seq}:recall` | RecallReportedMessage | admin |

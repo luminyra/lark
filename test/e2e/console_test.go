@@ -427,6 +427,14 @@ func TestReportsEndToEnd(t *testing.T) {
 			t.Errorf("reports %s: %d %s", query, c, body)
 		}
 	}
+	for order, want := range map[string]int64{"REPORT_ORDER_UNSPECIFIED": second.GetReportId(), "REPORT_ORDER_NEWEST_FIRST": second.GetReportId(), "REPORT_ORDER_OLDEST_FIRST": reported.GetReportId()} {
+		if c, body := e.ask(viewer, http.MethodGet, "apps/app-1/reports?pageSize=1&order="+order, nil, &list); c != 200 || len(list.GetReports()) != 1 || list.GetReports()[0].GetReportId() != want || list.GetNextPageToken() == "" {
+			t.Errorf("reports in order %q: %d %s", order, c, body)
+		}
+	}
+	if c, _ := e.ask(viewer, http.MethodGet, "apps/app-1/reports?order=7", nil, nil); c != 400 {
+		t.Errorf("an unknown order: %d", c)
+	}
 	if c, body := e.ask(viewer, http.MethodGet, "apps/app-2/reports", nil, &list); c != 200 || len(list.GetReports()) != 0 {
 		t.Errorf("reports of app-2: %d %s", c, body)
 	}
