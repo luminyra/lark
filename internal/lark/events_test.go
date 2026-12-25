@@ -100,8 +100,8 @@ func TestEventConsumersDurables(t *testing.T) {
 		return len(got) == 2
 	})
 	want := map[string]jetstream.DeliverPolicy{
-		"lark_ward-events-user-all_a6bf703b ward.events.user.>":                   jetstream.DeliverAllPolicy,
-		"lark-sessions-v2_ward-events-session-all_5eb485aa ward.events.session.>": jetstream.DeliverNewPolicy,
+		"lark_ward-events-any-user-all_f14da130 ward.events.*.user.>":                   jetstream.DeliverAllPolicy,
+		"lark-sessions-v2_ward-events-any-session-all_fa749521 ward.events.*.session.>": jetstream.DeliverNewPolicy,
 	}
 	if !maps.Equal(got, want) {
 		t.Errorf("durables %v, want %v", got, want)
@@ -138,13 +138,13 @@ func TestEventConsumerOutlivesFailures(t *testing.T) {
 	publish := func(user string) {
 		t.Helper()
 		body := `{"type":"user.deleted","timestamp":"2026-12-22T00:00:00Z","data":{"appId":"app","user":{"userId":"` + user + `"}}}`
-		if err := dovenats.NewPublisher(js).Publish(t.Context(), dove.Message{ID: user, Topic: "ward.events.user.deleted", Payload: []byte(body)}); err != nil {
+		if err := dovenats.NewPublisher(js).Publish(t.Context(), dove.Message{ID: user, Topic: "ward.events.app.user.deleted", Payload: []byte(body)}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	handled := make(chan string, 1)
 	var attempts atomic.Int32
-	consumer, err := eventConsumer(wardEvents, js, dovenats.Subscription{Topic: "ward.events.user.>", Group: "lark"}, jetstream.DeliverAllPolicy,
+	consumer, err := eventConsumer(wardEvents, js, dovenats.Subscription{Topic: "ward.events.*.user.>", Group: "lark"}, jetstream.DeliverAllPolicy,
 		ward.Events{User: func(_ context.Context, m event.Message[event.UserData]) error {
 			if attempts.Add(1) <= 11 {
 				return errors.New("database down")

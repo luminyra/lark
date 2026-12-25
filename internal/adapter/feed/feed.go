@@ -43,13 +43,13 @@ func (f Mapper) Map(_ context.Context, e writ.Event) ([]dove.Message, error) {
 		return f.message(e.App, e.Type, e.Message)
 	case *chat.DirectCreated:
 		c := e.Conversation
-		conv := conversation(c.App, c.ID, c.Type)
-		return f.encode(event.ConversationCreated, conv, e.At, event.ConversationData{Conversation: conv, ActorID: e.Actor, MemberIDs: e.Members, At: e.At})
+		conv := conversation(c.App, c.ID, c.Type, e.Actor)
+		return f.encode(event.ConversationCreated, conv, e.At, event.ConversationData{Conversation: conv, ActorID: e.Actor, MemberIDs: e.Members, Time: e.At})
 	case *chat.Disbanded:
 		c := e.Conversation
-		conv := conversation(c.App, c.ID, c.Type)
+		conv := conversation(c.App, c.ID, c.Type, e.Actor)
 		return f.encode(event.ConversationDisbanded, conv, e.At, event.ConversationData{
-			Conversation: conv, ActorID: e.Actor, Name: c.Name, AvatarKey: c.AvatarKey, At: e.At,
+			Conversation: conv, ActorID: e.Actor, Name: c.Name, AvatarKey: c.AvatarKey, Time: e.At,
 		})
 	}
 	return nil, nil
@@ -58,12 +58,12 @@ func (f Mapper) Map(_ context.Context, e writ.Event) ([]dove.Message, error) {
 // message maps a numbered message, unless it is of a kind that tells
 // nothing to other backends.
 func (f Mapper) message(app string, t chat.ConversationType, m chat.Message) ([]dove.Message, error) {
-	conv := conversation(app, m.ConversationID, t)
+	conv := conversation(app, m.ConversationID, t, m.SenderID)
 	switch {
 	case m.Kind.Counts():
 		data := event.MessageData{
 			Conversation: conv, Seq: m.Seq, MessageID: m.ID, SenderID: m.SenderID,
-			Kind: kinds[m.Kind], ClientMsgID: m.ClientMsgID, CreatedAt: m.CreatedAt,
+			Kind: kinds[m.Kind], ClientMsgID: m.ClientMsgID, CreateTime: m.CreatedAt,
 			Mentions: m.Content.Mentions, MentionAll: m.Content.MentionAll, ReplyToSeq: m.ReplyToSeq, StreamID: m.StreamID,
 		}
 		if f.Content {
@@ -71,7 +71,7 @@ func (f Mapper) message(app string, t chat.ConversationType, m chat.Message) ([]
 		}
 		return f.encode(event.MessageCreated, conv, m.CreatedAt, data)
 	case m.Kind == chat.Edit || m.Kind == chat.Recall:
-		data := event.MessageChangeData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: m.SenderID, TargetSeq: m.TargetSeq, At: m.CreatedAt}
+		data := event.MessageChangeData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: m.SenderID, TargetSeq: m.TargetSeq, Time: m.CreatedAt}
 		t := event.MessageRecalled
 		if m.Kind == chat.Edit {
 			t, data.Mentions, data.MentionAll = event.MessageEdited, m.Content.Mentions, m.Content.MentionAll
@@ -82,7 +82,7 @@ func (f Mapper) message(app string, t chat.ConversationType, m chat.Message) ([]
 		return f.encode(t, conv, m.CreatedAt, data)
 	case m.Kind == chat.React && m.Content.Reaction != nil:
 		r := m.Content.Reaction
-		data := event.ReactionData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: m.SenderID, TargetSeq: m.TargetSeq, Count: r.Count, At: m.CreatedAt}
+		data := event.ReactionData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: m.SenderID, TargetSeq: m.TargetSeq, Count: r.Count, Time: m.CreatedAt}
 		if f.Content {
 			data.Emoji = r.Emoji
 		}
@@ -99,18 +99,19 @@ func (f Mapper) message(app string, t chat.ConversationType, m chat.Message) ([]
 
 // system maps the event of a System message.
 func (f Mapper) system(conv event.Conversation, m chat.Message, s chat.SystemEvent) ([]dove.Message, error) {
-	members := event.MembersData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: s.ActorID, UserIDs: s.UserIDs, At: m.CreatedAt}
+	conv.UserID = s.ActorID
+	members := event.MembersData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: s.ActorID, UserIDs: s.UserIDs, Time: m.CreatedAt}
 	var t event.Type
 	switch s.Type {
 	case chat.Created, chat.Updated:
-		data := event.ConversationData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: s.ActorID, Name: s.Name, AvatarKey: s.AvatarKey, At: m.CreatedAt}
+		data := event.ConversationData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: s.ActorID, Name: s.Name, AvatarKey: s.AvatarKey, Time: m.CreatedAt}
 		t = event.ConversationUpdated
 		if s.Type == chat.Created {
 			t, data.MemberIDs, data.Attributes = event.ConversationCreated, append([]string{s.ActorID}, s.UserIDs...), s.Attributes
 		}
 		return f.encode(t, conv, m.CreatedAt, data)
 	case chat.AttributesChanged:
-		data := event.ConversationData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: s.ActorID, Attributes: s.Attributes, At: m.CreatedAt}
+		data := event.ConversationData{Conversation: conv, Seq: m.Seq, MessageID: m.ID, ActorID: s.ActorID, Attributes: s.Attributes, Time: m.CreatedAt}
 		return f.encode(event.ConversationAttributesChanged, conv, m.CreatedAt, data)
 	case chat.Joined:
 		t = event.MembersAdded
@@ -143,12 +144,12 @@ func (f Mapper) encode(t event.Type, conv event.Conversation, at time.Time, data
 	}}, nil
 }
 
-func conversation(app string, id int64, t chat.ConversationType) event.Conversation {
+func conversation(app string, id int64, t chat.ConversationType, user string) event.Conversation {
 	ct := event.Direct
 	if t == chat.Group {
 		ct = event.Group
 	}
-	return event.Conversation{AppID: app, ConversationID: id, ConversationType: ct}
+	return event.Conversation{AppID: app, ConversationID: id, ConversationType: ct, UserID: user}
 }
 
 var kinds = map[chat.Kind]event.Kind{

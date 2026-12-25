@@ -698,8 +698,7 @@ func (c *Config) Validate() error {
 	return p.Err()
 }
 
-// validateApps reports what the apps' IDs and admin keys must not share, and
-// the IDs that events cannot have.
+// validateApps reports what the apps' IDs and admin keys must not share.
 func (c *Config) validateApps(p *veto.Collector) {
 	apps, keys := map[string]bool{}, map[string]bool{}
 	for i, a := range c.Apps {
@@ -707,9 +706,6 @@ func (c *Config) validateApps(p *veto.Collector) {
 			p.Addf(at("apps", i)+".id", "is listed twice")
 		}
 		apps[a.ID] = true
-		if c.Events.Enabled && a.ID != "" && !validToken(a.ID) {
-			p.Addf(at("apps", i)+".id", "must be a NATS subject token, without '.', '*' or '>', with events on")
-		}
 		for j, k := range a.AdminKeys {
 			if k.ID == "" || keys[k.ID] {
 				p.Addf(at(at("apps", i)+".admin_keys", j)+".id", "must be the ID that lark admin-key printed, once across every app")
