@@ -26,6 +26,7 @@ import (
 	"github.com/luminyra/conf"
 	"github.com/luminyra/conf/consul"
 	discovery "github.com/luminyra/disc/consul"
+	dovenats "github.com/luminyra/dove/nats"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/lark/internal/adapter/delivery"
 	"github.com/luminyra/lark/internal/adapter/filter"
@@ -719,6 +720,7 @@ func (c *Config) Validate() error {
 		p.Check(at("apps", i), a.validate())
 	}
 	p.Check("database", c.Database.Validate())
+	p.Check("", veto.Field("nats.url", c.NATS.URL, veto.Required, dovenats.CheckURL))
 	checkAddress(&p, "http.addr", c.HTTP.Addr)
 	checkAddress(&p, "grpc.addr", c.GRPC.Addr)
 	if !c.Internal.Disabled {
