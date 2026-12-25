@@ -124,6 +124,10 @@ type Conversation struct {
 	// a string, as lark's HTTP API does.
 	ConversationID   int64            `json:"conversationId,string"`
 	ConversationType ConversationType `json:"conversationType"`
+	// UserID is who did what the event tells of: the SenderID or ActorID of
+	// its data, under the name that every service's events share. It is
+	// absent when the app's backend did it.
+	UserID string `json:"userId,omitempty"`
 }
 
 // Kind says what a message holds.
@@ -152,7 +156,7 @@ type MessageData struct {
 	SenderID    string    `json:"senderId"`
 	Kind        Kind      `json:"kind"`
 	ClientMsgID string    `json:"clientMsgId"`
-	CreatedAt   time.Time `json:"createdAt"`
+	CreateTime  time.Time `json:"createTime"`
 	// Content is what the message says, nil when lark's
 	// events.include_content is off.
 	Content *Content `json:"content,omitempty"`
@@ -190,7 +194,7 @@ type MessageChangeData struct {
 	ActorID string `json:"actorId"`
 	// TargetSeq is the seq of the message edited or recalled.
 	TargetSeq int64     `json:"targetSeq,string"`
-	At        time.Time `json:"at"`
+	Time      time.Time `json:"time"`
 	// Content is the new text of an edited message, nil for a recall and
 	// when lark's events.include_content is off.
 	Content *Content `json:"content,omitempty"`
@@ -221,7 +225,7 @@ type ReactionData struct {
 	// Count is how many members have the emoji on the message after the
 	// change.
 	Count int       `json:"count"`
-	At    time.Time `json:"at"`
+	Time  time.Time `json:"time"`
 }
 
 // Reason says why members left a group.
@@ -263,7 +267,7 @@ type MembersData struct {
 	// Role is what members.role_changed's users became. A new owner is
 	// told alone; the former owner became an admin, or left.
 	Role Role      `json:"role,omitempty"`
-	At   time.Time `json:"at"`
+	Time time.Time `json:"time"`
 }
 
 // ConversationData is the data of conversation.created,
@@ -290,7 +294,7 @@ type ConversationData struct {
 	// when empty. Of a group created, they are those that the app's backend
 	// made it with.
 	Attributes map[string]string `json:"attributes,omitempty"`
-	At         time.Time         `json:"at"`
+	Time       time.Time         `json:"time"`
 }
 
 // Content is what a message says. Which field is set depends on its Kind.
