@@ -532,6 +532,29 @@ A backend calls it with an admin key in `Authorization: Bearer`. `lark admin-key
 
 Regenerate the Go code with `make generate`, which runs [buf](https://buf.build).
 
+### Between services
+
+Without `[identity]`, lark serves plain text and learns from tokens, signatures and keys alone who calls. With it, lark is `spiffe://<trust_domain>/lark` to the platform's other services, as ward, bell and the rest are:
+
+```toml
+[identity]
+enabled = true
+cert_file = "/run/certs/cert.pem"   # names spiffe://luminyra.internal/lark, and lark as its DNS name
+key_file = "/run/certs/key.pem"
+ca_file = "/run/certs/ca.pem"       # the platform's authorities
+callers = ["quay", "shop"]          # who may call lark; empty is every service of the trust domain
+
+[auth]
+jwks_url = "https://ward:8080/.well-known/jwks.json"
+```
+
+- **Who may call.** The HTTP and gRPC listeners serve mutual TLS and take only certificates of the services in `callers`. quay presents its own with `upstream_tls`, and a Go backend with `workload`: `lark.Connect(cfg, oteltrans.Client(ins, oteltrans.ClientConfig{Name: "lark", Identity: id}))`. That the service may call says nothing about the user or app: the access token, signature or admin key is checked as before.
+- **Callers without a certificate** are served with `client_certs = "optional"`, and `callers` does not apply to them: set it only while callers move over, or where something else keeps strangers out. With `tokens.issuer`, a service can prove itself by a service token of ward in `Service-Authorization` instead, such as behind a proxy that ends TLS.
+- **Calls to ward.** lark reads push tokens and ward's keys with its certificate, and checks that the server is `ward`. `auth.jwks_url` must therefore name ward itself; its public address, behind a gateway, has another certificate, and lark would then refuse every access token. `ward.insecure` must be off. If ward's own `callers` is set, add `lark` to it.
+- **What stays as it is.** Requests from pier come over NATS and need no certificate. The internal listener, with the probes, the metrics and ward's webhooks, serves plain text.
+
+Renewed certificate files are picked up within `reload_interval`, 10 seconds by default; other changes of the section wait for a restart. Turn it on in lark and in what calls lark together: neither side reaches the other while only one has it, unless `client_certs` is `optional` and the callers already use TLS.
+
 ## Errors
 
 Over pier, an error's code reaches the client as the response's `code` and its message as `message`. Over HTTP, errors are `application/problem+json` of type `https://lark.luminyra.dev/problems/<code in kebab case>`, with the code in `details[].reason`. Over gRPC they carry the code in an `ErrorInfo` of domain `lark.luminyra.dev`.
@@ -587,8 +610,9 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `auth.issuer` | required | ward's issuer |
 | `auth.jwks_url`, `auth.jwks`, `auth.leeway` | `<issuer>/.well-known/jwks.json`, [seal](https://github.com/luminyra/seal)'s, `30s` | Where ward's keys are fetched, how, and the clock skew allowed. A plain `http` `jwks_url` outside loopback needs `auth.jwks.allow_http` |
 | `auth.gateway_secrets` | none | Secrets that pier and quay sign `Identity-*` headers with: base64 (standard or URL-safe, padded or not) of at least 32 bytes, the same string as their `auth.identity.secret` (quay v0.4.0 and later). See [Callers](#callers) |
-| `ward.address`, `ward.insecure`, `ward.timeout` | required with a `secret_key`, off, `5s` | ward's gRPC API, for push tokens: `host:port`, or `disc:///ward` with `discovery`. `insecure` turns TLS off, for a local ward. Calls carry the trace, take `timeout` as their deadline, retry idempotent methods ward reports unavailable, and stop for a while when ward keeps failing |
+| `ward.address`, `ward.insecure`, `ward.timeout` | required with a `secret_key`, off, `5s` | ward's gRPC API, for push tokens: `host:port`, or `disc:///ward` with `discovery`. `insecure` turns TLS off, for a local ward, and cannot go with `identity`. Calls carry the trace, take `timeout` as their deadline, retry idempotent methods ward reports unavailable, and stop for a while when ward keeps failing |
 | `discovery.enabled`, `.address`, `.consul`, `.name` | off, none, `http://127.0.0.1:8500`, `lark` | Registers `address`, lark's gRPC listener as other services reach it, in Consul while lark is ready, and resolves `disc:///` addresses there. See [disc](https://github.com/luminyra/disc) |
+| `identity` | off | lark's identity among the platform's services ([seal/workload](https://github.com/luminyra/seal/tree/main/workload)): `enabled`, `trust_domain`, `cert_file`, `key_file`, `ca_file`, `client_certs`, `callers` and `tokens`. See [Between services](#between-services) |
 | `ward.targets_ttl`, `ward.targets_capacity` | `1m`, `100000` | How long push tokens are cached, unless an event drops them, and for how many users |
 | `ward.events.stream`, `.subject_prefix`, `.group`, `.disabled` | `WARD_EVENTS`, `ward.events`, `lark`, off | ward's events. See [Hearing from ward](#hearing-from-ward) |
 | `ward.webhook.path`, `.secrets`, `.app_secrets` | `/hooks/ward`, none, none | ward's webhooks on `internal.addr`, for every app or one |
@@ -739,7 +763,7 @@ make help         # Every target
 
 The use cases live in `internal/application/chats`. Each one that writes is a writ command in a file of its own, such as `send_message.go`: an input that validates itself, a handler that runs in the transaction of its context and raises domain events with `writ.Raise`, and frames through `delivery.Events`, which raises them too, and the method of `Service` that the transports call. `commands.go` builds them all with the same layers. `internal/adapter/feed` maps the domain events to the bodies of the [event](event) module; its golden test holds the subjects, headers and bodies byte for byte.
 
-The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, creating them once, marks of unread, recall and edit, reactions, search, streams, attributes, agents and ward's machines as members, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, and lark's own events as a backend consumes them.
+The end-to-end tests run lark in process against PostgreSQL and an embedded NATS server with JetStream. They answer requests as pier forwards them and receive the frames that pier's nodes would get. They cover groups, creating them once, marks of unread, recall and edit, reactions, search, streams, attributes, agents and ward's machines as members, sync, uploads, push notifications with fake APNs, FCM and WNS services, refusals, callers that pier and quay sign, ward's events and webhooks against a fake ward, mutual TLS with ward and with callers, and lark's own events as a backend consumes them.
 
 ## License
 

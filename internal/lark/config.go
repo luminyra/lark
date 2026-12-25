@@ -35,6 +35,7 @@ import (
 	"github.com/luminyra/seal"
 	"github.com/luminyra/seal/box"
 	"github.com/luminyra/seal/pass"
+	"github.com/luminyra/seal/workload"
 	"github.com/luminyra/silo"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/srv"
@@ -83,6 +84,9 @@ type Config struct {
 	// Discovery registers lark's gRPC address in Consul while it is ready,
 	// and resolves a disc:///ward address.
 	Discovery discovery.ServiceConfig `toml:"discovery" env:"DISCOVERY" reload:"restart"`
+	// Identity is lark's identity among the platform's services: both
+	// listeners serve mutual TLS with it, and lark calls ward with it.
+	Identity workload.Config `toml:"identity" env:"IDENTITY" reload:"restart"`
 }
 
 // App is a ward app that lark serves.
@@ -161,7 +165,8 @@ type Ward struct {
 	// Address is ward's gRPC address, host:port, or disc:///ward with
 	// discovery.enabled. Required when an app has a secret key.
 	Address string `toml:"address" env:"ADDRESS" reload:"restart"`
-	// Insecure calls ward without TLS, inside a private network only.
+	// Insecure calls ward without TLS, inside a private network only. It
+	// cannot go with identity.enabled.
 	Insecure bool          `toml:"insecure" env:"INSECURE" reload:"restart"`
 	Timeout  time.Duration `toml:"timeout" env:"TIMEOUT" default:"5s" reload:"restart"`
 	// TargetsTTL is how long a user's push tokens are cached. ward's
@@ -724,6 +729,9 @@ func (c *Config) validateApps(p *veto.Collector) {
 func (c *Config) validateRelations(p *veto.Collector) {
 	if len(c.SecretKeys()) > 0 {
 		checkTarget(p, "ward.address", c.Ward.Address, c.Discovery.Enabled)
+	}
+	if c.Identity.Enabled && c.Ward.Insecure {
+		p.Addf("ward.insecure", "must be off with identity.enabled, which calls ward with mutual TLS")
 	}
 	if c.Ward.Webhook.Configured() && c.Internal.Disabled {
 		p.Addf("ward.webhook", "is served on the internal listener, which is disabled")
