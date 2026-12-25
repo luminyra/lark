@@ -69,7 +69,7 @@ func BenchmarkPushGroup(b *testing.B) {
 		app := "app" + strconv.Itoa(size)
 		for _, percent := range []int{100, 50, 10, 0} {
 			b.Run(fmt.Sprintf("members=%d/reachable=%d%%", size, percent), func(b *testing.B) {
-				p := &Push{Store: persistence.New(db), Targets: tokens(size * percent / 100), Senders: map[string]Sender{app: sent{}}, Logger: slog.New(slog.DiscardHandler)}
+				p := &Push{Store: persistence.New(db), Targets: tokens(size * percent / 100), Senders: senders{app: sent{}}, Logger: slog.New(slog.DiscardHandler)}
 				e := chats.NotifyEvent{App: app, ConversationID: int64(i+1) * 1000, Seq: 50, SenderID: "none", Kind: chat.Text, Preview: "hi"}
 				payload, err := json.Marshal(notice{NotifyEvent: e})
 				if err != nil {

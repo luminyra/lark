@@ -225,6 +225,35 @@ type fixture struct {
 	limit  *limiter
 }
 
+// served are the apps that lark serves in these tests: app, and any other ID with
+// the same rules, but for other where a test gives it its own.
+type served struct {
+	app chats.App
+	// plain, when set, is the other app.
+	plain *chats.App
+}
+
+func (s *served) App(id string) chats.App {
+	if id == "other" && s.plain != nil {
+		return *s.plain
+	}
+	return s.app
+}
+
+func (s *served) IDs() []string { return []string{"app"} }
+
+// serving returns an app that restricts little.
+func serving() *served {
+	return &served{app: chats.App{Rules: chats.Rules{
+		DirectReceipts: true, GroupReceipts: true, ModeratorsRecall: true, RecallWindow: time.Hour, EditWindow: time.Hour,
+		Groups:    chat.GroupRules{MaxMembers: 5},
+		Reactions: chats.ReactionRules{ReactionLimits: chat.ReactionLimits{MaxPerUser: 10, MaxEmojis: 50}},
+	}}}
+}
+
+// rules returns the app of o, for a test to change.
+func rules(o *chats.Options) *chats.App { return &o.Apps.(*served).app }
+
 func setup(t *testing.T, change func(*chats.Options)) *fixture {
 	t.Helper()
 	f := &injector{}
@@ -232,14 +261,15 @@ func setup(t *testing.T, change func(*chats.Options)) *fixture {
 	limit := &limiter{allow: true}
 	db := openDB(t)
 	store, audit := persistence.New(db), newRecorder(t, db, f)
+	app := serving()
+	app.app.Filter = wordFilter{}
 	o := chats.Options{
-		Audit: audit,
+		Audit: audit, Apps: app,
 		Store: faultyStore{next: store, f: f},
-		IDs:   &ids{f: f}, Events: ev, Typing: ev, PushTargets: ev, Filter: wordFilter{}, SendLimit: limit, TypingLimit: limit,
-		Storage: bucket{f: f}, Groups: chat.GroupRules{MaxMembers: 5},
-		Uploads:          chats.UploadRules{chat.Image: {MaxSize: 100, ContentTypes: []string{"image/*"}}, chat.File: {MaxSize: 100}},
-		ModeratorsRecall: true, GroupReceipts: true, LargeGroup: 4, AnonymizeDeleted: true,
-		RecallWindow: time.Hour, EditWindow: time.Hour,
+		IDs:   &ids{f: f}, Events: ev, Typing: ev, PushTargets: ev, SendLimit: limit, TypingLimit: limit,
+		Storage:    bucket{f: f},
+		Uploads:    chats.UploadRules{chat.Image: {MaxSize: 100, ContentTypes: []string{"image/*"}}, chat.File: {MaxSize: 100}},
+		LargeGroup: 4, AnonymizeDeleted: true,
 	}
 	if change != nil {
 		change(&o)
@@ -590,8 +620,8 @@ func TestRefusals(t *testing.T) {
 
 func TestWithoutOptionalAdapters(t *testing.T) {
 	fx := setup(t, func(o *chats.Options) {
-		o.Storage, o.Filter, o.SendLimit, o.Typing, o.PushTargets = nil, nil, nil, nil, nil
-		o.HidePreviews, o.ModeratorsRecall = true, false
+		o.Storage, o.SendLimit, o.Typing, o.PushTargets = nil, nil, nil, nil
+		rules(o).Filter, rules(o).HidePreviews, rules(o).ModeratorsRecall = nil, true, false
 	})
 	ctx := t.Context()
 	_, err := fx.svc.CreateUpload(ctx, caller("a"), chats.UploadInput{Kind: chat.Image})

@@ -25,10 +25,7 @@ auth = { issuer = "https://ward.test", gateway_secrets = ["BwcHBwcHBwcHBwcHBwcHB
 ward = { address = "127.0.0.1:1", webhook = { secrets = ["whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"], app_secrets.app-1 = ["whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"] } }
 database.url = "postgres://lark:hunter2@127.0.0.1:1/lark"
 nats.url = "nats://nats:hunter2@127.0.0.1:1"
-
-[[apps]]
-id = "app-1"
-secret_key = "sk_1"
+secrets = { key = "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=", key_id = "2", previous = { "1" = "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY=" } }
 `,
 		Run: func(ctx context.Context, args []string, out io.Writer) error {
 			return Run(ctx, args, Options{Log: out, Lookup: noVars})

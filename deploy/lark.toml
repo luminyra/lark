@@ -1,32 +1,20 @@
 # lark's configuration for deploy/compose.yaml. dev.sh copies it to
-# lark.local.toml with a fresh database password; fill in the apps from
-# ward, then run make dev. Every setting can also be set with a LARK_
-# variable, such as LARK_DATABASE_PASSWORD; lark -h lists them all.
+# lark.local.toml with a fresh database password and secrets key; name the ward
+# app of the console in it, then run make dev. The apps that lark serves, their
+# keys, rules, push services and word lists are not here: they are in the
+# database, and set up through the operators' API. Every setting can also be set
+# with a LARK_ variable, such as LARK_DATABASE_PASSWORD; lark -h lists them all.
 
-# The ward apps lark serves, with the app's sk_ secret key, which reads push
-# tokens over ward's gRPC API. Push credentials go in the app's push table:
-#   push.apns = { topic = "com.example.chat", team_id = "...", key_id = "...", key = """
-#   -----BEGIN PRIVATE KEY-----
-#   ...""" }
-#   push.apns_sandbox = { topic = "com.example.chat", team_id = "...", key_id = "...", key = "..." }
-#   push.fcm = { credentials = '{"type":"service_account",...}' }
-#   push.wns = { tenant_id = "...", client_id = "...", client_secret = "..." }
-[[apps]]
-id = ""
-secret_key = ""
-# Policies, each defaulting to lark's behaviour before them:
-# direct_access = "open"        # or "restricted": pairs talk only once
-#                               # AdminService.SetDirectAccess allows them
-# direct_read_receipts = true   # false: direct conversations send no
-#                               # ReadReceipt to the other user
-# group_additions = "open"      # or "admin": only AdminService.AddMembers
-#                               # adds members
-# name = "Chat"                 # what the console calls the app
-# reports = true                # users report messages to the operators, who
-#                               # read them in the console: set [console]
-# The app's backends that call AdminService; lark admin-key -name backend
-# prints a key and this line. Only the hash is kept here.
-# admin_keys = [{ name = "backend", id = "", hash = "" }]
+# The key that seals the secrets of push services, and the apps' ward keys, in
+# the database: 32 bytes in base64, which lark keygen prints. Keep a copy apart
+# from the database's backups; without it those secrets must be entered again.
+[secrets]
+key = ""
+# key_file = "/run/secrets/lark-key"   # instead of key
+# To move to a new key, set it as key with another key_id, list the one before
+# here, and restart: lark seals everything with the new one at its start.
+key_id = "1"
+# previous = { "1" = "..." }
 
 [auth]
 issuer = "http://localhost:8081"
@@ -100,16 +88,16 @@ stream = "LARK_EVENTS"
 max_age = "168h"  # how long a stream lark creates keeps an event
 include_content = true  # false leaves what messages say out
 
+# Push services of apps are called only at public addresses, unless they are in
+# one of these networks, such as that of a proxy.
+[push]
+allow_networks = []
+
 [groups]
-max_members = 1000
-members_can_mention_all = false  # true lets every member mention everyone, not just the owner and admins
 client_id_retention = "720h"  # how long a disbanded group's client_group_id stays taken
 
 [messages]
 max_mentions = 50  # users one message may mention
-strict_mentions = false  # true: mention members only, agents included
-recall_window = "2m"
-edit_window = "24h"
 
 # Key/value metadata that the app's backend keeps on conversations, such
 # as agent = "helper", which members read and filter their lists by.
@@ -136,30 +124,15 @@ timeout = "3s"  # how long one search may take
 interval = "10s"  # how often each replica looks for messages not indexed yet
 batch_size = 200  # messages indexed at a time
 
-# Emoji that members put on messages. Each posts an event of kind REACTION:
-# turn this on once your clients know it.
-[reactions]
-enabled = false
-max_per_user = 10  # emoji of one member on one message
-max_emojis = 50  # different emoji on one message
-
-# What members of apps with reports = true say is wrong with a message, and
-# how long the copies of reported messages are kept once a report is settled.
-[reports]
-kinds = ["spam", "harassment", "hate", "violence", "sexual", "illegal", "other"]
-copy_retention = "2160h"
-
 # The API of the web console for lark's operators, who sign in to a ward app
-# of its own, not one of those above. Off while app is empty.
+# of its own, which lark cannot serve. Off while app is empty.
 [console]
 app = ""
-admin_roles = ["lark.admin"]
-viewer_roles = ["lark.viewer"]
+admin_roles = ["lark.admin"]        # may act on groups, members and reports
+settings_roles = ["lark.settings"]  # may change apps and make their keys
+viewer_roles = ["lark.viewer"]      # may look
 cors_origins = []  # such as ["https://console.example.com"]
 audit_retention = "8760h"
-
-[filter]
-mode = "off"
 
 [limits]
 send_rate = 20

@@ -42,7 +42,7 @@ func (h adminCreateGroupHandler) prepare(c AdminCreateGroup) (AdminCreateGroup, 
 		return c, err
 	}
 	var err error
-	c.GroupInput, err = h.s.prepareGroup(c.GroupInput, c.OwnerID)
+	c.GroupInput, err = h.s.prepareGroup(c.App, c.GroupInput, c.OwnerID)
 	return c, err
 }
 

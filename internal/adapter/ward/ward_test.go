@@ -10,14 +10,21 @@ import (
 	"github.com/luminyra/lark/internal/adapter/ward"
 	"github.com/luminyra/lark/internal/adapter/ward/wardtest"
 	"github.com/luminyra/trans/rpc"
-	wardsdk "github.com/luminyra/ward/sdk"
 )
+
+var errLost = errors.New("lost")
 
 func TestClient(t *testing.T) {
 	fake := wardtest.Start(t, map[string]string{"sk_app": "app"})
 	fake.Set("app", "u1", wardtest.Target{SessionID: "s", Provider: "apns", Token: "t", Environment: "sandbox"})
 	fake.Missing("app", "gone")
-	c, err := ward.Dial(wardsdk.ClientConfig{Address: fake.Addr, SecretKeys: map[string]string{"app": "sk_app", "wrong": "sk_wrong"}, Insecure: true}, rpc.ClientOptions{}, 5*time.Second)
+	keys := map[string]string{"app": "sk_app", "wrong": "sk_wrong"}
+	c, err := ward.Dial(fake.Addr, true, rpc.ClientOptions{}, func(app string) (string, error) {
+		if app == "lost" {
+			return "", errLost
+		}
+		return keys[app], nil
+	}, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,8 +44,16 @@ func TestClient(t *testing.T) {
 	if _, err := c.PushTargets(ctx, "wrong", "u1"); err == nil {
 		t.Error("a wrong key passed")
 	}
-	if _, err := c.PushTargets(ctx, "none", "u1"); !errors.Is(err, wardsdk.ErrUnknownApp) {
-		t.Errorf("app without a key: %v", err)
+	if targets, err := c.PushTargets(ctx, "none", "u1"); err != nil || targets != nil {
+		t.Errorf("an app without a key: %v, %v", targets, err)
+	}
+	if _, err := c.PushTargets(ctx, "lost", "u1"); !errors.Is(err, errLost) {
+		t.Errorf("a key that cannot be read: %v", err)
+	}
+	// A key that is replaced is used at once.
+	keys["wrong"] = "sk_app"
+	if targets, err := c.PushTargets(ctx, "wrong", "u1"); err != nil || len(targets) != 1 {
+		t.Errorf("a new key: %v, %v", targets, err)
 	}
 	if err := c.Unregister(ctx, "app", "fcm", "tok"); err != nil {
 		t.Fatal(err)
@@ -46,16 +61,18 @@ func TestClient(t *testing.T) {
 	if got := fake.Unregistered(); !slices.Equal(got, []string{"app/fcm:tok"}) {
 		t.Errorf("unregistered %v", got)
 	}
-	if fake.Reads("app", "u1") != 1 {
+	if fake.Reads("app", "u1") != 2 {
 		t.Error("reads not counted")
 	}
-	if _, err := ward.Dial(wardsdk.ClientConfig{Address: "x", SecretKeys: map[string]string{"app": "bad"}}, rpc.ClientOptions{}, 0); err == nil {
-		t.Error("a key that is not sk_ accepted")
+	// One that only reads cannot unregister, and does not try.
+	keys["app"] = "rk_app"
+	if err := c.Unregister(ctx, "app", "fcm", "other"); err != nil || len(fake.Unregistered()) != 1 {
+		t.Errorf("with a key that only reads: %v, %v", err, fake.Unregistered())
 	}
 }
 
-func TestClientWithoutKeys(t *testing.T) {
-	c, err := ward.Dial(wardsdk.ClientConfig{}, rpc.ClientOptions{}, 0)
+func TestClientWithoutWard(t *testing.T) {
+	c, err := ward.Dial("", false, rpc.ClientOptions{}, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

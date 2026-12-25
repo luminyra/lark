@@ -291,7 +291,7 @@ func TestSilenceEndsWithMembership(t *testing.T) {
 
 func TestAdminAdditions(t *testing.T) {
 	fx := setup(t, func(o *chats.Options) {
-		o.Apps = map[string]chats.AppPolicy{"app": {AdminAdditions: true}}
+		rules(o).AdminAdditions = true
 	})
 	ctx := t.Context()
 	alice := caller("alice")
@@ -368,7 +368,7 @@ func TestLastPlaceRace(t *testing.T) {
 }
 
 func TestStrictMentions(t *testing.T) {
-	fx := setup(t, func(o *chats.Options) { o.StrictMentions = true })
+	fx := setup(t, func(o *chats.Options) { rules(o).StrictMentions = true })
 	ctx := t.Context()
 	id := team(t, fx)
 	d := text("c1", "hey")

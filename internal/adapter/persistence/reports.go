@@ -224,7 +224,7 @@ func (s *Store) ForgetReports(ctx context.Context, app, user string) error {
 	})
 }
 
-func (s *Store) DeleteReportCopiesBefore(ctx context.Context, t time.Time) (int64, error) {
+func (s *Store) DeleteReportCopiesBefore(ctx context.Context, app string, t time.Time) (int64, error) {
 	const batch = 1000
 	var total int64
 	for {
@@ -233,8 +233,8 @@ func (s *Store) DeleteReportCopiesBefore(ctx context.Context, t time.Time) (int6
 			var err error
 			ids, err = s.db.List[int64](ctx, `
 				UPDATE reports SET copied = false, note = '' WHERE id IN (
-					SELECT id FROM reports WHERE copied AND settled_at < @t ORDER BY settled_at LIMIT @batch FOR UPDATE SKIP LOCKED)
-				RETURNING id`, cask.Args{"t": t, "batch": batch})
+					SELECT id FROM reports WHERE app_id = @app AND copied AND settled_at < @t ORDER BY settled_at LIMIT @batch FOR UPDATE SKIP LOCKED)
+				RETURNING id`, cask.Args{"app": app, "t": t, "batch": batch})
 			if err != nil || len(ids) == 0 {
 				return err
 			}

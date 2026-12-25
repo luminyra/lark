@@ -26,7 +26,8 @@ func (h recallHandler) Handle(ctx context.Context, in Recall) (chat.Message, err
 	if err != nil {
 		return chat.Message{}, err
 	}
-	if err := target.CanRecall(caller.User, m.Role, c.IsGroup(), s.o.ModeratorsRecall, s.o.RecallWindow, s.now()); err != nil {
+	app := s.app(c.App)
+	if err := target.CanRecall(caller.User, m.Role, c.IsGroup(), app.ModeratorsRecall, app.RecallWindow, s.now()); err != nil {
 		return chat.Message{}, err
 	}
 	return s.recall(ctx, caller, &c, target)

@@ -181,7 +181,8 @@ func TestRevokedPairsCannotWrite(t *testing.T) {
 
 func TestRestrictedApps(t *testing.T) {
 	fx := setup(t, func(o *chats.Options) {
-		o.Apps = map[string]chats.AppPolicy{"app": {DirectAccess: chat.AccessRestricted, NoDirectReceipts: true}}
+		rules(o).DirectAccess, rules(o).DirectReceipts = chat.AccessRestricted, false
+		o.Apps.(*served).plain = &serving().app
 	})
 	ctx := t.Context()
 	alice, bob := caller("alice"), caller("bob")

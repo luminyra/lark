@@ -25,7 +25,7 @@ const (
 
 func reacting(t *testing.T, change func(*chats.Options)) searchFixture {
 	return searching(t, func(o *chats.Options) {
-		o.Reactions = chats.ReactionRules{Enabled: true, MaxPerUser: 2, MaxEmojis: 3}
+		rules(o).Reactions = chats.ReactionRules{Enabled: true, MaxPerUser: 2, MaxEmojis: 3}
 		if change != nil {
 			change(o)
 		}
@@ -188,7 +188,7 @@ func TestReactionRefusals(t *testing.T) {
 	fx.limit.allow = true
 
 	// Off, nothing works, and reads carry no reactions.
-	off := reacting(t, func(o *chats.Options) { o.Reactions.Enabled = false; o.Store = fx.store })
+	off := reacting(t, func(o *chats.Options) { rules(o).Reactions.Enabled = false; o.Store = fx.store })
 	_, err = off.svc.AddReaction(ctx, bob, id, m.Seq, thumb)
 	wantErr(t, "add when off", err, chat.ErrReactionsOff)
 	_, err = off.svc.RemoveReaction(ctx, bob, id, m.Seq, heart)
@@ -333,7 +333,7 @@ func TestRecallAndAnonymizeReactions(t *testing.T) {
 }
 
 func TestListReactions(t *testing.T) {
-	fx := reacting(t, func(o *chats.Options) { o.Reactions.MaxPerUser = 5 })
+	fx := reacting(t, func(o *chats.Options) { rules(o).Reactions.MaxPerUser = 5 })
 	ctx := t.Context()
 	alice, bob, carol := caller("alice"), caller("bob"), caller("carol")
 	id := team(t, fx.fixture)
@@ -393,8 +393,8 @@ func TestListReactions(t *testing.T) {
 // numbers have no gaps.
 func TestConcurrentReactions(t *testing.T) {
 	fx := reacting(t, func(o *chats.Options) {
-		o.Groups = chat.GroupRules{MaxMembers: 20}
-		o.Reactions.MaxEmojis = 2
+		rules(o).Groups.MaxMembers = 20
+		rules(o).Reactions.MaxEmojis = 2
 	})
 	ctx := t.Context()
 	alice := caller("alice")

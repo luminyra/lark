@@ -230,7 +230,7 @@ type Store interface {
 	ForgetReports(ctx context.Context, app, user string) error
 	// DeleteReportCopiesBefore deletes the copies and notes of the reports
 	// settled before t, and returns of how many reports.
-	DeleteReportCopiesBefore(ctx context.Context, t time.Time) (int64, error)
+	DeleteReportCopiesBefore(ctx context.Context, app string, t time.Time) (int64, error)
 
 	// PutUser records a user's display name, from ward, unless one is
 	// recorded that changed after at, or the user was deleted at that time

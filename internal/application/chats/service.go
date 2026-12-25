@@ -20,15 +20,15 @@ import (
 	"github.com/luminyra/writ"
 )
 
-// Options configure a Service. Store, IDs and Events are required; the rest have defaults or turn their feature off when nil.
+// Options configure a Service. Store, IDs, Events and Apps are required; the rest have defaults or turn their feature off when nil.
 type Options struct {
 	Store  Store
 	IDs    IDs
 	Events Events
+	// Apps are the apps that lark serves, with their rules.
+	Apps Apps
 	// Typing delivers typing notices; nil drops them.
 	Typing Typing
-	// Filter checks texts; nil lets everything through.
-	Filter Filter
 	// SendLimit bounds how often a user sends, edits, recalls and reacts;
 	// nil does not.
 	SendLimit Limiter
@@ -57,10 +57,6 @@ type Options struct {
 	Search SearchRules
 	// SearchLimit bounds how often a user searches; nil does not.
 	SearchLimit Limiter
-	// Reactions are the rules of reactions.
-	Reactions ReactionRules
-	// Reports are the rules of members' reports of messages.
-	Reports ReportRules
 	// ReportLimit bounds how often a user reports messages; nil does not.
 	ReportLimit Limiter
 	// Audit records what operators do; nil refuses all they ask for.
@@ -68,33 +64,12 @@ type Options struct {
 	// AppendLimit bounds how often a user appends to streams; nil does
 	// not.
 	AppendLimit Limiter
-	Groups      chat.GroupRules
 	// GroupIDRetention is how long the client ID of a group is remembered
 	// after the group was disbanded.
 	GroupIDRetention time.Duration
-	// Apps are the rules of each app; an app without an entry has the
-	// zero AppPolicy, lark's behaviour before apps had rules.
-	Apps map[string]AppPolicy
-	// RecallWindow is how long after sending a sender may recall; zero
-	// means always.
-	RecallWindow time.Duration
-	// EditWindow is how long after sending a sender may edit; zero means
-	// always.
-	EditWindow time.Duration
-	// ModeratorsRecall lets the owner and admins of a group recall anyone's
-	// message at any time.
-	ModeratorsRecall bool
-	// StrictMentions refuses messages and edits that mention anyone who is
-	// not a member of the conversation, such as an agent's ID.
-	StrictMentions bool
-	// GroupReceipts sends read receipts in groups of at most LargeGroup
-	// members, as in direct conversations.
-	GroupReceipts bool
 	// LargeGroup is the member count above which typing notices and
 	// receipts are not sent.
 	LargeGroup int
-	// HidePreviews keeps message content out of push notifications.
-	HidePreviews bool
 	// AnonymizeDeleted removes a deleted user's ID from their messages.
 	AnonymizeDeleted bool
 
@@ -112,31 +87,6 @@ type Options struct {
 	// Now is the clock of message times. Nil means time.Now.
 	Now    func() time.Time
 	Logger *slog.Logger
-}
-
-// AppPolicy is what an app's operator decides for it alone. Its zero value
-// keeps lark's behaviour from before these rules.
-type AppPolicy struct {
-	// DirectAccess is whether pairs without an access decision may talk
-	// directly.
-	DirectAccess chat.AccessMode
-	// NoDirectReceipts stops read receipts in direct conversations; read
-	// positions still move and reach the reader's other devices.
-	NoDirectReceipts bool
-	// AdminAdditions leaves adding members to groups to the app's trusted
-	// backend: users create groups alone and add no one.
-	AdminAdditions bool
-	// Reports lets members report messages to the operators.
-	Reports bool
-}
-
-// ReportRules are the operator's rules of reports.
-type ReportRules struct {
-	// Kinds are the kinds of report that members choose from.
-	Kinds []string
-	// CopyRetention is how long the copies of a report's messages are kept
-	// after it was settled.
-	CopyRetention time.Duration
 }
 
 // StreamRules are the operator's rules of streams.
@@ -170,8 +120,8 @@ type Service struct {
 
 // New returns a Service.
 func New(o Options) (*Service, error) {
-	if o.Store == nil || o.IDs == nil || o.Events == nil {
-		return nil, errors.New("chats: Store, IDs and Events are required")
+	if o.Store == nil || o.IDs == nil || o.Events == nil || o.Apps == nil {
+		return nil, errors.New("chats: Store, IDs, Events and Apps are required")
 	}
 	o.Limits.MaxTextBytes = cmp.Or(o.Limits.MaxTextBytes, 16<<10)
 	o.Limits.MaxCustomBytes = cmp.Or(o.Limits.MaxCustomBytes, 32<<10)
@@ -188,9 +138,6 @@ func New(o Options) (*Service, error) {
 	o.Streams.MaxActive = cmp.Or(o.Streams.MaxActive, 4)
 	o.Search.Timeout = cmp.Or(o.Search.Timeout, 3*time.Second)
 	o.GroupIDRetention = cmp.Or(o.GroupIDRetention, 30*24*time.Hour)
-	o.Reactions.MaxPerUser = cmp.Or(o.Reactions.MaxPerUser, 10)
-	o.Reactions.MaxEmojis = cmp.Or(o.Reactions.MaxEmojis, 50)
-	o.Reports.CopyRetention = cmp.Or(o.Reports.CopyRetention, 90*24*time.Hour)
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -205,8 +152,8 @@ func New(o Options) (*Service, error) {
 	return s, nil
 }
 
-// policy returns the rules of app.
-func (s *Service) policy(app string) AppPolicy { return s.o.Apps[app] }
+// app returns an app with its rules as they are now.
+func (s *Service) app(id string) App { return s.o.Apps.App(id) }
 
 func (s *Service) now() time.Time { return s.o.Now().UTC().Round(time.Microsecond) }
 
@@ -256,7 +203,7 @@ func (s *Service) post(ctx context.Context, c *chat.Conversation, m chat.Message
 			App: c.App, ConversationID: c.ID, Seq: m.Seq, SenderID: m.SenderID, Kind: m.Kind, At: m.CreatedAt,
 			Mentions: m.Content.Mentions, MentionAll: m.Content.MentionAll,
 		}
-		if !s.o.HidePreviews {
+		if !s.app(c.App).HidePreviews {
 			event.Notify.Preview = m.Content.Preview()
 		}
 	}

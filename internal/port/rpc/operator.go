@@ -19,15 +19,23 @@ const operatorPrefix = "/lark.admin.v1.AdminService/"
 
 var (
 	errNotOperator = ErrorDomain.Error(trans.PermissionDenied, "LARK_FORBIDDEN", "You need one of the console's roles, which ward gives.")
+	errNoSettings  = ErrorDomain.Error(trans.PermissionDenied, "LARK_FORBIDDEN", "Changing settings needs one of the console's settings roles, which you do not have.")
 	errViewerOnly  = ErrorDomain.Error(trans.PermissionDenied, "LARK_FORBIDDEN", "You may only look. This needs one of the console's admin roles.")
 )
 
 // viewerMethods are the methods that a viewer may call: those that change
-// nothing and show nothing of what a message says. Any other method, a new
-// one included, needs an admin.
+// nothing and show nothing of what a message says, and settingsMethods those
+// that change how lark serves apps, which need a role of their own. Any other
+// method, a new one included, needs an admin.
 var viewerMethods = map[string]bool{
 	"GetOperator": true, "ListApps": true, "GetOverview": true, "ListGroups": true, "GetGroup": true, "ListGroupMembers": true,
 	"ListReports": true, "GetReport": true, "GetUser": true, "ListUserGroups": true, "ListAuditEvents": true,
+	"GetApp": true, "ListAppKeys": true, "GetPush": true, "GetWordList": true,
+}
+
+var settingsMethods = map[string]bool{
+	"CreateApp": true, "UpdateApp": true, "SetWardKey": true, "DeleteApp": true, "CreateAppKey": true, "RevokeAppKey": true,
+	"SavePush": true, "DeletePush": true, "SaveWordList": true,
 }
 
 // Operators authenticates the people who use the console: by ward's access
@@ -36,16 +44,18 @@ type Operators struct {
 	// Verifier checks access tokens of the console's app. It has no gateway
 	// secrets, so that a gateway's signed headers do not make an operator.
 	Verifier *ward.Verifier
-	// AdminRoles and ViewerRoles are the roles in that app that let someone
-	// do everything, and read.
-	AdminRoles, ViewerRoles []string
+	// AdminRoles are the roles in that app that let someone act on groups,
+	// members and reports, SettingsRoles those that let them change settings,
+	// and ViewerRoles those that only let them read, as the others do too.
+	AdminRoles, SettingsRoles, ViewerRoles []string
 }
 
 // operator is who is calling.
 type operator struct {
 	ID, Name string
-	// Admin says that they may make changes and open reports.
-	Admin bool
+	// Admin says that they may act on groups, members and reports, and
+	// Settings that they may change settings.
+	Admin, Settings bool
 }
 
 type operatorKey struct{}
@@ -62,15 +72,20 @@ func (o *Operators) authorize(ctx context.Context, method string) (context.Conte
 	if !ok || id.UserID == "" || id.IsMachine() {
 		return ctx, errNotOperator
 	}
-	op := operator{ID: id.UserID, Name: id.Username, Admin: id.HasRole(o.AdminRoles...)}
+	op := operator{ID: id.UserID, Name: id.Username, Admin: id.HasRole(o.AdminRoles...), Settings: id.HasRole(o.SettingsRoles...)}
 	if op.Name == "" {
 		op.Name = id.Email
 	}
+	method = strings.TrimPrefix(method, operatorPrefix)
 	switch {
-	case op.Admin:
-	case !id.HasRole(o.ViewerRoles...):
+	case !op.Admin && !op.Settings && !id.HasRole(o.ViewerRoles...):
 		return ctx, errNotOperator
-	case !viewerMethods[strings.TrimPrefix(method, operatorPrefix)]:
+	case viewerMethods[method]:
+	case settingsMethods[method]:
+		if !op.Settings {
+			return ctx, errNoSettings
+		}
+	case !op.Admin:
 		return ctx, errViewerOnly
 	}
 	ctx = wake.WithOrigin(ctx, wake.Origin{Actor: wake.UserActor(op.ID), Client: wake.Client{IP: mw.PeerIP(ctx)}})

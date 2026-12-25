@@ -139,7 +139,7 @@ func TestGroupIDsAreForgotten(t *testing.T) {
 
 func TestAdminCreatesGroups(t *testing.T) {
 	fx := setup(t, func(o *chats.Options) {
-		o.Apps = map[string]chats.AppPolicy{"app": {AdminAdditions: true}}
+		rules(o).AdminAdditions = true
 		o.Attributes = chat.AttributeLimits{MaxCount: 2}
 	})
 	ctx := t.Context()

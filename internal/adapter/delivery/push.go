@@ -48,6 +48,12 @@ type Sender interface {
 	Send(ctx context.Context, n beam.Notification, targets ...beam.Target) beam.Results
 }
 
+// Senders finds what sends the notifications of an app, nil for one that sends
+// none.
+type Senders interface {
+	Sender(app string) Sender
+}
+
 // Texts are the words of notifications that cannot show a message's
 // content.
 type Texts struct {
@@ -121,17 +127,17 @@ type Push struct {
 	Store   PushStore
 	Targets TargetCache
 	Ward    Unregisterer
-	// Senders send each app's notifications, by app ID.
-	Senders map[string]Sender
+	Senders Senders
+	// HidePreviews says of an app whether its notifications show Texts.Hidden
+	// instead of names and content. Nil means none do.
+	HidePreviews func(app string) bool
 	// Stage stages a retry in the push outbox, in a transaction of its
 	// own. The outbox holds it until its DeliverAt.
 	Stage func(ctx context.Context, msg dove.Message) error
 	// Machines are the principals that get no notification and whose push
 	// tokens are never looked up: they have no devices.
 	Machines chat.Machines
-	// HidePreviews shows Texts.Hidden instead of names and content.
-	HidePreviews bool
-	Texts        Texts
+	Texts    Texts
 	// TTL is how long push services keep a notification for an offline
 	// device. Zero means a day.
 	TTL time.Duration
@@ -198,7 +204,7 @@ func (p *Push) notify(ctx context.Context, payload []byte) error {
 }
 
 func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) error {
-	sender := p.Senders[e.App]
+	sender := p.Senders.Sender(e.App)
 	if sender == nil {
 		return nil
 	}
@@ -296,7 +302,7 @@ func (p *Push) notification(ctx context.Context, e chats.NotifyEvent, c chat.Con
 		TTL: cmp.Or(p.TTL, 24*time.Hour), MutableContent: true,
 		Data: map[string]string{"conversation_id": id, "seq": strconv.FormatInt(e.Seq, 10)},
 	}
-	if p.HidePreviews {
+	if p.HidePreviews != nil && p.HidePreviews(e.App) {
 		n.Title = p.Texts.Hidden
 		return n, nil
 	}
@@ -450,7 +456,7 @@ func (p *Push) retry(ctx context.Context, payload []byte) error {
 		}
 		return p.deliver(ctx, *r.Member, r.User, r.Attempt)
 	}
-	sender := p.Senders[r.App]
+	sender := p.Senders.Sender(r.App)
 	if sender == nil {
 		return nil
 	}

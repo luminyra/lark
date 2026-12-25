@@ -379,7 +379,7 @@ func TestIndexMessages(t *testing.T) {
 	fx := searching(t, nil)
 	ctx := t.Context()
 	alice, bob := caller("alice"), caller("bob")
-	before, err := chats.New(chats.Options{Store: persistence.New(fx.db), IDs: &ids{f: fx.f, last: 1000}, Events: fx.events, RecallWindow: time.Hour, EditWindow: time.Hour})
+	before, err := chats.New(chats.Options{Store: persistence.New(fx.db), IDs: &ids{f: fx.f, last: 1000}, Events: fx.events, Apps: serving()})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -39,7 +39,7 @@ func (h addMembersHandler) prepare(c AddMembers) (AddMembers, error) {
 	if c.UserIDs, err = chat.Users("user_ids", c.UserIDs, c.User); err != nil {
 		return c, err
 	}
-	if h.s.policy(c.App).AdminAdditions {
+	if h.s.app(c.App).AdminAdditions {
 		return c, chat.ErrForbidden
 	}
 	return c, nil
@@ -50,7 +50,7 @@ func (h addMembersHandler) Handle(ctx context.Context, in AddMembers) ([]string,
 	if err != nil {
 		return nil, err
 	}
-	if err := h.s.o.Groups.CanAdd(m.Role); err != nil {
+	if err := h.s.app(c.App).Groups.CanAdd(m.Role); err != nil {
 		return nil, err
 	}
 	return h.s.add(ctx, in.Caller, c, in.UserIDs)
@@ -75,7 +75,7 @@ func (s *Service) add(ctx context.Context, actor Caller, c chat.Conversation, us
 	if len(added) == 0 {
 		return nil, nil
 	}
-	if err := s.o.Groups.Fits(c.MemberCount, len(added)); err != nil {
+	if err := s.app(c.App).Groups.Fits(c.MemberCount, len(added)); err != nil {
 		return nil, err
 	}
 	c.MemberCount += len(added)

@@ -7,7 +7,9 @@ import (
 	"testing"
 
 	"github.com/luminyra/errs"
+	"github.com/luminyra/lark/internal/application/settings"
 	"github.com/luminyra/lark/internal/domain/chat"
+	"github.com/luminyra/seal"
 	"github.com/luminyra/trans"
 )
 
@@ -39,14 +41,55 @@ func TestToPublic(t *testing.T) {
 	}
 }
 
+// served serves one app, app, whose key is lark_1.
+type served struct{}
+
+func (served) Serve(app string) error {
+	switch app {
+	case "app":
+		return nil
+	case "broken":
+		return chat.ErrAppUnusable
+	}
+	return chat.ErrAppNotFound
+}
+
+func (served) Key(digest string) (string, bool) {
+	for key, app := range map[string]string{"lark_1": "app", "lark_2": "off", "lark_3": "broken"} {
+		if digest == settings.Digest(key) {
+			return app, true
+		}
+	}
+	return "", false
+}
+
+func TestKeys(t *testing.T) {
+	auth := Auth{Apps: served{}}
+	for key, want := range map[string]string{"lark_1": "", "lark_2": "LARK_UNKNOWN_APP", "lark_3": "LARK_APP_UNUSABLE", "lark_4": "LARK_UNAUTHENTICATED"} {
+		ctx, err := auth.Authenticate(t.Context(), "bearer "+key)
+		if want != "" {
+			if p := trans.Public(err); err == nil || p.Reason != want {
+				t.Errorf("%s: %v", key, err)
+			}
+			continue
+		}
+		if admin, bad := auth.Admin(ctx); err != nil || bad != nil || admin.App != "app" || seal.RequireScopes(ctx, AdminScope) != nil {
+			t.Errorf("%s: %v %v %v", key, admin, err, bad)
+		}
+		if _, err := auth.Caller(ctx); !errors.Is(err, errNotUser) {
+			t.Errorf("a key as a user: %v", err)
+		}
+	}
+}
+
 func TestCallerNeedsClaims(t *testing.T) {
-	if _, err := (Auth{Apps: []string{"app"}}).Caller(context.Background()); err == nil {
+	if _, err := (Auth{Apps: served{}}).Caller(context.Background()); err == nil {
 		t.Error("caller without claims")
 	}
 }
 
 func TestEveryMethodNeedsACaller(t *testing.T) {
-	s := &Server{Auth: Auth{Apps: []string{"app"}}}
+	s := &Server{Auth: Auth{Apps: served{}}}
 	ctx := context.Background()
 	calls := map[string]func() error{
 		"SendMessage":              func() error { _, err := s.SendMessage(ctx, nil); return err },
@@ -92,7 +135,7 @@ func TestEveryMethodNeedsACaller(t *testing.T) {
 }
 
 func TestEveryAdminMethodNeedsAnAdmin(t *testing.T) {
-	s := &AdminServer{Auth: Auth{Apps: []string{"app"}}}
+	s := &AdminServer{Auth: Auth{Apps: served{}}}
 	ctx := context.Background()
 	calls := map[string]func() error{
 		"SetDirectAccess": func() error { _, err := s.SetDirectAccess(ctx, nil); return err },

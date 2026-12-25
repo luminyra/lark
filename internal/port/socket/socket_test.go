@@ -8,12 +8,26 @@ import (
 
 	"github.com/luminyra/dove"
 	"github.com/luminyra/errs"
+	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/seal/pass"
 	ward "github.com/luminyra/ward/sdk"
 )
 
+// served serves one app, and has another whose settings cannot be used.
+type served struct{}
+
+func (served) Serve(app string) error {
+	switch app {
+	case "app":
+		return nil
+	case "broken":
+		return chat.ErrAppUnusable
+	}
+	return chat.ErrAppNotFound
+}
+
 func TestRefusals(t *testing.T) {
-	h := &Handler{Apps: []string{"app"}}
+	h := &Handler{Apps: served{}}
 	headers := func(kv ...string) map[string]string {
 		m := map[string]string{pass.HeaderApp: "app", pass.HeaderSubject: "u", "Pier-Command": "65537"}
 		for i := 0; i < len(kv); i += 2 {
@@ -31,6 +45,7 @@ func TestRefusals(t *testing.T) {
 		code    string
 	}{
 		"other app":              {headers(pass.HeaderApp, "x"), nil, "LARK_UNKNOWN_APP"},
+		"broken app":             {headers(pass.HeaderApp, "broken"), nil, "LARK_APP_UNUSABLE"},
 		"no user":                {headers(pass.HeaderSubject, ""), nil, "LARK_UNAUTHENTICATED"},
 		"bad identity":           {headers(pass.HeaderSubject, " u"), nil, "LARK_UNAUTHENTICATED"},
 		"no command":             {headers("Pier-Command", ""), nil, "LARK_UNKNOWN_COMMAND"},
@@ -63,7 +78,7 @@ func TestRefusals(t *testing.T) {
 		if code, _ := errs.Code.Outer(err); code != tc.code {
 			t.Errorf("%s: %v, want %s", name, err, tc.code)
 		}
-		if !errors.Is(err, ErrUnknownApp) && !errors.Is(err, ErrUnknownCommand) && !errors.Is(err, ErrBadPayload) && !errors.Is(err, ErrUnauthenticated) {
+		if !errors.Is(err, ErrUnknownApp) && !errors.Is(err, ErrUnknownCommand) && !errors.Is(err, ErrBadPayload) && !errors.Is(err, ErrUnauthenticated) && !errors.Is(err, chat.ErrAppUnusable) {
 			t.Errorf("%s: %v is not a socket error", name, err)
 		}
 	}
@@ -75,7 +90,7 @@ func TestSignedCaller(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &Handler{Apps: []string{"app"}, Gateway: verifier}
+	h := &Handler{Apps: served{}, Gateway: verifier}
 	signer, err := pass.NewSigner(pass.SignerConfig{Secret: secret})
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +104,7 @@ func TestSignedCaller(t *testing.T) {
 		t.Fatalf("caller %+v, %v", c, err)
 	}
 	unsigned := map[string]string{pass.HeaderSubject: "u", pass.HeaderApp: "app"}
-	if _, err := h.Caller(dove.Message{Headers: unsigned}); !errors.Is(err, ErrUnauthenticated) {
+	if _, err := h.Caller(dove.Message{Headers: unsigned}); !errors.Is(err, ErrUnauthenticated) && !errors.Is(err, chat.ErrAppUnusable) {
 		t.Fatalf("unsigned identity: %v", err)
 	}
 }

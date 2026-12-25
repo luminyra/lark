@@ -12,6 +12,7 @@ import (
 	"github.com/luminyra/lark/internal/adapter/wire"
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/application/console"
+	"github.com/luminyra/lark/internal/application/settings"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/wake"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -23,8 +24,10 @@ import (
 // shows any.
 type ConsoleServer struct {
 	adminv1.UnimplementedAdminServiceServer
-	Console *console.Service
-	Chats   *chats.Service
+	Console  *console.Service
+	Chats    *chats.Service
+	Settings *settings.Service
+	Live     InUse
 }
 
 var _ adminv1.AdminServiceServer = (*ConsoleServer)(nil)
@@ -32,23 +35,15 @@ var _ adminv1.AdminServiceServer = (*ConsoleServer)(nil)
 // acting returns the operator who made the call, acting in app, which lark
 // must serve.
 func (s *ConsoleServer) acting(ctx context.Context, app string) (chats.Operator, error) {
-	if _, err := s.Console.App(app); err != nil {
-		return chats.Operator{}, err
+	if !s.Console.Apps.Has(app) {
+		return chats.Operator{}, chat.ErrAppNotFound
 	}
 	return chats.Operator{App: app, ID: operatorOf(ctx).ID}, nil
 }
 
 func (s *ConsoleServer) GetOperator(ctx context.Context, _ *adminv1.GetOperatorRequest) (*adminv1.Operator, error) {
 	op := operatorOf(ctx)
-	return &adminv1.Operator{UserId: op.ID, Name: op.Name, Admin: op.Admin}, nil
-}
-
-func (s *ConsoleServer) ListApps(context.Context, *adminv1.ListAppsRequest) (*adminv1.ListAppsResponse, error) {
-	out := &adminv1.ListAppsResponse{}
-	for _, a := range s.Console.Apps {
-		out.Apps = append(out.Apps, &adminv1.App{AppId: a.ID, Name: a.Name, Reports: a.Reports, ReportKinds: s.Console.ReportKinds})
-	}
-	return out, nil
+	return &adminv1.Operator{UserId: op.ID, Name: op.Name, Admin: op.Admin, Settings: op.Settings}, nil
 }
 
 func (s *ConsoleServer) GetOverview(ctx context.Context, r *adminv1.GetOverviewRequest) (*adminv1.Overview, error) {

@@ -6,35 +6,35 @@ package rpc
 
 import (
 	"context"
+	"errors"
 	"log/slog"
-	"slices"
 	"strings"
 
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/lark/internal/application/settings"
+	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/lark/internal/port/api"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/trans"
 	"github.com/luminyra/trans/rpc/mw"
 	ward "github.com/luminyra/ward/sdk"
+	"github.com/luminyra/ward/sdk/apps"
 )
 
 // ErrorDomain qualifies lark's error reasons.
 const ErrorDomain trans.Domain = "lark.luminyra.dev"
 
 var (
-	errNoApp    = ErrorDomain.Error(trans.PermissionDenied, "LARK_UNKNOWN_APP", "The token is for no app that lark serves.")
-	errNotUser  = ErrorDomain.Error(trans.PermissionDenied, "LARK_NOT_A_USER", "An admin key acts for an app, not for a user.")
-	errNotAdmin = ErrorDomain.Error(trans.PermissionDenied, "LARK_NOT_ADMIN", "Only an app's admin key may do that.")
+	errNoApp      = ErrorDomain.Error(trans.PermissionDenied, "LARK_UNKNOWN_APP", "The token is for no app that lark serves.")
+	errNotUser    = ErrorDomain.Error(trans.PermissionDenied, "LARK_NOT_A_USER", "An admin key acts for an app, not for a user.")
+	errUnknownKey = ErrorDomain.Error(trans.Unauthenticated, "LARK_UNAUTHENTICATED", "The key is not one of lark's.")
+	errNotAdmin   = ErrorDomain.Error(trans.PermissionDenied, "LARK_NOT_ADMIN", "Only an app's admin key may do that.")
 )
 
-// Admin keys are seal API keys: AdminKeyPrefix, an ID and a secret, such as
-// lark_3fQ9xKp2LmZa_... Each key's record names the app it acts in as its
-// tenant and grants AdminScope, which every AdminService method requires.
-const (
-	AdminKeyPrefix = "lark"
-	AdminScope     = "lark.admin"
-)
+// AdminScope is what every method of AdminService requires, and what a key of
+// an app's backends, as settings.CreateKey makes them, grants.
+const AdminScope = "lark.admin"
 
 // toPublic turns lark's domain errors into trans errors, whose reason is
 // the error's LARK_ code and whose message is its public one. Other errors
@@ -80,20 +80,46 @@ var toPublic = ErrorDomain.MapCodes(map[string]trans.Code{
 	"LARK_MEMBER_NOT_FOUND":       trans.NotFound,
 	"LARK_LAST_MEMBER":            trans.FailedPrecondition,
 	"LARK_APP_NOT_FOUND":          trans.NotFound,
+	"LARK_KEY_NOT_FOUND":          trans.NotFound,
+	"LARK_PUSH_NOT_FOUND":         trans.NotFound,
+	"LARK_APP_EXISTS":             trans.AlreadyExists,
+	"LARK_APP_IN_USE":             trans.FailedPrecondition,
+	"LARK_APP_UNUSABLE":           trans.Unavailable,
+	"LARK_SETTINGS_CHANGED":       trans.Aborted,
+	"LARK_WARD_UNAVAILABLE":       trans.Unavailable,
+	"LARK_INTERNAL_ADDRESS":       trans.InvalidArgument,
 })
 
-// Auth authenticates calls and finds their caller: an app's backend by its
-// admin key, and a user by the Identity-* headers that quay signed or by
+// Apps are the apps that lark serves at the moment, as *live.Settings.
+type Apps interface {
+	// Serve returns nil when lark serves an app now, chat.ErrAppUnusable when
+	// it cannot, and chat.ErrAppNotFound when it does not.
+	Serve(app string) error
+	// Key returns the app whose key has the digest that settings.Digest makes.
+	Key(digest string) (app string, ok bool)
+}
+
+// Verifier checks the access tokens of the apps that lark serves, or the
+// Identity-* headers that a gateway signed, as *apps.Verifier of ward's SDK.
+type Verifier interface {
+	Authenticate(ctx context.Context, authorization string) (context.Context, error)
+}
+
+// Auth authenticates calls and finds their caller: an app's backend by one of
+// the app's keys, and a user by the Identity-* headers that quay signed or by
 // ward's access token.
 type Auth struct {
-	// Apps are the app IDs lark serves.
-	Apps []string
-	// Verifier checks access tokens and, with gateway secrets, the
-	// signed identity headers.
-	Verifier *ward.Verifier
-	// Admins verifies admin keys; nil accepts none, and AdminService
-	// refuses every call.
-	Admins *seal.APIKeyVerifier
+	Apps     Apps
+	Verifier Verifier
+}
+
+// serve returns why lark does not serve an app now, as callers are told.
+func (a Auth) serve(app string) error {
+	err := a.Apps.Serve(app)
+	if errors.Is(err, chat.ErrAppNotFound) {
+		return errNoApp
+	}
+	return err
 }
 
 type adminKey struct{}
@@ -102,24 +128,33 @@ type adminKey struct{}
 // rather than an access token.
 func isAdminKey(authorization string) bool {
 	scheme, token, ok := strings.Cut(authorization, " ")
-	return ok && strings.EqualFold(scheme, "Bearer") && strings.HasPrefix(token, AdminKeyPrefix+"_")
+	return ok && strings.EqualFold(scheme, "Bearer") && strings.HasPrefix(token, settings.KeyPrefix+"_")
 }
 
 // Authenticate fits mw.Authenticate: it verifies an admin key itself and
 // leaves other calls to Verifier, from whose context ward.FromContext reads
 // the caller.
 func (a Auth) Authenticate(ctx context.Context, authorization string) (context.Context, error) {
-	if a.Admins != nil && isAdminKey(authorization) {
-		_, key, _ := strings.Cut(authorization, " ")
-		claims, err := a.Admins.Verify(ctx, key)
-		if err != nil {
-			return ctx, err
+	if !isAdminKey(authorization) {
+		ctx, err := a.Verifier.Authenticate(ctx, authorization)
+		if errors.Is(err, apps.ErrNoApps) {
+			err = errNoApp
 		}
-		// No user identity: the ChatService methods refuse the call.
-		admin := chats.Admin{App: claims.Tenant, Name: claims.Subject}
-		return context.WithValue(seal.WithClaims(ctx, claims), adminKey{}, admin), nil
+		return ctx, err
 	}
-	return a.Verifier.Authenticate(ctx, authorization)
+	_, key, _ := strings.Cut(authorization, " ")
+	// The digest of a random key tells nothing of the key, so that looking it up
+	// needs no constant time.
+	app, ok := a.Apps.Key(settings.Digest(key))
+	if !ok {
+		return ctx, errUnknownKey
+	}
+	if err := toPublic(a.serve(app)); err != nil {
+		return ctx, err
+	}
+	// No user identity: the ChatService methods refuse the call.
+	ctx = seal.WithClaims(ctx, &seal.Claims{Subject: app, Tenant: app, Scopes: []string{AdminScope}})
+	return context.WithValue(ctx, adminKey{}, chats.Admin{App: app}), nil
 }
 
 // Caller returns the user who made an authenticated call. A call made
@@ -129,8 +164,11 @@ func (a Auth) Caller(ctx context.Context) (chats.Caller, error) {
 		return chats.Caller{}, errNotUser
 	}
 	id, ok := ward.FromContext(ctx)
-	if !ok || !slices.Contains(a.Apps, id.AppID) {
+	if !ok {
 		return chats.Caller{}, errNoApp
+	}
+	if err := a.serve(id.AppID); err != nil {
+		return chats.Caller{}, err
 	}
 	return chats.Caller{App: id.AppID, User: id.UserID, Session: id.SessionID, Device: id.DeviceID, Platform: id.Platform}, nil
 }
@@ -138,7 +176,7 @@ func (a Auth) Caller(ctx context.Context) (chats.Caller, error) {
 // Admin returns the app backend that made a call with an admin key.
 func (a Auth) Admin(ctx context.Context) (chats.Admin, error) {
 	admin, ok := ctx.Value(adminKey{}).(chats.Admin)
-	if !ok || !slices.Contains(a.Apps, admin.App) {
+	if !ok {
 		return chats.Admin{}, errNotAdmin
 	}
 	return admin, nil
@@ -149,16 +187,16 @@ func (a Auth) Admin(ctx context.Context) (chats.Admin, error) {
 // console's service, whose credentials work nowhere else and which takes no
 // others.
 func Middleware(auth Auth, operators *Operators, logger *slog.Logger) []mw.Server {
-	apps := []mw.Server{
+	calls := []mw.Server{
 		mw.Authenticate(auth.Authenticate),
 		mw.Log(logger, mw.LogConfig{}),
 		mw.Authorize(seal.RequireScopes),
 		mw.MapErrors(toPublic),
 	}
 	if operators == nil {
-		return apps
+		return calls
 	}
-	return []mw.Server{split(operators.middleware(logger), apps)}
+	return []mw.Server{split(operators.middleware(logger), calls)}
 }
 
 // Server serves ChatService with API, as the user that Auth finds.

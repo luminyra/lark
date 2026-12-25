@@ -21,11 +21,11 @@ import (
 	"github.com/luminyra/wake"
 )
 
-// App is an app as the console shows it.
-type App struct {
-	ID, Name string
-	// Reports says that its users can report messages.
-	Reports bool
+// Apps are the apps that lark serves, as chats.Apps, those that are turned off
+// among them.
+type Apps interface {
+	App(id string) chats.App
+	Has(id string) bool
 }
 
 // Store reads for the console. Each of its lists is of one page, from an
@@ -85,11 +85,7 @@ type Audit interface {
 type Service struct {
 	Store Store
 	Audit Audit
-	Apps  []App
-	// ReportKinds are the kinds of report that members choose from.
-	ReportKinds []string
-	// CopyRetention is how long the messages of a settled report can be read.
-	CopyRetention time.Duration
+	Apps  Apps
 	// FirstID returns the least ID that a message sent at a time or later has.
 	FirstID func(time.Time) int64
 	// Margin is how long after it was sent a message is counted, so that its
@@ -127,13 +123,12 @@ type Count struct {
 // counted returns the Count of n things, counted up to maxCount+1.
 func counted(n int) Count { return Count{Value: min(n, maxCount), More: n > maxCount} }
 
-// App returns an app that lark serves, or chat.ErrAppNotFound.
-func (s *Service) App(id string) (App, error) {
-	i := slices.IndexFunc(s.Apps, func(a App) bool { return a.ID == id })
-	if i < 0 {
-		return App{}, chat.ErrAppNotFound
+// known returns chat.ErrAppNotFound for an app that lark does not serve.
+func (s *Service) known(app string) error {
+	if !s.Apps.Has(app) {
+		return chat.ErrAppNotFound
 	}
-	return s.Apps[i], nil
+	return nil
 }
 
 // pageSize returns the size of a page that a request asks for.
@@ -228,7 +223,7 @@ type GroupQuery struct {
 // Groups returns a page of the groups that q finds, and the token of the
 // next.
 func (s *Service) Groups(ctx context.Context, q GroupQuery, size int, token string) ([]chat.Conversation, string, error) {
-	if _, err := s.App(q.App); err != nil {
+	if err := s.known(q.App); err != nil {
 		return nil, "", err
 	}
 	size, err := pageSize(size)
@@ -279,7 +274,7 @@ func (s *Service) Group(ctx context.Context, app string, id int64) (Group, error
 }
 
 func (s *Service) group(ctx context.Context, app string, id int64) (chat.Conversation, error) {
-	if _, err := s.App(app); err != nil {
+	if err := s.known(app); err != nil {
 		return chat.Conversation{}, err
 	}
 	return s.Store.Group(ctx, app, id)
@@ -328,7 +323,7 @@ type ReportQuery struct {
 // Reports returns a page of the reports that q finds, and the token of the
 // next.
 func (s *Service) Reports(ctx context.Context, q ReportQuery, size int, token string) ([]chat.Report, string, error) {
-	if _, err := s.App(q.App); err != nil {
+	if err := s.known(q.App); err != nil {
 		return nil, "", err
 	}
 	size, err := pageSize(size)
@@ -360,7 +355,7 @@ func (s *Service) Reports(ctx context.Context, q ReportQuery, size int, token st
 
 // Report returns a report of app.
 func (s *Service) Report(ctx context.Context, app string, id int64) (chat.Report, error) {
-	if _, err := s.App(app); err != nil {
+	if err := s.known(app); err != nil {
 		return chat.Report{}, err
 	}
 	return s.Store.Report(ctx, app, id)
@@ -369,13 +364,14 @@ func (s *Service) Report(ctx context.Context, app string, id int64) (chat.Report
 // Readable reports whether r's messages can be read still, and until when,
 // zero while r is open.
 func (s *Service) Readable(r chat.Report) (bool, time.Time) {
-	if !r.Readable(s.CopyRetention, s.now()) {
+	keep := s.Apps.App(r.App).Reports.CopyRetention
+	if !r.Readable(keep, s.now()) {
 		return false, time.Time{}
 	}
 	if r.SettledAt.IsZero() {
 		return true, time.Time{}
 	}
-	return true, r.SettledAt.Add(s.CopyRetention)
+	return true, r.SettledAt.Add(keep)
 }
 
 func (s *Service) countReports(ctx context.Context, q ReportQuery) (Count, error) {
@@ -402,7 +398,7 @@ type User struct {
 // User returns what lark knows of a user of app. A user whom lark has never
 // seen has nothing.
 func (s *Service) User(ctx context.Context, app, user string) (User, error) {
-	if _, err := s.App(app); err != nil {
+	if err := s.known(app); err != nil {
 		return User{}, err
 	}
 	if err := chat.CheckUser("user_id", user); err != nil {
@@ -437,7 +433,7 @@ func (s *Service) User(ctx context.Context, app, user string) (User, error) {
 // UserGroups returns a page of the groups that a user of app is in, the
 // newest group first, and the token of the next.
 func (s *Service) UserGroups(ctx context.Context, app, user string, size int, token string) ([]Standing, string, error) {
-	if _, err := s.App(app); err != nil {
+	if err := s.known(app); err != nil {
 		return nil, "", err
 	}
 	if err := chat.CheckUser("user_id", user); err != nil {
@@ -486,7 +482,7 @@ type Overview struct {
 
 // Overview returns the overview of app.
 func (s *Service) Overview(ctx context.Context, app string) (Overview, error) {
-	if _, err := s.App(app); err != nil {
+	if err := s.known(app); err != nil {
 		return Overview{}, err
 	}
 	n, err := s.Store.CountGroups(ctx, app, maxCount+1)
@@ -535,7 +531,7 @@ func (s *Service) CountMessages(ctx context.Context) error {
 // AuditEvents returns a page of the audit log that q finds, the newest first.
 func (s *Service) AuditEvents(ctx context.Context, q wake.Query) (wake.Page, error) {
 	if q.Stream != "" {
-		if _, err := s.App(q.Stream); err != nil {
+		if err := s.known(q.Stream); err != nil {
 			return wake.Page{}, err
 		}
 	}

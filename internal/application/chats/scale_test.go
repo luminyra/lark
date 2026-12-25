@@ -44,12 +44,12 @@ func TestSearchScale(t *testing.T) {
 		}
 	}
 	ev := &events{f: &injector{}}
-	off, err := chats.New(chats.Options{Store: persistence.New(db), IDs: &ids{f: ev.f, last: int64(scale)}, Events: ev})
+	off, err := chats.New(chats.Options{Store: persistence.New(db), IDs: &ids{f: ev.f, last: int64(scale)}, Events: ev, Apps: serving()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	svc, err := chats.New(chats.Options{
-		Store: persistence.New(db, persistence.Indexed(true)), IDs: &ids{f: ev.f, last: int64(10 * scale)}, Events: ev,
+		Store: persistence.New(db, persistence.Indexed(true)), IDs: &ids{f: ev.f, last: int64(10 * scale)}, Events: ev, Apps: serving(),
 		Search: chats.SearchRules{Enabled: true, Timeout: time.Minute},
 	})
 	if err != nil {

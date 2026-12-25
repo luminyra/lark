@@ -63,7 +63,7 @@ func (h sendHandler) prepare(c SendMessage) (SendMessage, error) {
 			return c, err
 		}
 	}
-	return c, h.s.filter(&c.Content)
+	return c, h.s.filter(c.App, &c.Content)
 }
 
 func (h sendHandler) Handle(ctx context.Context, in SendMessage) (Sent, error) {
@@ -103,7 +103,7 @@ func (h sendHandler) Handle(ctx context.Context, in SendMessage) (Sent, error) {
 		return Sent{}, err
 	}
 	if in.Content.MentionAll {
-		if err := s.o.Groups.CanMentionAll(c, m.Role); err != nil {
+		if err := s.app(c.App).Groups.CanMentionAll(c, m.Role); err != nil {
 			return Sent{}, err
 		}
 	}

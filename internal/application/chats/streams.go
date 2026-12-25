@@ -22,7 +22,7 @@ func (s *Service) Streams(ctx context.Context, caller Caller, id int64) ([]chat.
 		return nil, err
 	}
 	for i := range list {
-		list[i].Text = s.visible(list[i].Text)
+		list[i].Text = s.visible(caller.App, list[i].Text)
 	}
 	return list, nil
 }
@@ -45,7 +45,7 @@ func (s *Service) GetStream(ctx context.Context, caller Caller, id, stream int64
 		// Idle past its expiry, which the sweep has yet to record.
 		st.State = chat.StreamExpired
 	}
-	st.Text = s.visible(st.Text)
+	st.Text = s.visible(caller.App, st.Text)
 	return st, nil
 }
 
@@ -99,19 +99,20 @@ func (s *Service) tell(ctx context.Context, c chat.Conversation, session string,
 	return s.o.Events.Stream(ctx, StreamEvent{App: c.App, Type: c.Type, Session: session, Stream: st, Delta: delta})
 }
 
-// check returns text as the word filter lets members see it, or fails
+// check returns text as the word filter of app lets members see it, or fails
 // with chat.ErrRejected.
-func (s *Service) check(text string) (string, error) {
-	if s.o.Filter == nil || text == "" {
+func (s *Service) check(app, text string) (string, error) {
+	filter := s.app(app).Filter
+	if filter == nil || text == "" {
 		return text, nil
 	}
-	return s.o.Filter.Check(text)
+	return filter.Check(text)
 }
 
-// visible returns text as members see it: masked, or empty when the
+// visible returns text as members of app see it: masked, or empty when the
 // filter rejects it.
-func (s *Service) visible(text string) string {
-	shown, err := s.check(text)
+func (s *Service) visible(app, text string) string {
+	shown, err := s.check(app, text)
 	if err != nil {
 		return ""
 	}

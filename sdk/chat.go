@@ -90,7 +90,7 @@ func (c *Client) MarkUnread(ctx context.Context, conversationID int64) error {
 
 // ReportMessages reports messages of others in a conversation of the caller
 // to the operators of lark, in an app that has reports on: kind is one of
-// lark's reports.kinds, note what the caller adds, or "", and seqs name 1 to
+// the app's kinds of report, note what the caller adds, or "", and seqs name 1 to
 // 20 messages. It returns the ID of the report, and whether the caller has
 // reported the same messages before and that report is still open, in which
 // case it is that one, so a retry is harmless.

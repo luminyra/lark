@@ -86,11 +86,11 @@ func (h markReadHandler) Handle(ctx context.Context, in MarkRead) (ReadPosition,
 	if !moved {
 		return read, nil
 	}
-	if c.IsGroup() && (!s.o.GroupReceipts || c.MemberCount > s.o.LargeGroup) {
+	if c.IsGroup() && (!s.app(c.App).GroupReceipts || c.MemberCount > s.o.LargeGroup) {
 		return read, nil
 	}
 	if !c.IsGroup() {
-		if s.policy(c.App).NoDirectReceipts {
+		if !s.app(c.App).DirectReceipts {
 			return read, nil
 		}
 		// The pair may no longer talk: the reader's own devices hear of

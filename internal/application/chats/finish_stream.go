@@ -73,7 +73,7 @@ func (h finishStreamHandler) Handle(ctx context.Context, in FinishStream) (Finis
 	if err := draft.Validate(s.o.Limits, ""); err != nil {
 		return Finished{}, err
 	}
-	if err := s.filter(&draft.Content); errors.Is(err, chat.ErrRejected) {
+	if err := s.filter(c.App, &draft.Content); errors.Is(err, chat.ErrRejected) {
 		return Finished{ended: err}, s.end(ctx, c, caller.Session, &st, chat.StreamRejected)
 	} else if err != nil {
 		return Finished{}, err
@@ -90,7 +90,7 @@ func (h finishStreamHandler) Handle(ctx context.Context, in FinishStream) (Finis
 		return Finished{}, err
 	}
 	if draft.Content.MentionAll {
-		if err := s.o.Groups.CanMentionAll(c, m.Role); err != nil {
+		if err := s.app(c.App).Groups.CanMentionAll(c, m.Role); err != nil {
 			return Finished{}, err
 		}
 	}

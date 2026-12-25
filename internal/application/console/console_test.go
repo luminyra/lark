@@ -14,6 +14,7 @@ import (
 	"github.com/luminyra/cask/casktest"
 	"github.com/luminyra/lark/internal/adapter/persistence"
 	"github.com/luminyra/lark/internal/adapter/persistence/migrations"
+	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/application/console"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/ordo"
@@ -40,11 +41,19 @@ func setup(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	fx.svc = &console.Service{
-		Store: fx.store, Audit: audit, Apps: []console.App{{ID: "app", Name: "App", Reports: true}, {ID: "other", Name: "other"}},
-		ReportKinds: []string{"spam"}, CopyRetention: 24 * time.Hour, FirstID: ordo.Layout{}.FirstAt, Margin: time.Minute,
+		Store: fx.store, Audit: audit, Apps: served{"app", "other"}, FirstID: ordo.Layout{}.FirstAt, Margin: time.Minute,
 		Now: func() time.Time { return fx.now },
 	}
 	return fx
+}
+
+// served are the IDs of the apps that lark serves.
+type served []string
+
+func (s served) Has(id string) bool { return slices.Contains(s, id) }
+
+func (s served) App(string) chats.App {
+	return chats.App{Reports: chats.ReportRules{Enabled: true, Kinds: []string{"spam"}, CopyRetention: 24 * time.Hour}}
 }
 
 func (fx *fixture) exec(t *testing.T, query string, args cask.Args) {
@@ -292,7 +301,7 @@ func TestReports(t *testing.T) {
 
 // Every query is of an app that lark serves.
 func TestUnknownApp(t *testing.T) {
-	svc := &console.Service{}
+	svc := &console.Service{Apps: served{}}
 	ctx := t.Context()
 	for name, call := range map[string]func() error{
 		"Overview":   func() error { _, err := svc.Overview(ctx, "x"); return err },

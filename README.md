@@ -12,19 +12,20 @@ lark is the message service of an instant messaging platform. It keeps the conve
 - **Streaming messages.** A sender, such as an agent, writes a text a piece at a time. The members' connected devices watch it grow, and finishing it posts one ordinary numbered message. Numbered pieces make retried appends land once, and an idle stream expires.
 - **Agents as members.** Members are ward users, ward's machines or IDs your backend gives its agents. Agents send, read and are mentioned like users, but get no push notifications.
 - **Conversation attributes.** The app's backend keeps small key/value metadata on a conversation, such as which agent answers in it. Clients read it and filter their list by it, and changes reach devices in order with the messages.
-- **Recall and edit.** Senders take back a message within `messages.recall_window` and correct a text within `messages.edit_window`. Group moderators recall anything. Both are numbered events, so every device sees them in order.
-- **Reactions.** With `reactions.enabled`, members add emoji to a message and take them back. Each change is a numbered event, and reading a message gives its counts and which emoji are the caller's own.
+- **Recall and edit.** Senders take back a message within the app's `recallWindowSeconds` and correct a text within its `editWindowSeconds`. Group moderators recall anything. Both are numbered events, so every device sees them in order.
+- **Reactions.** In an app with reactions on, members add emoji to a message and take them back. Each change is a numbered event, and reading a message gives its counts and which emoji are the caller's own.
 - **Message search.** With `search.enabled`, users search the messages they may read by their words, in all their conversations or in one, by sender, kind and time. Chinese, Japanese and Korean need no dictionary. The index is in PostgreSQL and commits with each message.
 - **Read positions and receipts.** Each member has a read position. Unread counts follow from it, and the other side of a direct conversation sees it move. A member marks a conversation unread again for themselves alone.
 - **Incremental sync.** A device keeps an opaque cursor. One call returns what changed for its user since then: joins, removals, mutes, reads on other devices, and the conversations with new messages up to their newest number.
 - **Delivered after commit.** Frames and notifications are written in the transaction of the change that needs them and sent right after it commits, in commit order for each conversation. A message that rolled back is never seen.
 - **Push notifications.** lark sends APNs, FCM and WNS notifications to the tokens your users' devices register with ward. It skips devices that have the app open and members who muted the conversation. Notifications of one conversation replace each other, and the badge is the total unread count.
-- **Word filter.** lark checks texts against word lists. Matches are masked or the message is refused, and the lists reload when their files change.
+- **Word filter.** lark checks texts against the word list of their app. Matches are masked or the message is refused, and a change of the list holds at once.
 - **Reports and a console's API.** With `reports` on in an app, members report messages of others to the people who operate lark. These work through the API of a [web console](#the-console): they look through groups, silence, remove and disband, and settle reports. They cannot read messages, except those that were reported. Every change is in an audit log.
 - **Limits.** lark limits each user's send rate across replicas, and also the size of messages, groups and attachments. Only members send.
 - **Replicas.** lark is stateless apart from PostgreSQL and NATS. Run as many replicas as you like.
 - **Events for other backends.** With `events.enabled`, lark publishes what happens in conversations to NATS JetStream, committed with the change, at least once and in order per conversation, so that a backend such as a bot or an agent platform hears of new messages without connecting to pier. The event types are in the dependency-free module [`github.com/luminyra/lark/event`](event).
 - **A Go SDK.** Backends call lark through [`github.com/luminyra/lark/sdk`](sdk), as a user with their access token or as any user or agent with a signed identity, and receive its events with the same package. The contract alone is the module [`github.com/luminyra/lark/api`](api).
+- **Settings while it runs.** [Which apps lark serves](#apps), their rules, keys, push services and word lists are in the database, where operators change them without a restart.
 - **Apps kept apart.** Every frame is addressed by app and user, as pier keys connections, so apps that share ward's pool of users never see each other's messages.
 
 <p align="center"><img src="https://images.luminyra.dev/luminyra/github/lark/cover-v4.webp" alt="A singing skylark sends speech bubbles along a curved line like musical notes." width="640"></p>
@@ -32,7 +33,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 ## Contents
 
 - [Status](#status) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Conversations](#conversations) · [Messages](#messages) · [Searching](#searching) · [Unread counts](#unread-counts) · [Syncing](#syncing) · [Reporting messages](#reporting-messages)
-- [Delivery](#delivery) · [Push notifications](#push-notifications) · [Hearing from ward](#hearing-from-ward) · [Telling other backends](#telling-other-backends) · [API](#api) · [The console](#the-console) · [Errors](#errors) · [Configuration](#configuration) · [Operating lark](#operating-lark) · [Limitations](#limitations) · [Development](#development)
+- [Delivery](#delivery) · [Push notifications](#push-notifications) · [Hearing from ward](#hearing-from-ward) · [Telling other backends](#telling-other-backends) · [API](#api) · [The console](#the-console) · [Apps](#apps) · [Errors](#errors) · [Configuration](#configuration) · [Operating lark](#operating-lark) · [Limitations](#limitations) · [Development](#development)
 
 ## Status
 
@@ -44,12 +45,21 @@ go install github.com/luminyra/lark/cmd/lark@latest
 
 ## Quick start
 
-lark needs PostgreSQL, the NATS cluster that pier uses with JetStream on, and a ward to sign users in. `make dev` runs lark, PostgreSQL and NATS with Compose. The first time, it writes `deploy/lark.local.toml` from [deploy/lark.toml](deploy/lark.toml). Fill in the ward app first:
+lark needs PostgreSQL, the NATS cluster that pier uses with JetStream on, and a ward to sign users in. `make dev` runs lark, PostgreSQL and NATS with Compose. The first time, it writes `deploy/lark.local.toml` from [deploy/lark.toml](deploy/lark.toml). Name the ward app of the [console](#the-console) in it first:
 
 ```sh
 make dev                        # Writes deploy/lark.local.toml and stops
-$EDITOR deploy/lark.local.toml  # The app's ID, its sk_ secret key and ward's address
+$EDITOR deploy/lark.local.toml  # console.app and ward's address
 make dev                        # lark on :8080 (HTTP), :9090 (gRPC) and :9100 (metrics, probes)
+```
+
+Which apps lark serves is not in that file but in its database. Give yourself the role `lark.settings` in the console's app at ward, and add yours with a token of it:
+
+```sh
+operator=…  # your access token of the console's app
+curl -s -H "Authorization: Bearer $operator" -d '{"appId":"…"}' localhost:8080/v1/admin/apps
+# To send push notifications, lark needs one of the app's secret keys at ward too.
+curl -s -H "Authorization: Bearer $operator" -d '{"key":"sk_…"}' localhost:8080/v1/admin/apps/…:setWardKey
 ```
 
 Then point pier's service 1 at lark:
@@ -100,8 +110,8 @@ The same message over pier is command `0x00010001` with a `SendMessageRequest` p
 | | Direct | Group |
 | --- | --- | --- |
 | Created by | `CreateDirectConversation`, or the first `SendMessage` with `peer_id` | `CreateGroup`, with a name, members and an optional picture, by a user or by the app's backend; see [Creating a group once](#creating-a-group-once) |
-| Members | Exactly the two users. Each may hide it, and a new message shows it again | The owner, admins and members, up to `groups.max_members` |
-| Who changes it | Nobody | The owner and admins rename it, change the picture and add or remove members. Members add others if `groups.members_can_add` is set. Only the owner promotes, transfers ownership and disbands |
+| Members | Exactly the two users. Each may hide it, and a new message shows it again | The owner, admins and members, up to the app's `maxGroupMembers` |
+| Who changes it | Nobody | The owner and admins rename it, change the picture and add or remove members. Members add others if the app's `groupAdditions` lets them. Only the owner promotes, transfers ownership and disbands |
 
 Every change to a group, such as a join, a removal, a rename or a new owner, is posted to it as a numbered system message, so the members' devices see it in order with the messages. A member reads nothing from before they joined. Each member mutes, hides or leaves a conversation for themselves, and an owner who leaves hands the group to the longest-standing admin, or else the longest-standing member.
 
@@ -116,17 +126,17 @@ A client that loses the answer of `CreateGroup` cannot tell whether the group wa
 
 Without the ID, each call makes a group, as before.
 
-`AdminService.CreateGroup` makes a group for `owner_id`, in their name, with its members and its [attributes](#attributes) in the same transaction, so no crash between two calls leaves a group without its attributes, and nobody sees it without them. Users cannot give attributes, which are the backend's word on a conversation, so only the admin key can. It also adds members in an app with `group_additions = "admin"`. Its `client_group_id`, such as the ID of the ticket or project that the group is for, works as above and is shared by all the app's backends, whichever owner they name, and apart from the users' own IDs. It returns the group to the backend whoever is in it, with `duplicate` when it was there.
+`AdminService.CreateGroup` makes a group for `owner_id`, in their name, with its members and its [attributes](#attributes) in the same transaction, so no crash between two calls leaves a group without its attributes, and nobody sees it without them. Users cannot give attributes, which are the backend's word on a conversation, so only the admin key can. It also adds members in an app that leaves that to its backend. Its `client_group_id`, such as the ID of the ticket or project that the group is for, works as above and is shared by all the app's backends, whichever owner they name, and apart from the users' own IDs. It returns the group to the backend whoever is in it, with `duplicate` when it was there.
 
 ### Who may talk
 
-Each app in `apps` chooses its policies; their defaults are lark's behaviour before them, so an existing configuration changes nothing.
+The [rules of each app](#apps) say so:
 
-| Setting | Values | Effect |
-| --- | --- | --- |
-| `direct_access` | `open` (default), `restricted` | Whether two users may message each other directly. Open lets every pair talk unless the app's backend denies it; restricted lets a pair talk only once the backend allows it. Decisions are per app and per pair, whichever user is named first |
-| `direct_read_receipts` | on (default), off | Off keeps the reader's read position and their devices in step, but sends the other user no `ReadReceipt` |
-| `group_additions` | `open` (default), `admin` | Admin leaves adding members to the app's backend: a user's `CreateGroup` takes no members but the owner, and `AddMembers` answers `LARK_FORBIDDEN` |
+| Rule | Effect |
+| --- | --- |
+| `restrictedDirectAccess`, off by default | Whether two users may message each other directly. Off lets every pair talk unless the app's backend denies it; on lets a pair talk only once the backend allows it. Decisions are per app and per pair, whichever user is named first |
+| `directReadReceipts`, on by default | Off keeps the reader's read position and their devices in step, but sends the other user no `ReadReceipt` |
+| `groupAdditions`, `MEMBERS` by default | `ADMINS` lets only a group's owner and admins add members. `BACKEND` leaves it to the app's backend: a user's `CreateGroup` takes no members but the owner, and `AddMembers` answers `LARK_FORBIDDEN` |
 
 The backend decides with [AdminService](#adminservice). `SetDirectAccess` stores a pair's decision with a revision that the backend counts up: a lower revision changes nothing and answers the decision in force with `applied` false, the same revision and decision is a replay, and the same revision with the other decision fails with `LARK_ACCESS_CONFLICT`. A denied pair keeps its conversation and its history, but sending, editing, typing, uploading and creating the conversation fail with `LARK_CONTACT_DENIED`, and their reads send no receipt. A send and a decision on the same pair take turns on a lock of the pair, so whichever commits first decides. A retry of a message sent before the denial, by its `client_msg_id`, still answers the message.
 
@@ -173,8 +183,8 @@ Any message that a member sends, text, attachment or custom, may carry:
 
 | Field | Meaning |
 | --- | --- |
-| `mentions` | The IDs of the users, or agents, that it addresses. They have the form of user IDs, up to 128 bytes without spaces, and lark keeps the first of repeated IDs, in order, up to `messages.max_mentions`. lark does not check that they are members or ward users, so a client can mention an agent that is not in the conversation, unless `messages.strict_mentions` is set: then every ID must be a member's, or the send or edit fails with `LARK_INVALID_ARGUMENT` |
-| `mention_all` | Everyone in a group. Only the owner and admins may set it, or every member with `groups.members_can_mention_all`. A direct conversation refuses it with `LARK_NOT_A_GROUP` |
+| `mentions` | The IDs of the users, or agents, that it addresses. They have the form of user IDs, up to 128 bytes without spaces, and lark keeps the first of repeated IDs, in order, up to `messages.max_mentions`. lark does not check that they are members or ward users, so a client can mention an agent that is not in the conversation, unless the app's `strictMentions` is on: then every ID must be a member's, or the send or edit fails with `LARK_INVALID_ARGUMENT` |
+| `mention_all` | Everyone in a group. Only the owner and admins may set it, or every member with the app's `membersCanMentionAll`. A direct conversation refuses it with `LARK_NOT_A_GROUP` |
 | `reply_to_seq` | The number of an earlier message of the conversation that this one answers. It must be a text, attachment or custom message that the sender can read, from after they joined, and that is not recalled. lark refuses anything else with `LARK_INVALID_ARGUMENT`, or `LARK_MESSAGE_NOT_FOUND` for a number the sender cannot see |
 
 The text is the client's own: lark stores it as written, such as `@Ada are you in?`, and `mentions` says who is meant, so that clients render the names as they like. lark keeps no offsets into the text. Clients count characters differently, and the word filter may rewrite a text. A client that highlights a mention looks for the name in the text, or shows the mentioned users apart.
@@ -200,7 +210,7 @@ Devices get each change as a frame, in commit order with the conversation's mess
 
 ### Reactions
 
-With `reactions.enabled`, `AddReaction` puts an emoji of the caller's on a message, and `RemoveReaction` takes it back. A member may have up to `reactions.max_per_user` emoji on one message, each once, and a message up to `reactions.max_emojis` different ones; past either, adding fails with `LARK_TOO_MANY_REACTIONS`. With reactions off, the methods fail with `LARK_REACTIONS_UNAVAILABLE`.
+In an app whose [rules](#apps) have `reactions` on, `AddReaction` puts an emoji of the caller's on a message, and `RemoveReaction` takes it back. A member may have up to `maxPerUser` emoji on one message, each once, and a message up to `maxEmojis` different ones; past either, adding fails with `LARK_TOO_MANY_REACTIONS`. With reactions off, the methods fail with `LARK_REACTIONS_UNAVAILABLE`.
 
 **What members may react to.** Text, attachment and custom messages that the member can read and that nobody recalled. Others, such as System messages, fail with `LARK_NOT_REACTABLE`. Adding needs the right to speak, as sending does; a silenced member may still take a reaction back. Both count against `limits.send_rate`.
 
@@ -238,7 +248,7 @@ A member's unread count is the number of messages that count, posted after their
 
 - Text, attachment and custom messages count. System messages and recall, edit and reaction events do not, and a recalled message still counts until it is read.
 - Sending a message reads the conversation up to it for the sender, so their own messages are never unread.
-- `MarkRead` moves the read position forward to a number, or to the newest message, and never back. A read on one device reaches the user's other devices as a `READ` change and, in a direct conversation, reaches the other side as a `ReadReceipt`. In groups up to `delivery.full_push_limit` members, the other members get it too, if `groups.read_receipts` is set.
+- `MarkRead` moves the read position forward to a number, or to the newest message, and never back. A read on one device reaches the user's other devices as a `READ` change and, in a direct conversation, reaches the other side as a `ReadReceipt`. In groups up to `delivery.full_push_limit` members, the other members get it too, if the app's `groupReadReceipts` is on.
 
 **Marked unread.** `MarkUnread` marks a conversation unread for the member who asks, whatever they have read, and `Membership.marked_unread` shows it on all their devices, which hear of it as a `MARKED_UNREAD` change:
 
@@ -268,10 +278,10 @@ In an app with `reports = true`, `ReportMessages` reports messages to the operat
 | Field | Meaning |
 | --- | --- |
 | `conversation_id`, `seqs` | 1 to 20 messages of one conversation, direct or group, that the caller can read: after they joined and after what they cleared. Texts, attachments and custom messages that others sent and nobody recalled; anything else fails with `LARK_NOT_REPORTABLE` or `LARK_MESSAGE_NOT_FOUND` |
-| `kind` | One of `reports.kinds`, such as `spam`. Clients word the kinds themselves |
+| `kind` | One of the app's `reportKinds`, such as `spam`. Clients word the kinds themselves |
 | `note` | What the caller adds, up to 500 characters |
 
-- **A copy.** The report keeps the messages as they are at that moment, in the transaction that makes it, so neither an edit, a recall nor the end of the group takes them from the operators. The copy and the note are deleted `reports.copy_retention`, 90 days by default, after the report was settled, and cannot be read from then on. The report itself stays, without them. An open report keeps its copy until it is settled. Attachments are not copied, only their keys: a file that leaves the bucket cannot be downloaded.
+- **A copy.** The report keeps the messages as they are at that moment, in the transaction that makes it, so neither an edit, a recall nor the end of the group takes them from the operators. The copy and the note are deleted the app's `reportCopyRetentionSeconds`, 90 days by default, after the report was settled, and cannot be read from then on. The report itself stays, without them. An open report keeps its copy until it is settled. Attachments are not copied, only their keys: a file that leaves the bucket cannot be downloaded.
 - **Once.** While a report is open, the same caller reporting the same messages gets it again, with `duplicate`, whatever the kind and note. `limits.report_rate` bounds the reports of each user.
 - **Quiet.** The members hear nothing of a report, and neither does the reporter of what became of it. Other backends hear `report.created` and `report.settled`, without what anybody wrote; see [Telling other backends](#telling-other-backends).
 - **Deleted users.** When ward deletes a user, their ID leaves every report, as its reporter, with their note, and as a sender. The copies of their messages in settled reports are deleted at once; those in open ones stay as evidence, without the ID, until the report is settled. With `users.on_delete: remove`, the messages that a deleted user left in conversations still carry their ID, and so does a new report of them.
@@ -301,11 +311,11 @@ Frames are addressed to `<app>:<user>`, the key pier registers each connection u
 Each recipient's sessions get a notification unless they have a connection with the app in the foreground. Members that are machines, whose IDs start with one of `users.machine_prefixes`, get none, mentioned or not, and lark never asks ward for their tokens; see [Agents as members](#agents-as-members). The delivery relay decides it from the same lookup of routes that carried the frame, so each device gets the frame, the notification or, connected in the background, both. Muted members get none, unless the message mentions them by ID or with `mention_all`; the sender never does. An edit that adds a mention sends nothing, as edits never notify. A mentioned user who is not a member gets no notification: lark only notifies members.
 
 - **Tokens** come from ward's push targets, read with the app's secret key and cached for `ward.targets_ttl`, a minute by default. ward's `session.ended` and `session.push_tokens_changed` events drop the user's cached tokens on every replica.
-- **Content** is the sender's name and the text, or a word from `push.texts` for attachments, with the group's name as the title in groups. Set `push.hide_previews` to send `push.texts.hidden` instead.
+- **Content** is the sender's name and the text, or a word from `push.texts` for attachments, with the group's name as the title in groups. The app's `hidePreviews` sends `push.texts.hidden` instead.
 - **Collapsing.** Notifications of one conversation share a collapse key and a thread, so each replaces the last on the device, and the badge is the user's unread count over the conversations they did not mute, where one [marked unread](#unread-counts) without unread messages counts as one.
 - **Failures.** A token that its service reports as unregistered is dropped and reported to ward, which deletes it. A retryable failure is staged again for that token, to be sent after a growing delay, or the delay the service asked for, up to `push.max_attempts` times. The push outbox holds it until then. Before a retry goes out, lark reads the recipient's membership again: one who left or muted the conversation meanwhile gets nothing, and the others get their badge as it is then.
 
-Each app configures its own APNs, APNs sandbox, FCM and WNS credentials. A token of a provider the app does not configure gets nothing.
+Each app has its own APNs, APNs sandbox, FCM and WNS credentials, which [operators set](#push-services). A token of a provider the app does not configure gets nothing.
 
 ### Agents as members
 
@@ -314,7 +324,7 @@ A member is any ID of the user form, up to 128 bytes without spaces. People are 
 - **ward's machines.** ward gives a machine, such as an AI agent, the subject `machine_<UUID>`, so lark tells it from a user by its ID alone, without asking ward. Its access token, with the app in its audience, calls lark over gRPC and HTTP as a user's does, and over pier when pier accepts it.
 - **Your backend's own IDs**, such as `agent:helper`, which ward does not know. The backend calls as them with the SDK's `As` and a gateway secret.
 
-Both are added with `AdminService.AddMembers`, or by a member who may add, and send, stream, read, mark read and are mentioned like users, `messages.strict_mentions` included. `users.machine_prefixes`, `["machine_"]` by default, names the prefixes of machines' IDs: add your backend's, such as `"agent:"`. Machines get frames on any connection they have but no push notifications, and lark asks ward for no push tokens for them. A machine ID that no prefix matches still gets no notification, since ward has no tokens for it, but costs a lookup of ward per message and counts as `no_targets`.
+Both are added with `AdminService.AddMembers`, or by a member who may add, and send, stream, read, mark read and are mentioned like users, the app's `strictMentions` included. `users.machine_prefixes`, `["machine_"]` by default, names the prefixes of machines' IDs: add your backend's, such as `"agent:"`. Machines get frames on any connection they have but no push notifications, and lark asks ward for no push tokens for them. A machine ID that no prefix matches still gets no notification, since ward has no tokens for it, but costs a lookup of ward per message and counts as `no_targets`.
 
 When ward deletes a machine, lark removes it from its conversations as it does a deleted user. A deleted user's own agents stay members until ward deletes them too, or the backend or an owner removes them; so do your backend's own IDs, of which ward tells nothing. Push notifications name a machine's messages by its display name at ward, and those of your backend's own IDs by the ID.
 
@@ -342,7 +352,7 @@ lark user delete APP -yes -config lark.toml           # looks again, and deletes
 lark user delete APP ID... [-yes] -config lark.toml   # only these; the flags come after the IDs
 ```
 
-It asks ward about every user and machine that lark has something of, with the app's key in `apps[].secret_key`, and does what the event would have done. It asks ward's HTTP side beside `auth.jwks_url`, when that ends with `/.well-known/jwks.json`, else at `auth.issuer`. The groups that somebody leaves are told so, by messages that need a node ID: where `ids.node` gives each replica its own, the command uses 1023, so give no replica that one. bell, till, coffer and mast share [the rules](https://github.com/luminyra/ward/tree/main/sdk#users-deleted-unheard): whoever ward gives no clear answer about is left alone, an ID that ward does not make is skipped, and **do not use `-yes` after ward was restored from a backup** before you compared the lines. It ends with 0 when all was listed or deleted, 1 when somebody was left unsettled, and 2 for a mistake in the arguments or the configuration.
+It asks ward about every user and machine that lark has something of, with the app's [ward key](#apps), and does what the event would have done. It asks ward's HTTP side beside `auth.jwks_url`, when that ends with `/.well-known/jwks.json`, else at `auth.issuer`. The groups that somebody leaves are told so, by messages that need a node ID: where `ids.node` gives each replica its own, the command uses 1023, so give no replica that one. bell, till, coffer and mast share [the rules](https://github.com/luminyra/ward/tree/main/sdk#users-deleted-unheard): whoever ward gives no clear answer about is left alone, an ID that ward does not make is skipped, and **do not use `-yes` after ward was restored from a backup** before you compared the lines. It ends with 0 when all was listed or deleted, 1 when somebody was left unsettled, and 2 for a mistake in the arguments or the configuration.
 
 ## Telling other backends
 
@@ -559,11 +569,11 @@ The whole service, `lark.chat.v1.ChatService`, is also served over gRPC on `grpc
 | Method | What it does |
 | --- | --- |
 | `SetDirectAccess`, `GetDirectAccess` | Store and read a pair's decision; see [Who may talk](#who-may-talk) |
-| `AddMembers` | Add members to a group, as `AddMembers` does but without a user, within `groups.max_members`; the system message has no actor |
+| `AddMembers` | Add members to a group, as `AddMembers` does but without a user, within the app's `maxGroupMembers`; the system message has no actor |
 | `CreateGroup` | Make a group for a user, with its members and attributes, once for each `client_group_id`; see [Creating a group once](#creating-a-group-once) |
 | `SetConversationAttributes`, `GetConversationAttributes` | Change and read a conversation's [attributes](#attributes) |
 
-A backend calls it with an admin key in `Authorization: Bearer`. `lark admin-key -name backend` prints a new key, `lark_…`, once, and the line to put in the app's `admin_keys`, which keeps only the key's ID and SHA-256 hash. A key acts for its app alone. User tokens and gateway identities get `LARK_NOT_ADMIN` from `AdminService`, and admin keys get `LARK_NOT_A_USER` from `ChatService`.
+A backend calls it with one of its app's keys, `lark_…`, in `Authorization: Bearer`. An operator makes them with [`CreateAppKey`](#apps), and lark keeps only the SHA-256 of each. A key acts for its app alone. User tokens and gateway identities get `LARK_NOT_ADMIN` from `AdminService`, and admin keys get `LARK_NOT_A_USER` from `ChatService`.
 
 Regenerate the Go code with `make generate`, which runs [buf](https://buf.build).
 
@@ -596,17 +606,22 @@ Renewed certificate files are picked up within `reload_interval`, 10 seconds by 
 
 ```toml
 [console]
-app = "luminyra-console"                       # the ward app that operators sign in to; not one of apps
-admin_roles = ["lark.admin"]                   # roles in it that may do everything
+app = "luminyra-console"                       # the ward app that operators sign in to; lark cannot serve it
+admin_roles = ["lark.admin"]                   # roles in it that may act on groups, members and reports
+settings_roles = ["lark.settings"]             # roles in it that may change the settings of apps
 viewer_roles = ["lark.viewer"]                 # roles in it that may look
 cors_origins = ["https://console.example.com"]  # where the console is served from
 ```
 
-Operators call it with their access token of that app, which every call checks with its roles. Nothing else opens it: no token of the apps' users or of a machine, no admin key and no gateway's signed identity. It is apart from [`lark.chat.v1.AdminService`](#adminservice), which is for the apps' backends.
+Operators call it with their access token of that app, which every call checks with its roles. Nothing else opens it: no token of the apps' users or of a machine, no key of an app's backend and no gateway's signed identity. It is apart from [`lark.chat.v1.AdminService`](#adminservice), which is for the apps' backends.
 
 | HTTP, under `/v1/admin` | Method | Role |
 | --- | --- | --- |
 | `GET /operator`, `GET /apps` | GetOperator, ListApps | viewer |
+| `GET /apps/{app}`, `.../keys`, `.../push`, `.../wordList` | GetApp, ListAppKeys, GetPush, GetWordList: the settings of an [app](#apps), without a secret | viewer |
+| `POST /apps`, `PUT` and `DELETE /apps/{app}`, `POST /apps/{app}:setWardKey` | CreateApp, UpdateApp, DeleteApp, SetWardKey | settings |
+| `POST /apps/{app}/keys`, `DELETE .../keys/{key}` | CreateAppKey, RevokeAppKey | settings |
+| `PUT` and `DELETE /apps/{app}/push`, `PUT /apps/{app}/wordList` | SavePush, DeletePush, SaveWordList | settings |
 | `GET /apps/{app}/overview` | GetOverview: groups, open reports, and messages of each of the last 30 days | viewer |
 | `GET /apps/{app}/groups?namePrefix=&ownerId=&memberId=&state=` | ListGroups, the newest first | viewer |
 | `GET /apps/{app}/groups/{id}`, `.../members` | GetGroup, ListGroupMembers | viewer |
@@ -638,7 +653,7 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 | `LARK_UNAUTHENTICATED` | (pier only) | The request names no caller, or its `Identity-*` signature is not valid |
 | `LARK_INVALID_ARGUMENT` | 400 | The request is invalid |
 | `LARK_TOO_LARGE` | 400 | The message is too large |
-| `LARK_CONTENT_REJECTED` | 400 | The word filter refused the text (`filter.mode: reject`) |
+| `LARK_CONTENT_REJECTED` | 400 | The word filter refused the text (a word list with `REJECT`) |
 | `LARK_INVALID_CURSOR` | 400 | The sync cursor is not lark's |
 | `LARK_UPLOAD_REFUSED` | 400 | The file's size or type is not allowed |
 | `LARK_BAD_PAYLOAD` | (pier only) | The payload is not the command's message |
@@ -650,16 +665,16 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 | `LARK_NOT_A_GROUP` | 400 | Only groups can do that |
 | `LARK_NOT_RECALLABLE`, `LARK_NOT_EDITABLE` | 400 | The message cannot be recalled or edited |
 | `LARK_RECALL_EXPIRED`, `LARK_EDIT_EXPIRED` | 400 | The window has passed |
-| `LARK_GROUP_FULL` | 400 | The group is at `groups.max_members` |
+| `LARK_GROUP_FULL` | 400 | The group is at the app's `maxGroupMembers` |
 | `LARK_GROUP_DISBANDED` | 400 | The group made with this `client_group_id` was disbanded |
 | `LARK_CURSOR_EXPIRED` | 400 | The cursor is older than `sync.retention`: list conversations again |
 | `LARK_UPLOADS_UNAVAILABLE` | 400 | No `storage` is configured |
 | `LARK_RATE_LIMITED` | 429 | Over `limits.send_rate`, or `limits.search_rate` for searches and `limits.report_rate` for reports |
 | `LARK_SEARCH_UNAVAILABLE` | 400 | `search.enabled` is off |
 | `LARK_SEARCH_TOO_BROAD` | 504 | The search took longer than `search.timeout`: add words, or name a conversation |
-| `LARK_REACTIONS_UNAVAILABLE` | 400 | `reactions.enabled` is off |
+| `LARK_REACTIONS_UNAVAILABLE` | 400 | The app has reactions off |
 | `LARK_NOT_REACTABLE` | 400 | The message is not one that a member sent, or it was recalled |
-| `LARK_TOO_MANY_REACTIONS` | 400 | The caller has `reactions.max_per_user` emoji on the message, or the message `reactions.max_emojis` different ones |
+| `LARK_TOO_MANY_REACTIONS` | 400 | The caller has `maxPerUser` emoji on the message, or the message `maxEmojis` different ones |
 | `LARK_CONTACT_DENIED` | 403 | The app's backend has not allowed, or has denied, the pair to talk |
 | `LARK_MEMBER_SILENCED`, `LARK_GROUP_SILENCED` | 403 | The caller, or everyone but the owner and admins, is silenced |
 | `LARK_NOT_A_USER` | 403 | An admin key called a user's method |
@@ -680,24 +695,86 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 | `LARK_REPORT_SETTLED` | 400 | The report was settled already |
 | `LARK_REPORT_EXPIRED` | 400 | The copies of the report's messages were deleted |
 | `LARK_LAST_MEMBER` | 400 | The last member cannot be removed |
+| `LARK_APP_UNUSABLE` | 503 | The [settings of the app](#apps) cannot be read, so lark does not serve it until they are saved again |
+| `LARK_SETTINGS_CHANGED` | 409 | Somebody changed the settings since they were read |
+| `LARK_APP_EXISTS` | 409 | lark serves the app already |
+| `LARK_APP_IN_USE` | 400 | The app was used, and can only be turned off |
+| `LARK_KEY_NOT_FOUND`, `LARK_PUSH_NOT_FOUND` | 404 | The app has no such key, or no push services |
+| `LARK_INTERNAL_ADDRESS` | 400 | A push service is at an address that lark does not call |
+| `LARK_WARD_UNAVAILABLE` | 503 | ward did not answer, which has to confirm an app or its key |
+
+## Apps
+
+Which apps of ward lark serves, and how, is in the database. Operators change it with [`lark.admin.v1.AdminService`](#the-console) while lark runs, and a change holds for every replica within about a second.
+
+| Of an app | Calls | What it is |
+| --- | --- | --- |
+| Itself | `CreateApp`, `UpdateApp`, `DeleteApp` | Its ID at ward, and whether it is on. lark asks ward for its name and icon |
+| Rules | `UpdateApp` | See below |
+| Keys | `CreateAppKey`, `RevokeAppKey` | Up to 20 `lark_` keys of its backends, for [`AdminService`](#adminservice). lark keeps the SHA-256 of each; the key is in the answer that makes it, and nowhere after |
+| Ward key | `SetWardKey` | One of its secret keys at ward, with which lark reads push tokens and [`lark user delete`](#hearing-from-ward) asks who was deleted. With an `rk_` key, which only reads, lark cannot tell ward of tokens that no longer work. Set it before push: users whose tokens were asked for without it are asked for again after `ward.targets_ttl` |
+| Push | `SavePush`, `DeletePush` | Its [push services](#push-services) |
+| Word list | `SaveWordList` | Its words, a line each in [comb](https://github.com/luminyra/comb)'s format, up to 1 MiB, and what happens to a text with one: `OFF`, `MASK` or `REJECT` |
+
+| Rule | Default | Effect |
+| --- | --- | --- |
+| `restrictedDirectAccess`, `directReadReceipts`, `groupAdditions` | off, on, `MEMBERS` | See [Who may talk](#who-may-talk) |
+| `groupReadReceipts` | off | Read receipts in groups up to `delivery.full_push_limit` members |
+| `maxGroupMembers` | 1000 | Group size, 2 to 100,000. A group that is larger already keeps its members and takes no more |
+| `membersCanMentionAll` | off | Every member mentions everyone, not just the owner and admins |
+| `strictMentions` | off | Mention members only |
+| `recallWindowSeconds`, `editWindowSeconds` | 2 minutes, 24 hours | How long a sender may recall and edit. Zero is forever |
+| `moderatorsRecall` | on | A group's owner and admins recall anyone's message |
+| `reactions` | off, 10, 50 | [Reactions](#reactions), the emoji of one member, and different emoji of all members, on one message. Turn them on once every client knows the kind `REACTION` |
+| `reportsEnabled`, `reportKinds` | off, 7 kinds | [Reports](#reporting-messages), and up to 30 kinds: lower case letters, digits, `_` and `-` |
+| `reportCopyRetentionSeconds` | 90 days | How long a report's copies of messages, and its note, are kept once it is settled. A shorter time also deletes older copies |
+| `hidePreviews` | off | Notifications say neither who wrote nor what |
+
+- **Who may change it.** An operator with one of `console.settings_roles`. Every operator may read it, without secrets. Give the role with care: who has it can make a key for an app's backend, and do with it all that `AdminService` allows.
+- **Two at a time.** What was read has a `revision`, which a save gives back. When somebody saved meanwhile, it fails with `LARK_SETTINGS_CHANGED`: read it again. A revision never comes back, not even when something was deleted and set up anew.
+- **Turned off,** an app's backends and users are refused with `LARK_UNKNOWN_APP`, and its notifications are dropped. What there is of it stays, and goes with its users. Only an app that was never used can be deleted.
+- **What cannot be used,** as after a change of the database by hand, holds back nothing else. An app, its push services or a word list go on as they were, and the answers say so in `problem`. A lark that starts with it has nothing from before: it refuses an app without usable rules, and the texts of one without a usable word list, with `LARK_APP_UNUSABLE` (503), and drops the notifications of one without usable push services. Saving again repairs it.
+- **The audit log** has each change with the names of what was changed, and no value: `app.create`, `app.update`, `app.ward_key`, `app.delete`, `key.create`, `key.revoke`, `push.save`, `push.delete` and `filter.save`.
+
+### Push services
+
+`SavePush` takes the settings of the services that an app uses, each optional:
+
+| Service | Settings | Secrets |
+| --- | --- | --- |
+| APNs, and its sandbox for development builds | `apns.topic`, `apns.team_id`, `apns.key_id`; the same of `apns_sandbox` | `apns.key`, the content of the `.p8` file |
+| FCM | `fcm.project_id`, else that of the credentials; `fcm.channel` | `fcm.credentials`, the JSON of a service account |
+| WNS | `wns.tenant_id`, `wns.client_id` | `wns.client_secret` |
+
+A save names the secrets that stay in `keepSecrets`. `apns.endpoint`, `fcm.endpoint` and `wns.token_url` lead to a server other than the service's own; when one changes, its secrets have to be entered again, so that nobody has lark send one that they cannot read to a server of theirs. lark calls only public addresses, which it checks when it connects, besides the networks in `push.allow_networks` of the configuration file, which operators cannot change.
+
+### Secrets
+
+The secrets of push services and the apps' ward keys are sealed in the database with a key that is in the configuration:
+
+```toml
+[secrets]
+key_file = "/run/secrets/lark-key"   # or key = "…": 32 bytes in base64, from lark keygen
+```
+
+They can be used and replaced, but not read back: an answer has the end of one, if it is long enough. Each is bound to its app, and those of push also to their revision and the settings beside them, so that nobody who can only write to the database has them used elsewhere.
+
+- **Keep a copy** apart from the database's backups. Without the key, lark starts and says which secrets must be entered again.
+- **To replace it**, make a new one with `lark keygen`, set it as `key` with another `key_id`, move the old one to `previous = { "1" = "…" }`, and restart every replica. At its start lark seals everything with the new key. A replica that still ran with the old key may have saved something meanwhile, so once all have the new one, restart one more time: when its log says `every stored secret is sealed with the current key`, the old one can go.
 
 ## Configuration
 
 lark reads a TOML file named by `-config` or `LARK_CONFIG`, then `LARK_` environment variables. Each variable can also be read from the file that `<NAME>_FILE` names. With `LARK_CONSUL_KEY` set, the file comes from that Consul key instead, at `LARK_CONSUL_ADDR` with `LARK_CONSUL_TOKEN`. `lark -h` lists every variable, and `lark check` validates the configuration and exits. [deploy/lark.toml](deploy/lark.toml) is a complete example.
 
-lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It applies `ward.webhook.secrets` and `ward.webhook.app_secrets` at once; a change to any other setting is logged and waits for a restart. A configuration that fails to validate is logged and ignored. The word lists reload on their own, every `filter.reload`.
+lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It applies `ward.webhook.secrets` and `ward.webhook.app_secrets` at once; a change to any other setting is logged and waits for a restart. A configuration that fails to validate is logged and ignored. `lark check -config lark.toml` validates one, and `lark keygen` prints a key for `[secrets]`.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `apps[]` | | `id`, `secret_key` (ward's `sk_` key, which reads push tokens), and `push.{apns, apns_sandbox, fcm, wns}` |
-| `apps[].direct_access`, `.direct_read_receipts`, `.group_additions` | `open`, on, `open` | See [Who may talk](#who-may-talk) |
-| `apps[].name` | the ID | What [the console](#the-console) calls the app |
-| `apps[].reports` | off | Lets users [report messages](#reporting-messages). Needs `console.app` |
-| `apps[].admin_keys` | none | `{ name, id, hash }` of each key of the app's backends, from `lark admin-key`. Without one, the app has no [AdminService](#adminservice). Read at start |
+| `secrets.key` or `.key_file`, `.key_id`, `.previous` | required | Seal the [secrets of the apps](#secrets) in the database: 32 bytes in base64, from `lark keygen` |
 | `auth.issuer` | required | ward's issuer |
 | `auth.jwks_url`, `auth.jwks`, `auth.leeway` | `<issuer>/.well-known/jwks.json`, [seal](https://github.com/luminyra/seal)'s, `30s` | Where ward's keys are fetched, how, and the clock skew allowed. A plain `http` `jwks_url` outside loopback needs `auth.jwks.allow_http` |
 | `auth.gateway_secrets` | none | Secrets that pier and quay sign `Identity-*` headers with: base64 (standard or URL-safe, padded or not) of at least 32 bytes, the same string as their `auth.identity.secret` (quay v0.4.0 and later). See [Callers](#callers) |
-| `ward.address`, `ward.insecure`, `ward.timeout` | required with a `secret_key`, off, `5s` | ward's gRPC API, for push tokens: `host:port`, or `disc:///ward` with `discovery`. `insecure` turns TLS off, for a local ward, and cannot go with `identity`. Calls carry the trace, take `timeout` as their deadline, retry idempotent methods ward reports unavailable, and stop for a while when ward keeps failing |
+| `ward.address`, `ward.insecure`, `ward.timeout` | none, off, `5s` | ward's gRPC API, for push tokens; without it no notification is sent: `host:port`, or `disc:///ward` with `discovery`. `insecure` turns TLS off, for a local ward, and cannot go with `identity`. Calls carry the trace, take `timeout` as their deadline, retry idempotent methods ward reports unavailable, and stop for a while when ward keeps failing |
 | `discovery.enabled`, `.address`, `.consul`, `.name` | off, none, `http://127.0.0.1:8500`, `lark` | Registers `address`, lark's gRPC listener as other services reach it, in Consul while lark is ready, and resolves `disc:///` addresses there. See [disc](https://github.com/luminyra/disc) |
 | `identity` | off | lark's identity among the platform's services ([seal/workload](https://github.com/luminyra/seal/tree/main/workload)): `enabled`, `trust_domain`, `cert_file`, `key_file`, `ca_file`, `client_certs`, `callers` and `tokens`. See [Between services](#between-services) |
 | `ward.targets_ttl`, `ward.targets_capacity` | `1m`, `100000` | How long push tokens are cached, unless an event drops them, and for how many users |
@@ -715,30 +792,22 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `delivery.full_push_limit` | `200` | Largest group that gets messages in full |
 | `delivery.interval`, `push.interval` | `200ms`, `500ms` | How often the relays poll the outboxes, besides being woken on commit: the delay of events another replica's relay left, and of push retries that came due |
 | `delivery.concurrency`, `push.concurrency` | `4`, `4` | Outbox lanes each relay forwards in parallel, each lane in order and on a database connection of its own |
-| `push.hide_previews`, `push.texts` | off | Notification wording |
+| `push.texts` | English | Notification wording |
+| `push.allow_networks` | none | The internal networks that a push service of an app may be in, such as that of a proxy. lark calls only public addresses otherwise |
 | `push.ttl`, `push.max_attempts` | `24h`, `5` | How long services keep a notification, and how often lark tries |
-| `groups.max_members` | `1000` | Group size |
-| `groups.members_can_add`, `groups.read_receipts`, `groups.members_can_mention_all` | on, off, off | The last lets every member mention everyone, not just the owner and admins |
 | `groups.client_id_retention` | `720h` | How long a disbanded group's `client_group_id` is remembered. See [Creating a group once](#creating-a-group-once) |
 | `messages.max_text_bytes`, `messages.max_custom_bytes` | `16384`, `32768` | Message size |
 | `messages.max_mentions` | `50` | Different IDs one message mentions |
-| `messages.strict_mentions` | off | Mention members only |
-| `messages.recall_window`, `messages.edit_window` | `2m`, `24h` | Zero is forever |
 | `attributes.max_count`, `.max_key_bytes`, `.max_value_bytes` | `16`, `64`, `512` | A conversation's [attributes](#attributes) |
 | `streams.idle_timeout`, `streams.sweep` | `1m`, `5s` | How long a [stream](#streaming) lives without an append, and how often each replica looks for those past it |
 | `streams.retention`, `streams.max_active` | `1h`, `4` | How long an ended stream stays readable, and active streams per sender per conversation |
 | `streams.append_rate`, `streams.append_window` | `100`, `10s` | Appends per user, across replicas; 0 turns it off. Starting a stream counts against `limits.send_rate` |
 | `search.enabled`, `search.timeout` | off, `3s` | [Searching](#searching), and how long one search may take |
 | `search.interval`, `search.batch_size` | `10s`, `200` | How often each replica looks for messages not indexed yet, and how many it indexes in a transaction, up to 1,000 |
-| `reactions.enabled` | off | [Reactions](#reactions). Turn them on once every client knows the kind `REACTION` |
-| `reactions.max_per_user`, `reactions.max_emojis` | `10`, `50` | Emoji of one member, and different emoji of all members, on one message |
-| `reports.kinds` | `spam`, `harassment`, `hate`, `violence`, `sexual`, `illegal`, `other` | The kinds of report that members choose from: lower case letters, digits, `_` and `-` |
-| `reports.copy_retention` | `2160h` | How long a report's copies of messages, and its note, are kept once it is settled |
-| `console.app` | none | The ward app that operators sign in to, not one of `apps`. Without it, there is no [console API](#the-console) |
-| `console.admin_roles`, `console.viewer_roles` | `lark.admin`, `lark.viewer` | Roles in that app that may do everything, and look |
+| `console.app` | none | The ward app that operators sign in to, which lark cannot serve. Without it, there is no [console API](#the-console) |
+| `console.admin_roles`, `.settings_roles`, `.viewer_roles` | `lark.admin`, `lark.settings`, `lark.viewer` | Roles in that app that may act on groups, members and reports; change the settings of apps; and look. Neither of the first two includes the other |
 | `console.cors_origins` | none | Origins whose pages may call the console API from a browser |
 | `console.audit_retention` | `8760h` | How long the audit log is kept |
-| `filter.mode`, `filter.words`, `filter.reload` | `off`, none, `1m` | `mask` or `reject`, and globs of [comb](https://github.com/luminyra/comb) word list files |
 | `limits.send_rate`, `limits.send_window` | `20`, `10s` | Sends, edits, recalls and changes of reactions per user, across replicas |
 | `limits.typing_rate`, `limits.typing_window` | `30`, `10s` | Typing notices per user, across replicas; lark drops the rest before any lookup, and the call still succeeds. 0 turns it off |
 | `limits.search_rate`, `limits.search_window` | `30`, `10s` | Searches per user, across replicas. 0 turns it off |
@@ -749,6 +818,17 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `users.on_delete` | `remove` | Or `anonymize`, which also deletes the user's streams |
 | `users.machine_prefixes` | `["machine_"]` | The prefixes of the IDs of [machines](#agents-as-members), which get no push notifications |
 | `ids.node` | `-1` | The snowflake node, 0 to 1023. `-1` leases a free one from the database. Leave 1023 to [`lark user delete`](#hearing-from-ward) |
+
+### Moving apps out of the file
+
+Up to v0.17.0 the apps and their rules were in the configuration file, which lark no longer takes. Write the new file: add `[secrets]`, and leave out `[[apps]]`, `[reactions]`, `[reports]`, `[filter]`, `push.hide_previews`, and of `[groups]` and `[messages]` what the [rules](#apps) have now. Then move them once, into a new database:
+
+```sh
+lark import old.toml -config lark.toml        # Says what it would move, and changes nothing
+lark import old.toml -yes -config lark.toml   # Moves it, all or nothing
+```
+
+The admin keys of backends go on working; of these the list shows the ID in place of the end. What held for all apps becomes the rule of each. Run it where the word lists are: their files become one list. Names stay behind, since lark shows what ward calls an app.
 
 ## Operating lark
 
@@ -778,6 +858,8 @@ The backlog of 500,000 messages took a minute to index without the rests: betwee
 
 | Table | Holds |
 | --- | --- |
+| `apps`, `app_keys`, `app_push`, `app_filters` | [The apps](#apps), with their rules as JSON, the SHA-256 of their keys, their push settings with the secrets sealed, and their word lists |
+| `settings_revision` | One row that every change of those counts up, for the replicas to see it |
 | `conversations` | Each conversation with `max_seq`, `msg_count`, `member_count`, its last activity and its `attributes`, as JSON |
 | `members` | Role, read position (`read_seq`, `read_count`), `join_seq`, muted, hidden, `silenced_until`, `cleared_through`, `pinned_at` and `marked_unread` |
 | `client_groups` | The group made with each `client_group_id`, by app and creator, kept for `groups.client_id_retention` once it is disbanded |
@@ -786,7 +868,7 @@ The backlog of 500,000 messages took a minute to index without the rests: betwee
 | `reactions` | Each member's emoji on a message, keyed by conversation and `seq`; deleted when the message is recalled |
 | `streams` | Each stream's text as its sender wrote it, `next_index`, state, expiry and, once finished, its message's `seq`; ended streams are deleted after `streams.retention` |
 | `reports`, `report_users` | Members' reports of messages, and who sent those |
-| `report_messages` | The copies of reported messages, deleted `reports.copy_retention` after the report was settled |
+| `report_messages` | The copies of reported messages, deleted the app's `reportCopyRetentionSeconds` after the report was settled |
 | `message_days`, `message_days_progress` | Messages per app and day, for the console's overview, and how far they are counted |
 | `lark_audit*` | The console's audit log |
 | `user_changes` | Each user's numbered change log, kept for `sync.retention` |
@@ -839,7 +921,7 @@ lark connects when NATS comes, also for the first time, and opens its streams an
 
 **Logs.** JSON on standard output; with `telemetry.otlp_logs` and an endpoint, each record also goes to the collector, linked to its trace. Each command writes one record: at debug level when it succeeds, at info level when the caller's request is refused, with a `LARK_` error, and at error level when it fails otherwise.
 
-**Turning the policies on.** Deploy the version that knows them to every replica before setting a policy, since a replica that does not know `direct_access` lets every pair talk. For a `restricted` app, store the allowed pairs first and check their revisions: an existing conversation says nothing of whether a pair may talk. Then set the policy on every replica together. To roll back, keep the policies and the decisions: go back only to a version that applies them, and if that is not possible, keep the affected methods closed at the gateway and fix forward. Setting an app back to `open` lifts every denial at once.
+**Restricting who may talk.** Before you turn `restrictedDirectAccess` on for an app that is in use, store the allowed pairs and check their revisions: an existing conversation says nothing of whether a pair may talk. The replicas follow within about a second of each other. Turning it off again lets every pair talk that the backend did not deny.
 
 **Shutdown.** On `SIGTERM` lark stops taking requests, answers those it has, lets the relays finish their batch and gives back its snowflake node lease.
 

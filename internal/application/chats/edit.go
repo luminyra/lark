@@ -41,7 +41,7 @@ func (h editHandler) prepare(c Edit) (Edit, error) {
 	if err := draft.Validate(h.s.o.Limits, ""); err != nil {
 		return c, err
 	}
-	if err := h.s.filter(&content); err != nil {
+	if err := h.s.filter(c.App, &content); err != nil {
 		return c, err
 	}
 	c.Text, c.Mentions = content.Text, content.Mentions
@@ -56,7 +56,7 @@ func (h editHandler) Handle(ctx context.Context, in Edit) (chat.Message, error) 
 		return chat.Message{}, err
 	}
 	now := s.now()
-	if err := target.CanEdit(caller.User, s.o.EditWindow, now); err != nil {
+	if err := target.CanEdit(caller.User, s.app(c.App).EditWindow, now); err != nil {
 		return chat.Message{}, err
 	}
 	if err := s.writable(ctx, c); err != nil {
@@ -71,7 +71,7 @@ func (h editHandler) Handle(ctx context.Context, in Edit) (chat.Message, error) 
 		return chat.Message{}, err
 	}
 	if content.MentionAll {
-		if err := s.o.Groups.CanMentionAll(c, m.Role); err != nil {
+		if err := s.app(c.App).Groups.CanMentionAll(c, m.Role); err != nil {
 			return chat.Message{}, err
 		}
 	}

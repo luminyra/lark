@@ -10,13 +10,14 @@ package socket
 
 import (
 	"context"
-	"slices"
+	"errors"
 	"strconv"
 
 	"github.com/luminyra/dove"
 	"github.com/luminyra/errs"
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/lark/internal/port/api"
 	pier "github.com/luminyra/pier/api"
 	"github.com/luminyra/seal/pass"
@@ -41,11 +42,18 @@ type IdentityReader interface {
 	ReadIdentity(c pass.Carrier) (ward.Identity, error)
 }
 
+// Apps tells which apps lark serves, as *live.Settings does.
+type Apps interface {
+	// Serve returns nil when lark serves an app now, chat.ErrAppUnusable when
+	// it cannot, and chat.ErrAppNotFound when it does not.
+	Serve(app string) error
+}
+
 // Handler answers forwarded requests.
 type Handler struct {
 	API *api.API
-	// Apps are the app IDs lark serves.
-	Apps []string
+	// Apps are the apps that lark serves at the moment.
+	Apps Apps
 	// Gateway, when set, checks the signature of pier's identity headers.
 	// Nil takes them unsigned.
 	Gateway IdentityReader
@@ -69,8 +77,11 @@ func (h *Handler) Caller(req dove.Message) (chats.Caller, error) {
 	if id.UserID == "" {
 		return chats.Caller{}, errs.Wrap(ErrUnauthenticated, "no Identity-Subject header")
 	}
-	if !slices.Contains(h.Apps, id.AppID) {
+	switch err := h.Apps.Serve(id.AppID); {
+	case errors.Is(err, chat.ErrAppNotFound):
 		return chats.Caller{}, ErrUnknownApp
+	case err != nil:
+		return chats.Caller{}, err
 	}
 	return chats.Caller{App: id.AppID, User: id.UserID, Session: id.SessionID, Device: id.DeviceID, Platform: id.Platform}, nil
 }

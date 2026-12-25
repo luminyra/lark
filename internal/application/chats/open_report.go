@@ -44,7 +44,7 @@ func (h openReportHandler) Handle(ctx context.Context, in OpenReport) (OpenedRep
 	if err != nil {
 		return OpenedReport{}, err
 	}
-	if !r.Readable(s.o.Reports.CopyRetention, s.now()) {
+	if !r.Readable(s.app(in.App).Reports.CopyRetention, s.now()) {
 		return OpenedReport{}, chat.ErrReportExpired
 	}
 	copies, err := s.o.Store.ReportCopies(ctx, r.ID)

@@ -47,7 +47,7 @@ func (in GroupInput) validate(app, owner string) error {
 
 // prepareGroup trims the name, drops repeated members and applies the
 // group's size limit.
-func (s *Service) prepareGroup(in GroupInput, owner string) (GroupInput, error) {
+func (s *Service) prepareGroup(app string, in GroupInput, owner string) (GroupInput, error) {
 	var err error
 	if in.Name, err = chat.CheckName(in.Name); err != nil {
 		return in, err
@@ -55,7 +55,7 @@ func (s *Service) prepareGroup(in GroupInput, owner string) (GroupInput, error) 
 	if in.MemberIDs, err = chat.Users("member_ids", in.MemberIDs, owner); err != nil {
 		return in, err
 	}
-	return in, s.o.Groups.Fits(1, len(in.MemberIDs))
+	return in, s.app(app).Groups.Fits(1, len(in.MemberIDs))
 }
 
 type createGroupHandler struct{ s *Service }
@@ -63,10 +63,10 @@ type createGroupHandler struct{ s *Service }
 // prepare applies the app's rules besides those of every group.
 func (h createGroupHandler) prepare(c CreateGroup) (CreateGroup, error) {
 	var err error
-	if c.GroupInput, err = h.s.prepareGroup(c.GroupInput, c.User); err != nil {
+	if c.GroupInput, err = h.s.prepareGroup(c.App, c.GroupInput, c.User); err != nil {
 		return c, err
 	}
-	if len(c.MemberIDs) > 0 && h.s.policy(c.App).AdminAdditions {
+	if len(c.MemberIDs) > 0 && h.s.app(c.App).AdminAdditions {
 		// Members join through the app's backend alone.
 		return c, chat.ErrForbidden
 	}

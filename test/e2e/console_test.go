@@ -32,7 +32,7 @@ const consoleApp = "luminyra-console"
 
 // withConsole are the settings of a lark with a console, and reports in app-1.
 func withConsole() settings {
-	return settings{app: "name = \"Chat\"\nreports = true", extra: `
+	return settings{app: "name = \"Old name\"\nreports = true", extra: `
 [console]
 app = "` + consoleApp + `"
 cors_origins = ["https://console.test"]
@@ -116,6 +116,8 @@ func TestConsoleAccess(t *testing.T) {
 	changes := []string{
 		"SetGroupSilence", "DisbandGroup", "SetMemberSilence", "RemoveGroupMember", "OpenReportMessages", "RecallReportedMessage", "SettleReport",
 	}
+	setter := e.operator("sam", "lark.settings")
+	ofSettings := []string{"CreateApp", "UpdateApp", "SetWardKey", "DeleteApp", "CreateAppKey", "RevokeAppKey", "SavePush", "DeletePush", "SaveWordList"}
 	seen := 0
 	for _, m := range adminv1.AdminService_ServiceDesc.Methods {
 		method := "/lark.admin.v1.AdminService/" + m.MethodName
@@ -140,18 +142,22 @@ func TestConsoleAccess(t *testing.T) {
 			}
 		}
 		denied := code(t.Context(), viewer, method) == codes.PermissionDenied
-		if denied != slices.Contains(changes, m.MethodName) {
+		if denied != slices.Contains(append(changes, ofSettings...), m.MethodName) {
 			t.Errorf("%s as a viewer: denied %v", m.MethodName, denied)
 		}
 		if denied {
 			seen++
 		}
-		if got := code(t.Context(), admin, method); got == codes.PermissionDenied || got == codes.Unauthenticated || got == codes.Unimplemented || got == codes.Internal || got == codes.Unknown {
-			t.Errorf("%s as an admin: %s", m.MethodName, got)
+		// Neither who acts on people nor who changes settings may do the other's.
+		for who, may := range map[string]bool{admin: !slices.Contains(ofSettings, m.MethodName), setter: !slices.Contains(changes, m.MethodName)} {
+			got := code(t.Context(), who, method)
+			if bad := []codes.Code{codes.Unauthenticated, codes.Unimplemented, codes.Internal, codes.Unknown}; slices.Contains(bad, got) || may == (got == codes.PermissionDenied) {
+				t.Errorf("%s as an admin or a setter: %s, may %v", m.MethodName, got, may)
+			}
 		}
 	}
-	if seen != len(changes) {
-		t.Errorf("a viewer is refused %d methods, not %d", seen, len(changes))
+	if seen != len(changes)+len(ofSettings) {
+		t.Errorf("a viewer is refused %d methods, not %d", seen, len(changes)+len(ofSettings))
 	}
 	for _, method := range []string{"/lark.chat.v1.ChatService/ListConversations", "/lark.chat.v1.ChatService/PullMessages", "/lark.chat.v1.AdminService/GetDirectAccess"} {
 		if got := code(t.Context(), admin, method); got != codes.Unauthenticated {

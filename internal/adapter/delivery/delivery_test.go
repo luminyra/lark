@@ -329,10 +329,15 @@ func (s *sender) Send(_ context.Context, n beam.Notification, targets ...beam.Ta
 	return out
 }
 
+// senders are the senders of apps, by ID.
+type senders map[string]Sender
+
+func (s senders) Sender(app string) Sender { return s[app] }
+
 func newPush(s *store, c *cache, b *sender, u *unregisterer, staged *[]dove.Message) *Push {
 	now := time.Unix(1000, 0)
 	return &Push{
-		Store: s, Targets: c, Ward: u, Senders: map[string]Sender{"app": b},
+		Store: s, Targets: c, Ward: u, Senders: senders{"app": b},
 		Stage: func(_ context.Context, m dove.Message) error {
 			*staged = append(*staged, m)
 			return nil
@@ -397,11 +402,11 @@ func TestPush(t *testing.T) {
 	if err != nil || n.Title != "Team" || n.Body != "zed: hi" {
 		t.Fatalf("group notification %+v, %v", n, err)
 	}
-	p.HidePreviews = true
+	p.HidePreviews = func(string) bool { return true }
 	if n, _ := p.notification(ctx, chats.NotifyEvent{Preview: "secret"}, s.conv); n.Title != "New" || n.Body != "" {
 		t.Fatalf("hidden notification %+v", n)
 	}
-	p.HidePreviews = false
+	p.HidePreviews = nil
 	for kind, want := range map[chat.Kind]string{chat.File: "[F]", chat.Audio: "[A]", chat.Video: "[V]", chat.Custom: "[C]", chat.Text: ""} {
 		if got := p.Texts.of(kind); got != want {
 			t.Errorf("text of %d = %q", kind, got)

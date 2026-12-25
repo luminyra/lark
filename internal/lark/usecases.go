@@ -4,22 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
-	"os"
-	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/luminyra/cask"
-	"github.com/luminyra/comb"
-	"github.com/luminyra/conf"
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/lark/internal/adapter/delivery"
 	"github.com/luminyra/lark/internal/adapter/feed"
-	"github.com/luminyra/lark/internal/adapter/filter"
 	"github.com/luminyra/lark/internal/adapter/idgen"
+	"github.com/luminyra/lark/internal/adapter/live"
 	"github.com/luminyra/lark/internal/adapter/meter"
 	"github.com/luminyra/lark/internal/adapter/persistence"
 	"github.com/luminyra/lark/internal/adapter/storage"
@@ -28,44 +22,23 @@ import (
 	"github.com/luminyra/lark/internal/application/console"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/obs/otelresil"
-	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/ordo"
 	"github.com/luminyra/resil"
 	resilnats "github.com/luminyra/resil/nats"
 	"github.com/luminyra/silo"
 	"github.com/luminyra/wake"
-	"github.com/luminyra/writ"
-	"github.com/luminyra/writ/otelwrit"
 	"github.com/luminyra/writ/writsql"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
-// wordList is the filter's word lists, nil when the filter is off.
-type wordList struct{ *comb.Live }
-
 func registerUseCases(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*lazyIDs, error) { return &lazyIDs{}, nil })
-	c.Provide(func(c *ioc.Container) (wordList, error) {
-		cfg := c.Need[Config]().Filter
-		if cfg.Mode == filter.Off {
-			return wordList{}, nil
-		}
-		words, err := wordLists(cfg)
-		if err != nil {
-			return wordList{}, fmt.Errorf("filter: %w", err)
-		}
-		logger := c.Need[*slog.Logger]()
-		words.OnError(func(err error) {
-			logger.Error("word lists not reloaded; the previous ones stay", slog.Any("error", err))
-		})
-		return wordList{words}, nil
-	})
 	c.Provide(func(c *ioc.Container) (*chats.Service, error) {
 		cfg, logger, db := c.Need[Config](), c.Need[*slog.Logger](), c.Need[*cask.DB]()
 		frames, metrics := c.Need[frameOutbox](), c.Need[*meter.Metrics]()
 		options := chats.Options{
 			Store: c.Need[*persistence.Store](), IDs: c.Need[*lazyIDs](),
-			Events:      delivery.Events{},
+			Events: delivery.Events{}, Apps: c.Need[*live.Settings](),
 			Typing:      typing{notices: delivery.Typing{Router: c.Need[devices](), Metrics: metrics}, devices: c.Need[devices]()},
 			PushTargets: c.Need[*ward.Targets](),
 			Limits: chat.Limits{
@@ -74,24 +47,14 @@ func registerUseCases(c *ioc.Container) {
 			Attributes: chat.AttributeLimits{
 				MaxCount: cfg.Attributes.MaxCount, MaxKeyBytes: cfg.Attributes.MaxKeyBytes, MaxValueBytes: cfg.Attributes.MaxValueBytes,
 			},
-			Streams: chats.StreamRules{IdleTimeout: cfg.Streams.IdleTimeout, Retention: cfg.Streams.Retention, MaxActive: cfg.Streams.MaxActive},
-			Search:  chats.SearchRules{Enabled: cfg.Search.Enabled, Timeout: cfg.Search.Timeout},
-			Reactions: chats.ReactionRules{
-				Enabled: cfg.Reactions.Enabled, ReactionLimits: chat.ReactionLimits{MaxPerUser: cfg.Reactions.MaxPerUser, MaxEmojis: cfg.Reactions.MaxEmojis},
-			},
-			Reports: chats.ReportRules{Kinds: cfg.Reports.Kinds, CopyRetention: cfg.Reports.CopyRetention},
-			Apps:    cfg.Policies(),
-			Groups: chat.GroupRules{
-				MaxMembers: cfg.Groups.MaxMembers, MembersCanAdd: cfg.Groups.MembersCanAdd, MembersCanMentionAll: cfg.Groups.MembersCanMentionAll,
-			},
+			Streams:          chats.StreamRules{IdleTimeout: cfg.Streams.IdleTimeout, Retention: cfg.Streams.Retention, MaxActive: cfg.Streams.MaxActive},
+			Search:           chats.SearchRules{Enabled: cfg.Search.Enabled, Timeout: cfg.Search.Timeout},
 			GroupIDRetention: cfg.Groups.ClientIDRetention,
-			RecallWindow:     cfg.Messages.RecallWindow, EditWindow: cfg.Messages.EditWindow,
-			ModeratorsRecall: cfg.Messages.ModeratorsRecall, StrictMentions: cfg.Messages.StrictMentions, GroupReceipts: cfg.Groups.ReadReceipts,
-			LargeGroup: cfg.Delivery.FullPushLimit, HidePreviews: cfg.Push.HidePreviews,
+			LargeGroup:       cfg.Delivery.FullPushLimit,
 			AnonymizeDeleted: cfg.Users.OnDelete == "anonymize",
 			SyncMargin:       cfg.Sync.Margin, SyncRetention: cfg.Sync.Retention, TypingTTL: cfg.Messages.TypingTTL,
 			Uploads: uploadRules(cfg.Uploads), Logger: logger,
-			Layers: []writ.Layer{otelwrit.Middleware(c.Need[*telemetry.Instruments](), otelwrit.RefusedWhen(chats.Refused)), writ.Log(logger, writ.RefusedWhen(chats.Refused))},
+			Layers: layers(c),
 		}
 		// A command stages its frames in the delivery outbox and, with
 		// events on, lark's events in the events outbox, in its own
@@ -106,15 +69,8 @@ func registerUseCases(c *ioc.Container) {
 		if cfg.Console.App != "" {
 			options.Audit = c.Need[*wake.Recorder]()
 		}
-		if words := c.Need[wordList](); words.Live != nil {
-			options.Filter = filter.Filter{Live: words.Live, Mode: cfg.Filter.Mode}
-		}
-		reports := cfg.reports() && cfg.Limits.ReportRate > 0
-		if cfg.Limits.SendRate > 0 || cfg.Limits.TypingRate > 0 || cfg.Streams.AppendRate > 0 || cfg.Search.Enabled && cfg.Limits.SearchRate > 0 || reports {
-			window := max(cfg.Limits.SendWindow, cfg.Limits.TypingWindow, cfg.Streams.AppendWindow, cfg.Limits.SearchWindow)
-			if reports {
-				window = max(window, cfg.Limits.ReportWindow)
-			}
+		if cfg.Limits.SendRate > 0 || cfg.Limits.TypingRate > 0 || cfg.Streams.AppendRate > 0 || cfg.Search.Enabled && cfg.Limits.SearchRate > 0 || cfg.Limits.ReportRate > 0 {
+			window := max(cfg.Limits.SendWindow, cfg.Limits.TypingWindow, cfg.Streams.AppendWindow, cfg.Limits.SearchWindow, cfg.Limits.ReportWindow)
 			js := c.Need[jetstream.JetStream]()
 			counters, err := newCounters(c.Need[natsConn](), func(ctx context.Context) (resil.CounterStore, error) {
 				return resilnats.NewCounterStore(ctx, resilnats.CounterConfig{JetStream: js, Stream: cfg.Limits.Stream, MaxWindow: window})
@@ -143,7 +99,7 @@ func registerUseCases(c *ioc.Container) {
 					return nil, err
 				}
 			}
-			if reports {
+			if cfg.Limits.ReportRate > 0 {
 				if options.ReportLimit, err = sharedLimit(counters, "report", cfg.Limits.ReportRate, cfg.Limits.ReportWindow, metrics, logger); err != nil {
 					return nil, err
 				}
@@ -161,8 +117,7 @@ func registerUseCases(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*console.Service, error) {
 		cfg := c.Need[Config]()
 		return &console.Service{
-			Store: c.Need[*persistence.Store](), Audit: c.Need[*wake.Recorder](), Apps: cfg.consoleApps(),
-			ReportKinds: cfg.Reports.Kinds, CopyRetention: cfg.Reports.CopyRetention,
+			Store: c.Need[*persistence.Store](), Audit: c.Need[*wake.Recorder](), Apps: c.Need[*live.Settings](),
 			FirstID: ordo.Layout{}.FirstAt, Margin: cfg.Sync.Margin,
 		}, nil
 	})
@@ -260,25 +215,3 @@ func uploadRules(u Uploads) chats.UploadRules {
 		chat.Video: rule(u.Video, 200<<20, "video/*"),
 	}
 }
-
-// wordLists loads the word lists, and reloads them as configured.
-func wordLists(c Filter) (*comb.Live, error) {
-	load := func() (comb.List, error) {
-		var patterns []string
-		for _, w := range c.Words {
-			abs, err := filepath.Abs(w)
-			if err != nil {
-				return comb.List{}, err
-			}
-			patterns = append(patterns, strings.TrimPrefix(filepath.ToSlash(abs), "/"))
-		}
-		return comb.Load(rootFS(), patterns...)
-	}
-	var triggers []comb.Trigger
-	if c.Reload > 0 {
-		triggers = append(triggers, comb.Trigger(conf.Every(c.Reload)))
-	}
-	return comb.Watch(load, comb.Options{WholeWords: true}, triggers...)
-}
-
-func rootFS() fs.FS { return os.DirFS("/") }

@@ -51,6 +51,19 @@ var (
 	ErrMemberNotFound = sentinel("LARK_MEMBER_NOT_FOUND", "No such member.")
 	ErrLastMember     = sentinel("LARK_LAST_MEMBER", "This is the last member. Disband the group instead.")
 	ErrAppNotFound    = sentinel("LARK_APP_NOT_FOUND", "lark serves no such app.")
+	// The errors of the settings of apps.
+	ErrKeyNotFound  = sentinel("LARK_KEY_NOT_FOUND", "The app has no such key.")
+	ErrPushNotFound = sentinel("LARK_PUSH_NOT_FOUND", "Push is not set up for the app.")
+	ErrAppExists    = sentinel("LARK_APP_EXISTS", "lark serves the app already.")
+	ErrAppInUse     = sentinel("LARK_APP_IN_USE", "The app has conversations, reports or records of its users here. Turn it off instead.")
+	// ErrAppUnusable refuses what is of an app whose settings cannot be read,
+	// for the caller to try again.
+	ErrAppUnusable = sentinel("LARK_APP_UNUSABLE", "The settings of the app cannot be read, so lark cannot serve it now. Try again later.")
+	// ErrSettingsChanged refuses a change of settings that somebody else
+	// changed since they were read.
+	ErrSettingsChanged = sentinel("LARK_SETTINGS_CHANGED", "The settings were changed meanwhile. Read them again.")
+	// ErrWardUnavailable marks a check that needs ward's answer.
+	ErrWardUnavailable = sentinel("LARK_WARD_UNAVAILABLE", "ward did not answer, so this could not be checked. Try again.")
 )
 
 // Field names the request field an error is about.
@@ -64,6 +77,13 @@ func sentinel(code, public string) error {
 // for end users.
 func Invalid(field, message string) error {
 	return errs.Wrap(ErrInvalid, message, errs.Public.Attr(message), Field.Attr(field))
+}
+
+// InternalAddress refuses a setting whose address lark does not call. It
+// matches ErrInvalid, with a code of its own.
+func InternalAddress(field string) error {
+	message := field + ": is an address in an internal network, which lark does not call unless push.allow_networks in its configuration lists it"
+	return errs.Wrap(ErrInvalid, message, errs.Code.Attr("LARK_INTERNAL_ADDRESS"), errs.Public.Attr(message), Field.Attr(field))
 }
 
 func tooManyReactions(message string) error {

@@ -18,8 +18,7 @@ import (
 )
 
 func reporting(o *chats.Options) {
-	o.Apps = map[string]chats.AppPolicy{"app": {Reports: true}}
-	o.Reports = chats.ReportRules{Kinds: []string{"spam", "hate"}, CopyRetention: 24 * time.Hour}
+	rules(o).Reports = chats.ReportRules{Enabled: true, Kinds: []string{"spam", "hate"}, CopyRetention: 24 * time.Hour}
 }
 
 // say sends a text and returns its seq.
@@ -209,7 +208,7 @@ func TestCopiesOutliveMessages(t *testing.T) {
 		fx.svc.SettleReport(ctx, root, report, "why", chats.Settlement{Silence: []string{"bob"}, Until: clk.now().Add(time.Hour)}), chat.ErrNotFound)
 
 	// An open report keeps its copies, however old.
-	if n, err := fx.store.DeleteReportCopiesBefore(ctx, clk.now().Add(1000*time.Hour)); err != nil || n != 0 {
+	if n, err := fx.store.DeleteReportCopiesBefore(ctx, "app", clk.now().Add(1000*time.Hour)); err != nil || n != 0 {
 		t.Errorf("deleted %d of open reports, %v", n, err)
 	}
 	if err := fx.svc.SettleReport(ctx, root, report, "gone anyway", chats.Settlement{Dismiss: true}); err != nil {
@@ -225,7 +224,7 @@ func TestCopiesOutliveMessages(t *testing.T) {
 	if copies, err := fx.store.ReportCopies(ctx, report); err != nil || len(copies) != 3 {
 		t.Fatalf("%d copies, %v", len(copies), err)
 	}
-	if n, err := fx.store.DeleteReportCopiesBefore(ctx, clk.now()); err != nil || n != 1 {
+	if n, err := fx.store.DeleteReportCopiesBefore(ctx, "app", clk.now()); err != nil || n != 1 {
 		t.Errorf("deleted %d, %v", n, err)
 	}
 	copies, err := fx.store.ReportCopies(ctx, report)
@@ -410,7 +409,7 @@ func TestFeedReports(t *testing.T) {
 func (fx *feedFixture) reports(t *testing.T) {
 	t.Helper()
 	o := chats.Options{
-		Store: fx.store, IDs: &ids{f: fx.f}, Events: fx.events, Audit: newRecorder(t, fx.db, fx.f),
+		Store: fx.store, IDs: &ids{f: fx.f}, Events: fx.events, Apps: serving(), Audit: newRecorder(t, fx.db, fx.f),
 		Commit: writsql.Commit(fx.db, fx.box, feed.Mapper{Content: true}.Map, writsql.WithoutHeaders()),
 	}
 	reporting(&o)

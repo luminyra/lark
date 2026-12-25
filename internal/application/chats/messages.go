@@ -26,13 +26,14 @@ func (s *Service) replyable(ctx context.Context, c chat.Conversation, m chat.Mem
 	return nil
 }
 
-// filter passes every text of content through the word filter.
-func (s *Service) filter(content *chat.Content) error {
-	if s.o.Filter == nil {
+// filter passes every text of content through the word filter of app.
+func (s *Service) filter(app string, content *chat.Content) error {
+	filter := s.app(app).Filter
+	if filter == nil {
 		return nil
 	}
 	for _, text := range content.Texts() {
-		checked, err := s.o.Filter.Check(*text)
+		checked, err := filter.Check(*text)
 		if err != nil {
 			return err
 		}
@@ -101,7 +102,7 @@ func (s *Service) Pull(ctx context.Context, caller Caller, id, from int64, limit
 	for i := range messages {
 		messages[i] = messages[i].SeenFrom(floor)
 	}
-	if err := s.addReactions(ctx, caller.User, messages); err != nil {
+	if err := s.addReactions(ctx, caller, messages); err != nil {
 		return PullResult{}, err
 	}
 	result.Messages = messages

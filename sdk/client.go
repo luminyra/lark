@@ -31,8 +31,8 @@ type ClientConfig struct {
 	// made with As. Whoever holds it can act as any user of lark's apps:
 	// keep it to trusted backends. Empty allows AsUser alone.
 	IdentitySecret string `toml:"identity_secret" json:"identity_secret" env:"IDENTITY_SECRET" secret:"true" usage:"one of lark's auth.gateway_secrets, to call as any user with As"`
-	// AdminKey is an admin key of one app, which lark admin-key made and
-	// the app's admin_keys list, for the calls of Client.Admin. It acts for
+	// AdminKey is a key of one app, which lark's operators make with
+	// CreateAppKey, for the calls of Client.Admin. It acts for
 	// the app, never for a user. Empty leaves Admin refusing every call.
 	AdminKey string `toml:"admin_key" json:"admin_key" env:"ADMIN_KEY" secret:"true" usage:"an admin key of the app, for the AdminService"`
 	// Issuer is written in Identity-Issuer of the calls made with As, such

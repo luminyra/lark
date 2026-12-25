@@ -71,7 +71,7 @@ func setupFeed(t *testing.T, content bool) *feedFixture {
 	svc, err := chats.New(chats.Options{
 		Store: faultyStore{next: store, f: f}, IDs: &ids{f: f}, Events: ev, Typing: ev, PushTargets: ev,
 		Commit: writsql.Commit(db, box, faultyMapper(feed.Mapper{Content: content}, f), writsql.WithoutHeaders()),
-		Groups: chat.GroupRules{MaxMembers: 10}, ModeratorsRecall: true, RecallWindow: time.Hour, EditWindow: time.Hour,
+		Apps:   serving(),
 	})
 	if err != nil {
 		t.Fatal(err)

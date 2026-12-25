@@ -69,14 +69,14 @@ func (h appendStreamHandler) Handle(ctx context.Context, in AppendStream) (Appen
 	if duplicate {
 		return Appended{Stream: st, Duplicate: true}, nil
 	}
-	shown, err := s.check(st.Text)
+	shown, err := s.check(c.App, st.Text)
 	if errors.Is(err, chat.ErrRejected) {
 		return Appended{ended: err}, s.end(ctx, c, in.Session, &st, chat.StreamRejected)
 	}
 	if err != nil {
 		return Appended{}, err
 	}
-	before, _ := s.check(was)
+	before, _ := s.check(c.App, was)
 	now := s.now()
 	st.UpdatedAt, st.ExpiresAt = now, now.Add(s.o.Streams.IdleTimeout)
 	if err := s.o.Store.UpdateStream(ctx, st); err != nil {
@@ -97,6 +97,6 @@ func (s *Service) AppendStream(ctx context.Context, caller Caller, id, stream in
 	if err != nil {
 		return Appended{}, err
 	}
-	out.Stream.Text = s.visible(out.Stream.Text)
+	out.Stream.Text = s.visible(caller.App, out.Stream.Text)
 	return out, nil
 }

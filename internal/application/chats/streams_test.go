@@ -20,7 +20,7 @@ func streaming(t *testing.T) (*fixture, *clock, *limiter) {
 	fx := setup(t, func(o *chats.Options) {
 		o.Now = clk.now
 		o.Limits = chat.Limits{MaxTextBytes: 20, MaxCustomBytes: 10, MaxMentions: 2}
-		o.StrictMentions = true
+		rules(o).StrictMentions = true
 		o.Streams = chats.StreamRules{IdleTimeout: time.Minute, Retention: time.Hour, MaxActive: 2}
 		o.AppendLimit = appends
 	})

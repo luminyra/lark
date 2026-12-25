@@ -1,3 +1,69 @@
+-- The apps of ward that lark serves. What ward calls an app is asked of ward,
+-- not kept here. settings is a JSON object of the app's rules: who may
+-- talk and add members, the read receipts, what may be recalled and edited, the
+-- reactions and the reports. ward_key is one of the app's secret keys at ward, sealed with the key of
+-- lark's [secrets] and bound to the app, and ward_key_hint its end. revision
+-- is that of settings_revision when the row was changed last, here and below.
+CREATE TABLE apps (
+    app_id        TEXT        COLLATE "C" PRIMARY KEY,
+    enabled       BOOLEAN     NOT NULL,
+    settings      JSONB       NOT NULL,
+    ward_key      TEXT        NOT NULL DEFAULT '',
+    ward_key_hint TEXT        NOT NULL DEFAULT '',
+    revision      BIGINT      NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL,
+    updated_at    TIMESTAMPTZ NOT NULL
+);
+
+-- The lark_ keys of the apps' backends, of which only the SHA-256 is kept,
+-- in hex, and the end, to tell them apart.
+CREATE TABLE app_keys (
+    id         TEXT        COLLATE "C" PRIMARY KEY,
+    app_id     TEXT        COLLATE "C" NOT NULL REFERENCES apps (app_id) ON DELETE CASCADE,
+    name       TEXT        NOT NULL,
+    digest     TEXT        NOT NULL UNIQUE,
+    hint       TEXT        NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    created_by TEXT        NOT NULL DEFAULT ''
+);
+
+CREATE INDEX app_keys_app ON app_keys (app_id, created_at, id);
+
+-- With which push services the notifications of an app are sent. settings is a
+-- JSON object of the names and values that are no secret. secrets is one of
+-- those that are, sealed with the key of lark's [secrets] and bound to the app,
+-- the revision and settings, so that it opens in no other row and beside no
+-- other settings. hints says of each by name what may be shown of it, such as
+-- its end.
+CREATE TABLE app_push (
+    app_id     TEXT        COLLATE "C" PRIMARY KEY REFERENCES apps (app_id) ON DELETE CASCADE,
+    enabled    BOOLEAN     NOT NULL,
+    settings   JSONB       NOT NULL,
+    secrets    TEXT        NOT NULL DEFAULT '',
+    hints      JSONB       NOT NULL DEFAULT '{}',
+    revision   BIGINT      NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
+
+-- The words that an app's texts are checked against, in the text format of comb,
+-- and whether they are masked or refused. Without a row, all pass.
+CREATE TABLE app_filters (
+    app_id     TEXT        COLLATE "C" PRIMARY KEY REFERENCES apps (app_id) ON DELETE CASCADE,
+    mode       TEXT        NOT NULL,
+    words      TEXT        NOT NULL,
+    revision   BIGINT      NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
+
+-- One row, which every change of the four tables above counts up, so that the
+-- replicas see that there is one. Its lock lets one change at a time happen.
+CREATE TABLE settings_revision (
+    id       BOOLEAN PRIMARY KEY DEFAULT true CHECK (id),
+    revision BIGINT  NOT NULL
+);
+
+INSERT INTO settings_revision (revision) VALUES (1);
+
 -- Conversations of every app. A direct conversation is unique per pair of
 -- users of an app, by direct_key; a group has none.
 CREATE TABLE conversations (
@@ -205,7 +271,7 @@ CREATE INDEX reports_state ON reports (app_id, state, id);
 CREATE INDEX reports_kind ON reports (app_id, kind, id);
 CREATE INDEX reports_reporter ON reports (app_id, reporter_id, id) WHERE reporter_id <> '';
 CREATE INDEX reports_conversation ON reports (conversation_id, id);
-CREATE INDEX reports_expiry ON reports (settled_at) WHERE copied AND settled_at IS NOT NULL;
+CREATE INDEX reports_expiry ON reports (app_id, settled_at) WHERE copied AND settled_at IS NOT NULL;
 
 -- Who sent the messages of a report. Users whom ward deleted are not here.
 CREATE TABLE report_users (
@@ -219,8 +285,8 @@ CREATE TABLE report_users (
 CREATE INDEX report_users_user ON report_users (app_id, user_id, report_id);
 
 -- The messages of a report as they were when it was made, so that a recall
--- does not take them from the operators. They are deleted
--- reports.copy_retention after the report was settled.
+-- does not take them from the operators. How long
+-- they are kept after the report was settled is a setting of the app.
 CREATE TABLE report_messages (
     report_id  BIGINT NOT NULL REFERENCES reports (id) ON DELETE CASCADE,
     seq        BIGINT NOT NULL,

@@ -31,9 +31,9 @@ type Options struct {
 	// Started, when set, is called once every listener accepts, with the
 	// bound address of each: "http", "grpc" and "internal".
 	Started func(map[string]net.Addr)
-	// Senders, when set, replace the push providers of the apps, by app
-	// ID, such as fakes in tests.
-	Senders map[string]delivery.Sender
+	// Senders, when set, replace the push services of the apps, such as
+	// with fakes in tests.
+	Senders delivery.Senders
 }
 
 // Run serves until ctx ends, reloading the configuration while it runs.
@@ -83,6 +83,7 @@ func Register(c *ioc.Container, live *conf.Live[Config], o Options, logger *slog
 		return logger, nil
 	})
 	registerAdapters(c)
+	registerSettings(c)
 	registerUseCases(c)
 	registerService(c)
 }

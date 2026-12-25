@@ -75,7 +75,7 @@ func (s *Service) writable(ctx context.Context, c chat.Conversation) error {
 	if err != nil {
 		return err
 	}
-	return s.policy(c.App).DirectAccess.CheckDirect(access)
+	return s.app(c.App).DirectAccess.CheckDirect(access)
 }
 
 // directAllowed reports whether the users of c may write to each other in
@@ -90,7 +90,7 @@ func (s *Service) directAllowed(ctx context.Context, c chat.Conversation) error 
 	if err != nil {
 		return err
 	}
-	return s.policy(c.App).DirectAccess.CheckDirect(access)
+	return s.app(c.App).DirectAccess.CheckDirect(access)
 }
 
 func (s *Service) newMember(c chat.Conversation, user string, role chat.Role, joinSeq int64) chat.Membership {

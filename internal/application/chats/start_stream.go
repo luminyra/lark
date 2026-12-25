@@ -84,7 +84,7 @@ func (h startStreamHandler) Handle(ctx context.Context, in StartStream) (Started
 		return Started{}, err
 	}
 	if in.MentionAll {
-		if err := s.o.Groups.CanMentionAll(c, m.Role); err != nil {
+		if err := s.app(c.App).Groups.CanMentionAll(c, m.Role); err != nil {
 			return Started{}, err
 		}
 	}
@@ -129,6 +129,6 @@ func (s *Service) StartStream(ctx context.Context, caller Caller, in StreamInput
 	if err != nil {
 		return chat.Stream{}, false, err
 	}
-	out.Stream.Text = s.visible(out.Stream.Text)
+	out.Stream.Text = s.visible(caller.App, out.Stream.Text)
 	return out.Stream, out.Duplicate, nil
 }

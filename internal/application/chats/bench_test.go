@@ -26,7 +26,7 @@ func BenchmarkSend(b *testing.B) {
 		b.Run("search="+strconv.FormatBool(search), func(b *testing.B) {
 			ev := &events{f: &injector{}}
 			svc, err := chats.New(chats.Options{
-				Store: persistence.New(openDB(b), persistence.Indexed(search)), IDs: &ids{f: ev.f}, Events: ev,
+				Store: persistence.New(openDB(b), persistence.Indexed(search)), IDs: &ids{f: ev.f}, Events: ev, Apps: serving(),
 			})
 			if err != nil {
 				b.Fatal(err)

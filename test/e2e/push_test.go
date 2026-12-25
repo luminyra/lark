@@ -16,7 +16,6 @@ import (
 	targets "github.com/luminyra/lark/internal/adapter/ward"
 	memonats "github.com/luminyra/memo/nats"
 	"github.com/luminyra/trans/rpc"
-	wardsdk "github.com/luminyra/ward/sdk"
 )
 
 // tokens collects the tokens of the next n sends.
@@ -213,7 +212,7 @@ func TestWardEvents(t *testing.T) {
 	}
 
 	// Another replica has a warm cache but no JetStream consumer.
-	client, err := targets.Dial(wardsdk.ClientConfig{Address: e.ward.grpc.Addr, Insecure: true, SecretKeys: map[string]string{appID: secretKey}}, rpc.ClientOptions{}, time.Second)
+	client, err := targets.Dial(e.ward.grpc.Addr, true, rpc.ClientOptions{}, func(string) (string, error) { return secretKey, nil }, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

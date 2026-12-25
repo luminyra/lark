@@ -21,12 +21,14 @@ import (
 	adminv1 "github.com/luminyra/lark/api/gen/go/lark/admin/v1"
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/lark/internal/adapter/delivery"
+	"github.com/luminyra/lark/internal/adapter/live"
 	"github.com/luminyra/lark/internal/adapter/meter"
 	"github.com/luminyra/lark/internal/adapter/persistence"
 	"github.com/luminyra/lark/internal/adapter/persistence/migrations"
 	"github.com/luminyra/lark/internal/adapter/ward"
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/application/console"
+	"github.com/luminyra/lark/internal/application/settings"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/lark/internal/port/api"
 	"github.com/luminyra/lark/internal/port/rpc"
@@ -36,7 +38,8 @@ import (
 	"github.com/luminyra/obs/oteltrans"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/resil"
-	"github.com/luminyra/seal"
+	"github.com/luminyra/seal/pass"
+	"github.com/luminyra/seal/safe"
 	"github.com/luminyra/srv"
 	"github.com/luminyra/tick"
 	"github.com/luminyra/trans"
@@ -44,6 +47,7 @@ import (
 	"github.com/luminyra/trans/rpc/mw"
 	"github.com/luminyra/wake"
 	wardsdk "github.com/luminyra/ward/sdk"
+	"github.com/luminyra/ward/sdk/apps"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
@@ -99,7 +103,7 @@ func (s *Service) Run(ctx context.Context) error { return s.lifecycle.Run(ctx) }
 func registerService(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*Service, error) {
 		cfg, logger, db := c.Need[Config](), c.Need[*slog.Logger](), c.Need[*cask.DB]()
-		service := c.Need[*chats.Service]()
+		service, use := c.Need[*chats.Service](), c.Need[*live.Settings]()
 		life := cfg.Lifecycle
 		life.Logger = logger
 		announcer := c.Need[membership]().announcer
@@ -119,6 +123,9 @@ func registerService(c *ioc.Container) {
 		}
 
 		s.warnUnsigned()
+		if cfg.Ward.Address == "" {
+			logger.Warn("without ward.address, push tokens cannot be read and no push notification is sent")
+		}
 		addrs := map[string]func() net.Addr{}
 		if !cfg.Internal.Disabled {
 			internal := lifecycle.InternalServer(cfg.Internal.Addr, map[string]http.Handler{
@@ -157,6 +164,10 @@ func registerService(c *ioc.Container) {
 		}
 		lifecycle.Add(
 			srv.Hook("migrations", func(ctx context.Context) error { return db.Migrate(ctx, migrations.FS) }, nil),
+			srv.Hook("settings", func(ctx context.Context) error {
+				return loadSettings(ctx, c.Need[*persistence.Store]().Settings(), c.Need[*safe.Keyring](), use, logger)
+			}, nil),
+			srv.Worker("settings-watch", use.Run),
 			srv.Hook("ids", func(ctx context.Context) error { return ids.start(ctx, cfg.IDs.Node, db, logger) }, ids.stop),
 			srv.Serve("delivery", frames),
 			srv.Serve("push", pushes),
@@ -187,9 +198,6 @@ func registerService(c *ioc.Container) {
 			// first.
 			lifecycle.Add(srv.Serve("announce", announcer))
 		}
-		if words := c.Need[wordList](); words.Live != nil {
-			lifecycle.Add(srv.Worker("filter", words.Run))
-		}
 		started := c.Need[Options]().Started
 		lifecycle.Add(srv.Hook("started", func(context.Context) error {
 			bound := map[string]net.Addr{}
@@ -199,7 +207,7 @@ func registerService(c *ioc.Container) {
 					logger.Info("listening", slog.String("listener", name), slog.String("address", a.String()))
 				}
 			}
-			logger.Info("serving", slog.Any("apps", cfg.AppIDs()), slog.String("subject", cfg.NATS.RPCPrefix+"."+cfg.NATS.Subject))
+			logger.Info("serving", slog.Any("apps", use.On()), slog.String("subject", cfg.NATS.RPCPrefix+"."+cfg.NATS.Subject))
 			if started != nil {
 				started(bound)
 			}
@@ -224,19 +232,12 @@ func newAPI(c *ioc.Container, transport string) *api.API {
 // when lark has an identity.
 func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	cfg, logger := c.Need[Config](), c.Need[*slog.Logger]()
-	auth := rpc.Auth{Apps: cfg.AppIDs(), Verifier: c.Need[*wardsdk.Verifier]()}
-	if keys := cfg.AdminKeys(); len(keys) > 0 {
-		admins, err := seal.NewAPIKeyVerifier(seal.APIKeyConfig{Prefix: rpc.AdminKeyPrefix, Bearer: true, CacheTTL: -1, Store: seal.StaticAPIKeys(keys...)})
-		if err != nil {
-			return nil, err
-		}
-		auth.Admins = admins
-	}
+	auth := rpc.Auth{Apps: c.Need[*live.Settings](), Verifier: c.Need[*apps.Verifier]()}
 	var operators *rpc.Operators
 	var httpMiddleware []func(http.Handler) http.Handler
 	crossOrigin := http.NewCrossOriginProtection()
 	if k := cfg.Console; k.App != "" {
-		operators = &rpc.Operators{Verifier: c.Need[consoleVerifier]().Verifier, AdminRoles: k.AdminRoles, ViewerRoles: k.ViewerRoles}
+		operators = &rpc.Operators{Verifier: c.Need[consoleVerifier]().Verifier, AdminRoles: k.AdminRoles, SettingsRoles: k.SettingsRoles, ViewerRoles: k.ViewerRoles}
 		if len(k.CORSOrigins) > 0 {
 			httpMiddleware = append(httpMiddleware, consoleCORS(k.CORSOrigins))
 		}
@@ -267,7 +268,9 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		return nil, err
 	}
 	if operators != nil {
-		if err := adminv1.RegisterAdminServiceTrans(server.Gateway(), &rpc.ConsoleServer{Console: c.Need[*console.Service](), Chats: c.Need[*chats.Service]()}); err != nil {
+		if err := adminv1.RegisterAdminServiceTrans(server.Gateway(), &rpc.ConsoleServer{
+			Console: c.Need[*console.Service](), Chats: c.Need[*chats.Service](), Settings: c.Need[*settings.Service](), Live: c.Need[*live.Settings](),
+		}); err != nil {
 			return nil, err
 		}
 	}
@@ -280,7 +283,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 // else of lark's.
 func consoleCORS(origins []string) func(http.Handler) http.Handler {
 	cors := trans.CORS(trans.CORSConfig{
-		AllowedOrigins: origins, AllowedMethods: []string{http.MethodGet, http.MethodPost},
+		AllowedOrigins: origins, AllowedMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete},
 		AllowedHeaders: []string{"Authorization", "Content-Type"}, MaxAge: time.Hour,
 	})
 	return func(next http.Handler) http.Handler {
@@ -307,14 +310,26 @@ func newResponder(c *ioc.Container) (*dove.Responder, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &socket.Handler{API: newAPI(c, "socket"), Apps: cfg.AppIDs()}
+	h := &socket.Handler{API: newAPI(c, "socket"), Apps: c.Need[*live.Settings]()}
 	if len(cfg.Auth.GatewaySecrets) > 0 {
-		h.Gateway = c.Need[*wardsdk.Verifier]()
+		h.Gateway = signedIdentity{c.Need[*apps.Verifier]()}
 	}
 	return dove.NewResponder(calls, h.Reply, dove.ResponderConfig{
 		Concurrency: cfg.NATS.Concurrency, Middleware: []dove.Middleware{oteldove.ResponderMiddleware(c.Need[*telemetry.Instruments]())},
 		Logger: c.Need[*slog.Logger](),
 	}), nil
+}
+
+// signedIdentity reads the identities that a gateway signed for the apps that
+// are served now.
+type signedIdentity struct{ *apps.Verifier }
+
+func (v signedIdentity) ReadIdentity(c pass.Carrier) (wardsdk.Identity, error) {
+	now, err := v.Current()
+	if err != nil {
+		return wardsdk.Identity{}, err
+	}
+	return now.ReadIdentity(c)
 }
 
 // newRelays relays committed frames to the devices, and staged
@@ -324,7 +339,7 @@ func newResponder(c *ioc.Container) (*dove.Responder, error) {
 func newRelays(c *ioc.Container) (frames, pushes *outbox.Relay) {
 	cfg, logger, db := c.Need[Config](), c.Need[*slog.Logger](), c.Need[*cask.DB]()
 	metrics, retries := c.Need[*meter.Metrics](), c.Need[*otelresil.Metrics]()
-	store, targets := c.Need[*persistence.Store](), c.Need[*ward.Targets]()
+	store, targets, use := c.Need[*persistence.Store](), c.Need[*ward.Targets](), c.Need[*live.Settings]()
 	frameBox, pushBox := c.Need[frameOutbox](), c.Need[pushOutbox]()
 	pushPublisher := pushBox.TxPublisher(db.TxOf)
 	stagePush := func(ctx context.Context, msg dove.Message) error {
@@ -341,9 +356,9 @@ func newRelays(c *ioc.Container) (frames, pushes *outbox.Relay) {
 		Retry: retries.Retry("delivery", resil.Retry{Delay: 100 * time.Millisecond, MaxDelay: 5 * time.Second}), Claimer: frameBox.Claimer(), Logger: logger,
 	})
 	pushes = pushBox.Relay(&delivery.Push{
-		Store: store, Targets: targets, Ward: c.Need[*ward.Client](), Senders: c.Need[senders](), Stage: stagePush,
+		Store: store, Targets: targets, Ward: c.Need[*ward.Client](), Senders: c.Need[delivery.Senders](), Stage: stagePush,
 		Machines:     chat.Machines(cfg.Users.MachinePrefixes),
-		HidePreviews: cfg.Push.HidePreviews, Texts: cfg.Push.Texts, TTL: cfg.Push.TTL, MaxAttempts: cfg.Push.MaxAttempts,
+		HidePreviews: func(app string) bool { return use.App(app).HidePreviews }, Texts: cfg.Push.Texts, TTL: cfg.Push.TTL, MaxAttempts: cfg.Push.MaxAttempts,
 		Metrics: metrics, Logger: logger,
 	}, outbox.RelayConfig{
 		Interval: cfg.Push.Interval, BatchSize: cfg.Push.BatchSize, Concurrency: cfg.Push.Concurrency, Retention: cfg.Push.Retention,

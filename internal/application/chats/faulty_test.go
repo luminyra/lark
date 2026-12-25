@@ -513,9 +513,9 @@ func (s faultyStore) ForgetReports(ctx context.Context, app, user string) error 
 	return s.next.ForgetReports(ctx, app, user)
 }
 
-func (s faultyStore) DeleteReportCopiesBefore(ctx context.Context, t time.Time) (int64, error) {
+func (s faultyStore) DeleteReportCopiesBefore(ctx context.Context, app string, t time.Time) (int64, error) {
 	if err := s.f.fail(); err != nil {
 		return 0, err
 	}
-	return s.next.DeleteReportCopiesBefore(ctx, t)
+	return s.next.DeleteReportCopiesBefore(ctx, app, t)
 }

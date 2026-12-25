@@ -25,7 +25,7 @@ type DirectAccessState struct {
 }
 
 func (s *Service) accessState(app string, d *chat.DirectAccess) DirectAccessState {
-	mode := s.policy(app).DirectAccess
+	mode := s.app(app).DirectAccess
 	return DirectAccessState{Mode: mode, Decision: d, Allowed: mode.Permits(d)}
 }
 

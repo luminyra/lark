@@ -49,11 +49,12 @@ type reportMessagesHandler struct{ s *Service }
 // prepare checks that the app has reports and the kind, and puts the
 // messages in order, each once.
 func (h reportMessagesHandler) prepare(c ReportMessages) (ReportMessages, error) {
-	if !h.s.policy(c.App).Reports {
+	rules := h.s.app(c.App).Reports
+	if !rules.Enabled {
 		return c, chat.ErrReportsOff
 	}
-	if !slices.Contains(h.s.o.Reports.Kinds, c.Kind) {
-		return c, chat.Invalid("kind", "kind must be one of "+strings.Join(h.s.o.Reports.Kinds, ", "))
+	if !slices.Contains(rules.Kinds, c.Kind) {
+		return c, chat.Invalid("kind", "kind must be one of "+strings.Join(rules.Kinds, ", "))
 	}
 	c.Seqs, c.Note = slices.Compact(slices.Sorted(slices.Values(c.Seqs))), strings.TrimSpace(c.Note)
 	return c, nil

@@ -40,6 +40,6 @@ func (h abortStreamHandler) Handle(ctx context.Context, in AbortStream) (chat.St
 // its text as the members see it.
 func (s *Service) AbortStream(ctx context.Context, caller Caller, id, stream int64) (chat.Stream, error) {
 	st, err := s.cmd.abortStream.Handle(ctx, AbortStream{caller, id, stream})
-	st.Text = s.visible(st.Text)
+	st.Text = s.visible(caller.App, st.Text)
 	return st, err
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/luminyra/dove/outbox"
 	"github.com/luminyra/ioc"
 	"github.com/luminyra/lark/internal/adapter/delivery"
+	"github.com/luminyra/lark/internal/adapter/live"
 	"github.com/luminyra/lark/internal/adapter/meter"
 	"github.com/luminyra/lark/internal/adapter/persistence"
 	"github.com/luminyra/lark/internal/adapter/ward"
@@ -31,6 +32,7 @@ import (
 	"github.com/luminyra/srv"
 	"github.com/luminyra/wake"
 	wardsdk "github.com/luminyra/ward/sdk"
+	"github.com/luminyra/ward/sdk/apps"
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"go.opentelemetry.io/otel/metric"
@@ -127,9 +129,6 @@ type (
 	eventOutbox struct{ *outbox.Outbox }
 )
 
-// senders are the push providers of each app.
-type senders map[string]delivery.Sender
-
 func registerAdapters(c *ioc.Container) {
 	c.Provide(func(c *ioc.Container) (*telemetry.Instruments, error) {
 		cfg, o := c.Need[Config](), c.Need[Options]()
@@ -212,13 +211,14 @@ func registerAdapters(c *ioc.Container) {
 
 	// ward: its keys and gateway secrets check callers, and its gRPC API
 	// holds the push tokens, read with the apps' secret keys and cached.
-	c.Provide(func(c *ioc.Container) (*wardsdk.Verifier, error) {
-		cfg := c.Need[Config]()
-		v, err := wardsdk.NewVerifier(verifierConfig(cfg, c.Need[membership]().identity))
-		if err != nil {
+	c.Provide(func(c *ioc.Container) (*apps.Verifier, error) {
+		vc := verifierConfig(c.Need[Config](), c.Need[membership]().identity)
+		// What is wrong with it shows at the start, not at the first app.
+		vc.Apps = []string{"-"}
+		if _, err := wardsdk.NewVerifier(vc); err != nil {
 			return nil, srv.UsageError(fmt.Errorf("auth: %w", err))
 		}
-		return v, nil
+		return &apps.Verifier{Apps: c.Need[*live.Settings]().On, Config: vc}, nil
 	})
 	c.Provide(func(c *ioc.Container) (consoleVerifier, error) {
 		cfg := c.Need[Config]()
@@ -256,7 +256,7 @@ func registerAdapters(c *ioc.Container) {
 			Name: "ward", Discoverer: c.Need[membership]().discoverer, Timeout: cfg.Ward.Timeout, Metrics: c.Need[*otelresil.Metrics](),
 			Identity: c.Need[membership]().identity,
 		})
-		client, err := ward.Dial(wardsdk.ClientConfig{Address: cfg.Ward.Address, SecretKeys: cfg.SecretKeys(), Insecure: cfg.Ward.Insecure}, opts, cfg.Ward.Timeout)
+		client, err := ward.Dial(cfg.Ward.Address, cfg.Ward.Insecure, opts, c.Need[*live.Settings]().WardKey, cfg.Ward.Timeout)
 		if err != nil {
 			return nil, fmt.Errorf("ward: %w", err)
 		}
@@ -278,19 +278,13 @@ func registerAdapters(c *ioc.Container) {
 		}
 		return targets, nil
 	})
-	c.Provide(func(c *ioc.Container) (senders, error) {
-		if s := c.Need[Options]().Senders; s != nil {
-			return s, nil
-		}
-		return newSenders(c.Need[Config]().Apps)
-	})
 }
 
 // consoleVerifier checks the access tokens of the console's app, and takes no
 // gateway's word for who is calling.
 type consoleVerifier struct{ *wardsdk.Verifier }
 
-// verifierConfig is what ward's verifier takes of cfg. Without jwks_url, the
+// verifierConfig is what ward's verifier takes of cfg, but for the apps. Without jwks_url, the
 // keys come from <issuer>/.well-known/jwks.json; with it, from jwks_url. With
 // an identity they come from ward itself, over mutual TLS.
 func verifierConfig(cfg Config, id *workload.Identity) wardsdk.VerifierConfig {
@@ -299,25 +293,9 @@ func verifierConfig(cfg Config, id *workload.Identity) wardsdk.VerifierConfig {
 		jwks.Client = id.HTTPClient("ward")
 	}
 	return wardsdk.VerifierConfig{
-		Issuer: cfg.Auth.Issuer, Apps: cfg.AppIDs(), JWKSURL: cfg.Auth.JWKSURL, JWKS: jwks, Leeway: cfg.Auth.Leeway,
+		Issuer: cfg.Auth.Issuer, JWKSURL: cfg.Auth.JWKSURL, JWKS: jwks, Leeway: cfg.Auth.Leeway,
 		GatewaySecrets: cfg.Auth.GatewaySecrets,
 	}
-}
-
-// newSenders returns a beam router per app with push providers.
-func newSenders(apps []App) (senders, error) {
-	out := senders{}
-	for _, a := range apps {
-		if !a.Push.Configured() {
-			continue
-		}
-		router, err := a.Push.Router()
-		if err != nil {
-			return nil, fmt.Errorf("app %s: %w", a.ID, err)
-		}
-		out[a.ID] = router
-	}
-	return out, nil
 }
 
 // connect opens the NATS connection, which connects in the background, also

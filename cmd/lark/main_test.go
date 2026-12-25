@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"flag"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +25,7 @@ func TestVersion(t *testing.T) {
 func TestCheck(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lark.toml")
 	config := `
-apps = [{ id = "app-1" }]
+secrets = { key = "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=" }
 auth = { issuer = "https://ward.test" }
 database = { url = "postgres://lark@localhost/lark" }
 `
@@ -31,7 +33,7 @@ database = { url = "postgres://lark@localhost/lark" }
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := run(context.Background(), []string{"check", "-config", path}, &out, lookup); err != nil || !strings.Contains(out.String(), "configuration ok: 1 apps") {
+	if err := run(context.Background(), []string{"check", "-config", path}, &out, lookup); err != nil || !strings.Contains(out.String(), "configuration ok") {
 		t.Fatalf("check: %q, %v", out.String(), err)
 	}
 	if err := run(context.Background(), []string{"check", "-h"}, &out, lookup); !errors.Is(err, flag.ErrHelp) {
@@ -45,19 +47,20 @@ database = { url = "postgres://lark@localhost/lark" }
 	}
 }
 
-func TestAdminKey(t *testing.T) {
+func TestKeygen(t *testing.T) {
 	var out bytes.Buffer
-	if err := run(context.Background(), []string{"admin-key", "-name", "contacts"}, &out, lookup); err != nil {
+	if err := run(context.Background(), []string{"keygen"}, &out, lookup); err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Split(out.String(), "\n")
-	if len(lines) < 5 || !strings.HasPrefix(lines[1], "lark_") || !strings.Contains(lines[4], `name = "contacts"`) {
-		t.Fatalf("admin-key printed %q", out.String())
+	if key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(out.String())); err != nil || len(key) != 32 {
+		t.Fatalf("keygen printed %d bytes, %v", len(key), err)
 	}
-	if err := run(context.Background(), []string{"admin-key"}, &out, lookup); err == nil {
-		t.Fatal("a key without a name")
-	}
-	if err := run(context.Background(), []string{"admin-key", "-bogus"}, &out, lookup); err == nil {
-		t.Fatal("an unknown flag")
+}
+
+func TestUsage(t *testing.T) {
+	for _, args := range [][]string{{"import"}, {"import", "-yes"}, {"import", filepath.Join(t.TempDir(), "none.toml")}, {"user"}, {"user", "delete"}} {
+		if err := run(context.Background(), args, io.Discard, lookup); err == nil {
+			t.Errorf("%v passed", args)
+		}
 	}
 }

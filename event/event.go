@@ -326,7 +326,7 @@ type ReportData struct {
 	Conversation
 	// ReportID is the report's snowflake.
 	ReportID int64 `json:"reportId,string"`
-	// Kind is what the reporter chose of the kinds in lark's configuration,
+	// Kind is what the reporter chose of the app's kinds of report,
 	// such as spam.
 	Kind string `json:"kind"`
 	// ReporterID reported the messages, and is empty once ward deleted them.

@@ -20,7 +20,7 @@ func (s *Service) speakable(ctx context.Context, c chat.Conversation, m chat.Mem
 // checkMentions refuses, with StrictMentions, mentions of anyone who is not
 // a member of the conversation.
 func (s *Service) checkMentions(ctx context.Context, c chat.Conversation, mentions []string) error {
-	if !s.o.StrictMentions || len(mentions) == 0 {
+	if !s.app(c.App).StrictMentions || len(mentions) == 0 {
 		return nil
 	}
 	n, err := s.o.Store.CountMembers(ctx, c.ID, mentions)

@@ -105,7 +105,7 @@ func (h reactHandler) add(ctx context.Context, c chat.Conversation, m chat.Membe
 			return err
 		}
 	}
-	if err := s.o.Reactions.Check(on, emoji); err != nil {
+	if err := s.app(c.App).Reactions.Check(on, emoji); err != nil {
 		return err
 	}
 	return s.o.Store.InsertReaction(ctx, chat.Reaction{ConversationID: c.ID, Seq: target.Seq, UserID: m.UserID, Emoji: emoji, At: now})
@@ -121,9 +121,9 @@ func (s *Service) reactionsTo(ctx context.Context, user string, m chat.Message) 
 }
 
 // addReactions gives each of messages that members may react to its
-// reactions, as user sees them.
-func (s *Service) addReactions(ctx context.Context, user string, messages []chat.Message) error {
-	if !s.o.Reactions.Enabled {
+// reactions, as the caller sees them.
+func (s *Service) addReactions(ctx context.Context, caller Caller, messages []chat.Message) error {
+	if !s.app(caller.App).Reactions.Enabled {
 		return nil
 	}
 	var at []int
@@ -136,7 +136,7 @@ func (s *Service) addReactions(ctx context.Context, user string, messages []chat
 	if len(ask) == 0 {
 		return nil
 	}
-	counts, err := s.o.Store.ReactionCounts(ctx, user, ask)
+	counts, err := s.o.Store.ReactionCounts(ctx, caller.User, ask)
 	if err != nil {
 		return err
 	}
@@ -148,7 +148,7 @@ func (s *Service) addReactions(ctx context.Context, user string, messages []chat
 
 // AddReaction runs a React command that adds.
 func (s *Service) AddReaction(ctx context.Context, caller Caller, id, seq int64, emoji string) (Reacted, error) {
-	if !s.o.Reactions.Enabled {
+	if !s.app(caller.App).Reactions.Enabled {
 		return Reacted{}, chat.ErrReactionsOff
 	}
 	return s.cmd.addReaction.Handle(ctx, React{Caller: caller, ConversationID: id, Seq: seq, Emoji: emoji})
@@ -156,7 +156,7 @@ func (s *Service) AddReaction(ctx context.Context, caller Caller, id, seq int64,
 
 // RemoveReaction runs a React command that removes.
 func (s *Service) RemoveReaction(ctx context.Context, caller Caller, id, seq int64, emoji string) (Reacted, error) {
-	if !s.o.Reactions.Enabled {
+	if !s.app(caller.App).Reactions.Enabled {
 		return Reacted{}, chat.ErrReactionsOff
 	}
 	return s.cmd.removeReaction.Handle(ctx, React{Caller: caller, ConversationID: id, Seq: seq, Emoji: emoji, Remove: true})
@@ -178,7 +178,7 @@ type reactionPosition struct {
 // one that token names, and the token of the next page, or "" after the
 // last. A recalled message has none.
 func (s *Service) ListReactions(ctx context.Context, caller Caller, id, seq int64, emoji string, size int, token string) ([]chat.Reaction, string, error) {
-	if !s.o.Reactions.Enabled {
+	if !s.app(caller.App).Reactions.Enabled {
 		return nil, "", chat.ErrReactionsOff
 	}
 	if err := checkTarget(id, seq); err != nil {

@@ -50,7 +50,7 @@ func atWard(t *testing.T, from, url, more string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := regexp.MustCompile(`(?m)^jwks_url = .*$`).ReplaceAllLiteralString(string(raw), `jwks_url = "`+url+`/.well-known/jwks.json"`)
+	text := regexp.MustCompile(`jwks_url = "[^"]*"`).ReplaceAllLiteralString(string(raw), `jwks_url = "`+url+`/.well-known/jwks.json"`)
 	path := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(path, []byte(text+more), 0o600); err != nil {
 		t.Fatal(err)

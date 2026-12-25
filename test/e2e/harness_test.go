@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -24,11 +25,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/luminyra/beam"
 	"github.com/luminyra/cask/casktest"
+	"github.com/luminyra/codec/toml"
 	"github.com/luminyra/dove"
 	dovenats "github.com/luminyra/dove/nats"
 	"github.com/luminyra/errs"
@@ -42,6 +45,7 @@ import (
 	pier "github.com/luminyra/pier/api"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/seal/pass"
+	"github.com/luminyra/seal/safe"
 	"github.com/luminyra/seal/workload"
 	wardevent "github.com/luminyra/ward/event"
 	"github.com/nats-io/nats-server/v2/server"
@@ -103,6 +107,34 @@ type ward struct {
 	signer *seal.Signer
 	server *httptest.Server
 	grpc   *wardtest.Server
+	down   atomic.Bool // answers nothing about apps.
+}
+
+// apps are the names of ward's apps, by ID. sk_<app> is a secret key of each.
+var apps = map[string]string{appID: "Chat", "app-2": "", "app-3": "Third", consoleApp: "Console"}
+
+// serveApps serves what lark asks about apps over HTTP: their names, and whether
+// a secret key is one of an app's.
+func (w *ward) serveApps(mux *http.ServeMux) {
+	mux.HandleFunc("GET /oauth2/apps", func(rw http.ResponseWriter, r *http.Request) {
+		if w.down.Load() {
+			http.Error(rw, "down", http.StatusBadGateway)
+			return
+		}
+		found := []map[string]string{}
+		for _, id := range r.URL.Query()["app_id"] {
+			if name, ok := apps[id]; ok {
+				found = append(found, map[string]string{"app_id": id, "name": name, "icon_url": "https://ward.test/" + id + "/128.png"})
+			}
+		}
+		_ = json.NewEncoder(rw).Encode(map[string]any{"apps": found})
+	})
+	mux.HandleFunc("POST /oauth2/revoke", func(rw http.ResponseWriter, r *http.Request) {
+		if app := r.PostFormValue("client_id"); r.PostFormValue("client_secret") != "sk_"+app {
+			rw.WriteHeader(http.StatusUnauthorized)
+			_, _ = rw.Write([]byte(`{"error":"invalid_client"}`))
+		}
+	})
 }
 
 const secretKey = "sk_test"
@@ -126,9 +158,10 @@ func startWard(t testing.TB, id *workload.Identity) *ward {
 	if id != nil {
 		opts = append(opts, grpc.Creds(credentials.NewTLS(id.ServerTLS())))
 	}
-	w := &ward{t: t, signer: signer, grpc: wardtest.Start(t, map[string]string{secretKey: appID}, opts...)}
+	w := &ward{t: t, signer: signer, grpc: wardtest.Start(t, map[string]string{secretKey: appID, "sk_app-3": "app-3"}, opts...)}
 	mux := http.NewServeMux()
 	mux.Handle("GET /.well-known/jwks.json", ring.Handler(time.Minute))
+	w.serveApps(mux)
 	w.server = httptest.NewUnstartedServer(mux)
 	if id != nil {
 		w.server.TLS = id.ServerTLS()
@@ -208,6 +241,11 @@ func (p *pusher) Send(_ context.Context, n beam.Notification, targets ...beam.Ta
 	return results
 }
 
+// senders are the push services of apps, by ID.
+type senders map[string]delivery.Sender
+
+func (s senders) Sender(app string) delivery.Sender { return s[app] }
+
 // next waits for the next send.
 func (p *pusher) next(t testing.TB) sent {
 	t.Helper()
@@ -244,9 +282,12 @@ type env struct {
 	// viaGateway makes api calls as quay forwards them.
 	viaGateway bool
 	js         jetstream.JetStream
+	db         *sql.DB
 	log        *logBuffer
 	words      string
 	config     string // the path of the configuration
+	// realPush sends with the push services of the settings, and not to push.
+	realPush bool
 	// adminKeys are the admin keys of app-1 and app-2, by app.
 	adminKeys map[string]string
 	// as is the service whose certificate admin and api call with, nil for
@@ -275,6 +316,10 @@ type settings struct {
 	deliveryInterval string
 	// way, when set, is how lark reaches NATS. It may be cut.
 	way *relay
+	// realPush sends with the push services of the settings, and pushNetworks
+	// is push.allow_networks.
+	realPush     bool
+	pushNetworks string
 	// ward is ward's identity, with which it then serves mutual TLS.
 	ward *workload.Identity
 }
@@ -302,7 +347,7 @@ func start(t testing.TB, s settings) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, ward: startWard(t, s.ward), push: newPusher(), secret: hail.NewSecret(), gateway: gateway, log: &logBuffer{}}
+	e := &env{t: t, ward: startWard(t, s.ward), push: newPusher(), secret: hail.NewSecret(), gateway: gateway, log: &logBuffer{}, realPush: s.realPush}
 	nc, err := natsgo.Connect(natsURL)
 	if err != nil {
 		t.Fatal(err)
@@ -336,7 +381,12 @@ func start(t testing.TB, s settings) *env {
 		s.way.to = strings.TrimPrefix(natsURL, "nats://")
 		larkNATS = "nats://" + s.way.addr
 	}
-	config := fmt.Sprintf(`
+	databaseURL := casktest.URL(t, "LARK_TEST_DATABASE_URL")
+	if e.db, err = sql.Open("pgx", databaseURL); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.db.Close() })
+	old := fmt.Sprintf(`
 [[apps]]
 id = "%[1]s"
 secret_key = "%[2]s"
@@ -384,6 +434,7 @@ interval = "%[23]s"
 
 [push]
 interval = "500ms"
+allow_networks = [%[24]s]
 
 [groups]
 max_members = %[18]d
@@ -419,27 +470,86 @@ level = "debug"
 
 [lifecycle]
 shutdown_timeout = "10s"
-`, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, casktest.URL(t, "LARK_TEST_DATABASE_URL"), larkNATS, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
-		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers, s.messages, s.users, s.limits, s.ward == nil, cmp.Or(s.deliveryInterval, "1m")) + strings.ReplaceAll(s.extra, "{ward}", e.ward.server.URL)
-	path := filepath.Join(dir, "lark.toml")
-	e.config = path
-	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
+`, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, databaseURL, larkNATS, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
+		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers, s.messages, s.users, s.limits, s.ward == nil, cmp.Or(s.deliveryInterval, "1m"), s.pushNetworks) + strings.ReplaceAll(s.extra, "{ward}", e.ward.server.URL)
+	// The apps go into the database as an operator with a lark from before
+	// would move them, and the rest is its configuration.
+	path := filepath.Join(dir, "old.toml")
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	e.config = filepath.Join(dir, "lark.toml")
+	if err := os.WriteFile(e.config, withoutApps(t, old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := lark.Import(t.Context(), []string{path, "-yes", "-config", e.config}, e.options(), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	e.addrs = e.run()
 
+	// Wait for the shared user, machine and session consumers before publishing.
+	if s.way == nil {
+		eventually(t, "ward's events consumed", e.hearsWard)
+	}
+	if e.exchange, err = dovenats.NewExchange(dovenats.ExchangeConfig{Conn: nc, Prefix: "im.rpc"}); err != nil {
+		t.Fatal(err)
+	}
+	e.startNode()
+	return e
+}
+
+// withoutApps returns an old configuration as it is once its apps have moved to
+// the database, with a key for their secrets.
+func withoutApps(t testing.TB, old string) []byte {
+	t.Helper()
+	var all map[string]any
+	if err := toml.Unmarshal([]byte(old), &all); err != nil {
+		t.Fatal(err)
+	}
+	for _, moved := range []string{"apps", "reactions", "reports", "filter"} {
+		delete(all, moved)
+	}
+	for section, names := range map[string][]string{
+		"groups":   {"max_members", "members_can_add", "members_can_mention_all", "read_receipts"},
+		"messages": {"recall_window", "edit_window", "moderators_recall", "strict_mentions"}, "push": {"hide_previews"},
+	} {
+		if table, ok := all[section].(map[string]any); ok {
+			for _, name := range names {
+				delete(table, name)
+			}
+		}
+	}
+	all["secrets"] = map[string]any{"key": safe.GenerateKey()}
+	config, err := toml.Marshal(all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return config
+}
+
+func (e *env) options() lark.Options {
+	return lark.Options{
+		Version: "test", Log: e.log,
+		Lookup: func(string) (string, bool) { return "", false },
+	}
+}
+
+// run serves e.config until the test ends, and returns where.
+func (e *env) run() map[string]net.Addr {
+	t := e.t
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	started := make(chan map[string]net.Addr, 1)
 	done := make(chan error, 1)
-	go func() {
-		done <- lark.Run(ctx, []string{"-config", path}, lark.Options{
-			Version: "test", Log: e.log,
-			Lookup:  func(string) (string, bool) { return "", false },
-			Started: func(a map[string]net.Addr) { started <- a },
-			Senders: map[string]delivery.Sender{appID: e.push},
-		})
-	}()
+	o := e.options()
+	o.Started = func(a map[string]net.Addr) { started <- a }
+	if !e.realPush {
+		o.Senders = senders{appID: e.push}
+	}
+	go func() { done <- lark.Run(ctx, []string{"-config", e.config}, o) }()
+	var addrs map[string]net.Addr
 	select {
-	case e.addrs = <-started:
+	case addrs = <-started:
 	case err := <-done:
 		cancel()
 		t.Fatalf("lark did not start: %v\n%s", err, e.log)
@@ -464,16 +574,7 @@ shutdown_timeout = "10s"
 			t.Log(e.log)
 		}
 	})
-
-	// Wait for the shared user, machine and session consumers before publishing.
-	if s.way == nil {
-		eventually(t, "ward's events consumed", e.hearsWard)
-	}
-	if e.exchange, err = dovenats.NewExchange(dovenats.ExchangeConfig{Conn: nc, Prefix: "im.rpc"}); err != nil {
-		t.Fatal(err)
-	}
-	e.startNode()
-	return e
+	return addrs
 }
 
 // hearsWard reports whether lark consumes ward's user and session events.

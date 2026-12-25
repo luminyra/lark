@@ -4,23 +4,20 @@ package lark
 
 import (
 	"cmp"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net"
 	"net/netip"
 	"net/url"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 	"unicode"
 
-	"github.com/luminyra/beam/platforms"
 	"github.com/luminyra/cask"
 	"github.com/luminyra/codec/toml"
 	"github.com/luminyra/conf"
@@ -29,15 +26,12 @@ import (
 	dovenats "github.com/luminyra/dove/nats"
 	"github.com/luminyra/hail"
 	"github.com/luminyra/lark/internal/adapter/delivery"
-	"github.com/luminyra/lark/internal/adapter/filter"
-	"github.com/luminyra/lark/internal/application/chats"
-	"github.com/luminyra/lark/internal/application/console"
-	"github.com/luminyra/lark/internal/domain/chat"
-	"github.com/luminyra/lark/internal/port/rpc"
+	"github.com/luminyra/lark/internal/application/settings"
 	"github.com/luminyra/obs/telemetry"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/seal/box"
 	"github.com/luminyra/seal/pass"
+	"github.com/luminyra/seal/safe"
 	"github.com/luminyra/seal/workload"
 	"github.com/luminyra/silo"
 	"github.com/luminyra/sl"
@@ -48,11 +42,13 @@ import (
 // Config is the whole configuration. lark reloads it while it runs, but only
 // the webhook secrets under ward.webhook take effect at once; a change to any
 // other setting, tagged reload:"restart", is logged and waits for the next
-// start. The word lists reload on their own, as filter.reload says.
+// start.
+//
+// The apps that lark serves are not here: their rules, keys, push services and
+// word lists are in the database, where operators change them while lark runs.
 type Config struct {
-	// Apps are the ward apps lark serves. Each has its own users and
-	// conversations.
-	Apps     []App           `toml:"apps" reload:"restart"`
+	// Secrets are the keys that seal what lark keeps of others' secrets.
+	Secrets  safe.Config     `toml:"secrets" env:"SECRETS" reload:"restart"`
 	Auth     Auth            `toml:"auth" env:"AUTH" reload:"restart"`
 	Ward     Ward            `toml:"ward" env:"WARD"`
 	Database cask.PoolConfig `toml:"database" env:"DATABASE" reload:"restart"`
@@ -71,14 +67,8 @@ type Config struct {
 	Streams Streams `toml:"streams" env:"STREAMS" reload:"restart"`
 	// Search finds messages by their words.
 	Search Search `toml:"search" env:"SEARCH" reload:"restart"`
-	// Reactions are the emoji that members put on messages.
-	Reactions Reactions `toml:"reactions" env:"REACTIONS" reload:"restart"`
-	// Reports are what members report of others to the operators, in the
-	// apps that have them on.
-	Reports Reports `toml:"reports" env:"REPORTS" reload:"restart"`
 	// Console serves the API of lark's web console to its operators.
 	Console Console `toml:"console" env:"CONSOLE" reload:"restart"`
-	Filter  Filter  `toml:"filter" env:"FILTER" reload:"restart"`
 	Limits  Limits  `toml:"limits" env:"LIMITS" reload:"restart"`
 	Uploads Uploads `toml:"uploads" env:"UPLOADS" reload:"restart"`
 	// Storage is the bucket of attachments. Without it, uploads are off.
@@ -97,61 +87,16 @@ type Config struct {
 	Identity workload.Config `toml:"identity" env:"IDENTITY" reload:"restart"`
 }
 
-// App is a ward app that lark serves.
-type App struct {
-	// ID is the app's ID, the aud of its access tokens.
-	ID string `toml:"id"`
-	// Name is what the console calls the app. Empty is its ID.
-	Name string `toml:"name"`
-	// SecretKey is one of the app's ward secret keys (sk_...), with which
-	// lark reads push tokens over ward's gRPC API.
-	SecretKey string `toml:"secret_key" secret:"true"`
-	// Push sends the app's push notifications. Each provider is optional;
-	// tokens of a provider that is not set get none.
-	Push platforms.Config `toml:"push"`
-	// DirectAccess is open, where pairs of users talk directly unless the
-	// app's backend denies them, or restricted, where they talk only once
-	// it allows them, with AdminService.SetDirectAccess. Empty is open.
-	DirectAccess string `toml:"direct_access"`
-	// DirectReadReceipts tells the other user of a direct conversation how
-	// far one read. Unset is on.
-	DirectReadReceipts *bool `toml:"direct_read_receipts"`
-	// GroupAdditions is open, where owners, admins and, with
-	// groups.members_can_add, members add members, or admin, where only
-	// the app's backend adds them, with AdminService.AddMembers, and users
-	// create groups without members. Empty is open.
-	GroupAdditions string `toml:"group_additions"`
-	// Reports lets the app's users report messages to the operators, who
-	// read them in the console, so console.app must be set. A report keeps a
-	// copy of the messages it is of.
-	Reports bool `toml:"reports"`
-	// AdminKeys are the keys of the app's trusted backends, which call
-	// AdminService. lark admin-key makes one. None leaves the app without
-	// an admin.
-	AdminKeys []AdminKey `toml:"admin_keys"`
-}
+// Scheme begins the secrets that lark sealed.
+const Scheme = "lenc1"
 
-// AdminKey is the record of an admin key: its ID and the SHA-256 hash of
-// the whole key, as lark admin-key prints them. The key itself is not
-// kept.
-type AdminKey struct {
-	// Name says whose key it is, for logs.
-	Name string `toml:"name"`
-	ID   string `toml:"id"`
-	// Hash is the hex SHA-256 of the key.
-	Hash string `toml:"hash" secret:"true"`
-}
-
-// Policy returns the rules of the app for the use cases.
-func (a App) Policy() chats.AppPolicy {
-	p := chats.AppPolicy{AdminAdditions: a.GroupAdditions == "admin", Reports: a.Reports}
-	if a.DirectAccess == "restricted" {
-		p.DirectAccess = chat.AccessRestricted
+// keyring returns the keys of Secrets, for lark's secrets alone.
+func (c *Config) keyring() (*safe.Keyring, error) {
+	ring, err := c.Secrets.Keyring()
+	if err != nil {
+		return nil, fmt.Errorf("secrets.%w", err)
 	}
-	if a.DirectReadReceipts != nil && !*a.DirectReadReceipts {
-		p.NoDirectReceipts = true
-	}
-	return p
+	return ring.WithScheme(Scheme), nil
 }
 
 // Auth says who may call lark: users with ward's access tokens, and the
@@ -177,7 +122,8 @@ type Auth struct {
 // Ward is where lark reads push tokens and hears of users and sessions.
 type Ward struct {
 	// Address is ward's gRPC address, host:port, or disc:///ward with
-	// discovery.enabled. Required when an app has a secret key.
+	// discovery.enabled. Without it lark reads no push tokens, and sends no
+	// notifications.
 	Address string `toml:"address" env:"ADDRESS" reload:"restart"`
 	// Insecure calls ward without TLS, inside a private network only. It
 	// cannot go with identity.enabled.
@@ -304,9 +250,10 @@ type Push struct {
 	// a database connection.
 	Concurrency int           `toml:"concurrency" env:"CONCURRENCY" default:"4"`
 	Retention   time.Duration `toml:"retention" env:"RETENTION" default:"1h"`
-	// HidePreviews keeps names and message content out of notifications,
-	// which then say texts.hidden.
-	HidePreviews bool `toml:"hide_previews" env:"HIDE_PREVIEWS"`
+	// AllowNetworks are the internal networks that a push service which
+	// operators set up may be in, such as that of a proxy. lark calls only
+	// public addresses otherwise.
+	AllowNetworks []netip.Prefix `toml:"allow_networks" env:"ALLOW_NETWORKS"`
 	// TTL is how long push services keep a notification for an offline
 	// device.
 	TTL time.Duration `toml:"ttl" env:"TTL" default:"24h"`
@@ -357,17 +304,8 @@ func (c *Config) relays() int {
 	return n
 }
 
-// Groups limits groups.
+// Groups tunes groups.
 type Groups struct {
-	MaxMembers int `toml:"max_members" env:"MAX_MEMBERS" default:"1000"`
-	// MembersCanAdd lets members who are not admins add members.
-	MembersCanAdd bool `toml:"members_can_add" env:"MEMBERS_CAN_ADD" default:"true"`
-	// MembersCanMentionAll lets members who are not admins mention
-	// everyone in a group.
-	MembersCanMentionAll bool `toml:"members_can_mention_all" env:"MEMBERS_CAN_MENTION_ALL"`
-	// ReadReceipts sends read receipts in groups up to
-	// delivery.full_push_limit members, as in direct conversations.
-	ReadReceipts bool `toml:"read_receipts" env:"READ_RECEIPTS"`
 	// ClientIDRetention is how long lark remembers the client_group_id of a
 	// group after it was disbanded, and so refuses to make the group again.
 	ClientIDRetention time.Duration `toml:"client_id_retention" env:"CLIENT_ID_RETENTION" default:"720h"`
@@ -379,17 +317,8 @@ type Messages struct {
 	MaxCustomBytes int `toml:"max_custom_bytes" env:"MAX_CUSTOM_BYTES" default:"32768"`
 	// MaxMentions bounds the users one message mentions.
 	MaxMentions int `toml:"max_mentions" env:"MAX_MENTIONS" default:"50"`
-	// RecallWindow is how long a sender may recall; zero is always.
-	RecallWindow time.Duration `toml:"recall_window" env:"RECALL_WINDOW" default:"2m"`
-	// EditWindow is how long a sender may edit a text; zero is always.
-	EditWindow time.Duration `toml:"edit_window" env:"EDIT_WINDOW" default:"24h"`
-	// ModeratorsRecall lets group owners and admins recall any message.
-	ModeratorsRecall bool `toml:"moderators_recall" env:"MODERATORS_RECALL" default:"true"`
 	// TypingTTL is how long a typing notice lasts.
 	TypingTTL time.Duration `toml:"typing_ttl" env:"TYPING_TTL" default:"6s"`
-	// StrictMentions refuses messages and edits that mention anyone who is
-	// not a member of the conversation, agents included.
-	StrictMentions bool `toml:"strict_mentions" env:"STRICT_MENTIONS"`
 }
 
 // Attributes limit the key/value metadata that apps' backends keep on
@@ -438,54 +367,26 @@ type Search struct {
 	BatchSize int           `toml:"batch_size" env:"BATCH_SIZE" default:"200"`
 }
 
-// Reactions let members react to messages with emoji.
-type Reactions struct {
-	// Enabled turns them on. Each posts an event of kind REACTION, which
-	// client versions that do not know the kind may show as an entry.
-	Enabled bool `toml:"enabled" env:"ENABLED"`
-	// MaxPerUser bounds the emoji of one member on one message.
-	MaxPerUser int `toml:"max_per_user" env:"MAX_PER_USER" default:"10"`
-	// MaxEmojis bounds the different emoji on one message.
-	MaxEmojis int `toml:"max_emojis" env:"MAX_EMOJIS" default:"50"`
-}
-
-// Reports are the rules of members' reports of messages, in the apps with
-// reports on.
-type Reports struct {
-	// Kinds are what a member chooses from to say what is wrong.
-	Kinds []string `toml:"kinds" env:"KINDS" default:"spam,harassment,hate,violence,sexual,illegal,other"`
-	// CopyRetention is how long the copies of the messages, and the
-	// reporter's note, are kept after an operator settled the report.
-	CopyRetention time.Duration `toml:"copy_retention" env:"COPY_RETENTION" default:"2160h"`
-}
-
 // Console says who may use lark's web console, a static site of its own that
 // calls lark.admin.v1.AdminService from the browser.
 type Console struct {
 	// App is the ward app that operators sign in to, whose access tokens
 	// the service takes. Empty, lark does not serve it.
 	App string `toml:"app" env:"APP"`
-	// AdminRoles are the roles in that app that let someone read, make
-	// changes and open the messages of reports, and ViewerRoles those that
-	// only let them read.
-	AdminRoles  []string `toml:"admin_roles" env:"ADMIN_ROLES" default:"lark.admin"`
-	ViewerRoles []string `toml:"viewer_roles" env:"VIEWER_ROLES" default:"lark.viewer"`
+	// AdminRoles are the roles in that app that let someone read, act on
+	// groups and members, and settle and open reports; SettingsRoles those
+	// that let them change which apps lark serves and how, and make keys for
+	// their backends; and ViewerRoles those that only let them read. Neither
+	// of the first two includes the other.
+	AdminRoles    []string `toml:"admin_roles" env:"ADMIN_ROLES" default:"lark.admin"`
+	SettingsRoles []string `toml:"settings_roles" env:"SETTINGS_ROLES" default:"lark.settings"`
+	ViewerRoles   []string `toml:"viewer_roles" env:"VIEWER_ROLES" default:"lark.viewer"`
 	// CORSOrigins are the origins that the console is served from, such as
 	// https://lark-console.example.com. Pages of others cannot call the
 	// service.
 	CORSOrigins []string `toml:"cors_origins" env:"CORS_ORIGINS"`
 	// AuditRetention is how long the audit log is kept.
 	AuditRetention time.Duration `toml:"audit_retention" env:"AUDIT_RETENTION" default:"8760h"`
-}
-
-// Filter checks texts against word lists.
-type Filter struct {
-	// Mode is mask, reject or off.
-	Mode filter.Mode `toml:"mode" env:"MODE" default:"off"`
-	// Words are glob patterns of comb word list files.
-	Words []string `toml:"words" env:"WORDS"`
-	// Reload is how often the files are checked for changes; zero never.
-	Reload time.Duration `toml:"reload" env:"RELOAD" default:"1m"`
 }
 
 // Limits limit each user.
@@ -612,73 +513,6 @@ func WatchConfig(args []string, lookup func(string) (string, bool), out io.Write
 	return live, err
 }
 
-// AppIDs returns the IDs of the apps.
-func (c *Config) AppIDs() []string {
-	ids := make([]string, len(c.Apps))
-	for i, a := range c.Apps {
-		ids[i] = a.ID
-	}
-	return ids
-}
-
-// AdminKeys returns the records of every app's admin keys, each with the
-// app as its tenant and the admin scope.
-func (c *Config) AdminKeys() []seal.APIKey {
-	var keys []seal.APIKey
-	for _, a := range c.Apps {
-		for _, k := range a.AdminKeys {
-			hash, _ := adminKeyHash(k.Hash)
-			keys = append(keys, seal.APIKey{ID: k.ID, Hash: hash, Subject: k.Name, Tenant: a.ID, Scopes: []string{rpc.AdminScope}})
-		}
-	}
-	return keys
-}
-
-// adminKeyHash decodes the hex SHA-256 of an admin key.
-func adminKeyHash(s string) ([sha256.Size]byte, error) {
-	var hash [sha256.Size]byte
-	b, err := hex.DecodeString(s)
-	if err != nil || len(b) != sha256.Size {
-		return hash, errors.New("not a hex SHA-256")
-	}
-	copy(hash[:], b)
-	return hash, nil
-}
-
-// reports reports whether an app has reports on.
-func (c *Config) reports() bool {
-	return slices.ContainsFunc(c.Apps, func(a App) bool { return a.Reports })
-}
-
-// consoleApps returns the apps as the console shows them.
-func (c *Config) consoleApps() []console.App {
-	out := make([]console.App, len(c.Apps))
-	for i, a := range c.Apps {
-		out[i] = console.App{ID: a.ID, Name: cmp.Or(a.Name, a.ID), Reports: a.Reports}
-	}
-	return out
-}
-
-// Policies returns the rules of every app.
-func (c *Config) Policies() map[string]chats.AppPolicy {
-	out := make(map[string]chats.AppPolicy, len(c.Apps))
-	for _, a := range c.Apps {
-		out[a.ID] = a.Policy()
-	}
-	return out
-}
-
-// SecretKeys returns the ward secret key of each app that has one.
-func (c *Config) SecretKeys() map[string]string {
-	out := map[string]string{}
-	for _, a := range c.Apps {
-		if a.SecretKey != "" {
-			out[a.ID] = a.SecretKey
-		}
-	}
-	return out
-}
-
 // checkTarget checks the address of a service that lark calls: host:port, or
 // a disc:/// name when discovery resolves it.
 func checkTarget(p *veto.Collector, field, addr string, discovered bool) {
@@ -713,11 +547,8 @@ func at(list string, i int) string { return list + "[" + strconv.Itoa(i) + "]" }
 // sections' methods are unexported, since conf would call exported ones too.
 func (c *Config) Validate() error {
 	var p veto.Collector
-	if len(c.Apps) == 0 {
-		p.Addf("apps", "must list at least one app")
-	}
-	for i, a := range c.Apps {
-		p.Check(at("apps", i), a.validate())
+	if _, err := c.keyring(); err != nil {
+		p.Addf("", "%s; lark keygen makes a key", err)
 	}
 	p.Check("database", c.Database.Validate())
 	p.Check("", veto.Field("nats.url", c.NATS.URL, veto.Required, dovenats.CheckURL))
@@ -735,9 +566,6 @@ func (c *Config) Validate() error {
 		p.Addf("delivery.interval", "delivery.interval and push.interval must be positive")
 	}
 	p.Check("events", c.Events.validate())
-	if c.Groups.MaxMembers < 2 {
-		p.Addf("groups.max_members", "must be at least 2")
-	}
 	if c.Groups.ClientIDRetention <= 0 {
 		p.Addf("groups.client_id_retention", "must be positive")
 	}
@@ -745,14 +573,7 @@ func (c *Config) Validate() error {
 	p.Check("attributes", c.Attributes.validate())
 	p.Check("streams", c.Streams.validate())
 	p.Check("search", c.Search.validate())
-	if r := c.Reactions; r.Enabled && (r.MaxPerUser < 1 || r.MaxEmojis < 1) {
-		p.Addf("reactions", "max_per_user and max_emojis must be positive")
-	}
-	if c.reports() {
-		p.Check("reports", c.Reports.validate())
-	}
 	p.Check("console", c.Console.validate())
-	p.Check("filter", c.Filter.validate())
 	p.Check("limits", c.Limits.validate())
 	if c.Storage != nil {
 		p.Check("storage", c.Storage.Validate())
@@ -764,43 +585,13 @@ func (c *Config) Validate() error {
 	if c.IDs.Node < -1 || c.IDs.Node > 1023 {
 		p.Addf("ids.node", "must be -1 or 0 to 1023")
 	}
-	c.validateApps(&p)
 	c.validateRelations(&p)
 	return p.Err()
 }
 
-// validateApps reports what the apps' IDs and admin keys must not share.
-func (c *Config) validateApps(p *veto.Collector) {
-	apps, keys := map[string]bool{}, map[string]bool{}
-	for i, a := range c.Apps {
-		if apps[a.ID] && validAppID(a.ID) {
-			p.Addf(at("apps", i)+".id", "is listed twice")
-		}
-		apps[a.ID] = true
-		for j, k := range a.AdminKeys {
-			if k.ID == "" || keys[k.ID] {
-				p.Addf(at(at("apps", i)+".admin_keys", j)+".id", "must be the ID that lark admin-key printed, once across every app")
-			}
-			keys[k.ID] = true
-		}
-	}
-	if c.Console.App != "" && apps[c.Console.App] {
-		// Else a role in that app would make its users operators of all.
-		p.Addf("console.app", "must be an app of its own, not one of apps")
-	}
-	if c.Console.App == "" && c.reports() {
-		p.Addf("console.app", "must name the console's ward app for an app to have reports, which nobody could read otherwise")
-	}
-	for app := range c.Ward.Webhook.AppSecrets {
-		if !apps[app] {
-			p.Addf("ward.webhook.app_secrets."+app, "names no app in apps")
-		}
-	}
-}
-
 // validateRelations reports the settings that need another section's.
 func (c *Config) validateRelations(p *veto.Collector) {
-	if len(c.SecretKeys()) > 0 {
+	if c.Ward.Address != "" {
 		checkTarget(p, "ward.address", c.Ward.Address, c.Discovery.Enabled)
 	}
 	if c.Identity.Enabled && c.Ward.Insecure {
@@ -814,37 +605,6 @@ func (c *Config) validateRelations(p *veto.Collector) {
 	} else if open := cmp.Or(c.Database.MaxOpenConns, 20); open > 0 && open <= c.relays() {
 		p.Addf("database.max_open_conns", "must be above delivery.concurrency, push.concurrency and, with events, events.concurrency together, which the relays may hold at once")
 	}
-}
-
-func validAppID(id string) bool { return id != "" && !strings.ContainsAny(id, "/ \t") }
-
-func (a App) validate() error {
-	var p veto.Collector
-	if !validAppID(a.ID) {
-		p.Addf("id", "must be an app ID without slashes or spaces")
-	}
-	if a.SecretKey != "" && !strings.HasPrefix(a.SecretKey, "sk_") {
-		p.Addf("secret_key", "must be a secret key that ward issued, starting with sk_")
-	}
-	p.Check("push", a.Push.Validate())
-	if a.Push.Configured() && a.SecretKey == "" {
-		p.Addf("secret_key", "is required to read push tokens from ward")
-	}
-	if a.DirectAccess != "" && a.DirectAccess != "open" && a.DirectAccess != "restricted" {
-		p.Addf("direct_access", "must be open or restricted")
-	}
-	if a.GroupAdditions != "" && a.GroupAdditions != "open" && a.GroupAdditions != "admin" {
-		p.Addf("group_additions", "must be open or admin")
-	}
-	for i, k := range a.AdminKeys {
-		if k.Name == "" {
-			p.Addf(at("admin_keys", i)+".name", "must say whose key it is")
-		}
-		if _, err := adminKeyHash(k.Hash); err != nil {
-			p.Addf(at("admin_keys", i)+".hash", "must be the hex SHA-256 that lark admin-key printed")
-		}
-	}
-	return p.Err()
 }
 
 func (a Auth) validate() error {
@@ -941,9 +701,6 @@ func (m Messages) validate() error {
 	if m.MaxMentions < 1 {
 		p.Addf("max_mentions", "must be positive")
 	}
-	if m.RecallWindow < 0 || m.EditWindow < 0 {
-		p.Addf("recall_window", "recall_window and edit_window must not be negative")
-	}
 	return p.Err()
 }
 
@@ -975,22 +732,6 @@ func (s Search) validate() error {
 	return p.Err()
 }
 
-func (r Reports) validate() error {
-	var p veto.Collector
-	if len(r.Kinds) == 0 {
-		p.Addf("kinds", "must name a kind for members to choose")
-	}
-	for i, k := range r.Kinds {
-		if !chat.ValidReportKind(k) || slices.Index(r.Kinds, k) != i {
-			p.Addf(at("kinds", i), "must be a name of its own, of lower case letters, digits, _ and -")
-		}
-	}
-	if r.CopyRetention <= 0 {
-		p.Addf("copy_retention", "must be positive")
-	}
-	return p.Err()
-}
-
 func (k Console) validate() error {
 	var p veto.Collector
 	if k.App == "" {
@@ -999,17 +740,17 @@ func (k Console) validate() error {
 		}
 		return p.Err()
 	}
-	if !validAppID(k.App) {
+	if !settings.ValidAppID(k.App) {
 		p.Addf("app", "must be an app ID without slashes or spaces")
 	}
-	for field, roles := range map[string][]string{"admin_roles": k.AdminRoles, "viewer_roles": k.ViewerRoles} {
+	for field, roles := range map[string][]string{"admin_roles": k.AdminRoles, "settings_roles": k.SettingsRoles, "viewer_roles": k.ViewerRoles} {
 		for i, r := range roles {
 			if strings.TrimSpace(r) == "" {
 				p.Addf(at(field, i), "must name a role")
 			}
 		}
 	}
-	if len(k.AdminRoles)+len(k.ViewerRoles) == 0 {
+	if len(k.AdminRoles)+len(k.SettingsRoles)+len(k.ViewerRoles) == 0 {
 		p.Addf("admin_roles", "must name a role, or no one could sign in")
 	}
 	for i, o := range k.CORSOrigins {
@@ -1019,20 +760,6 @@ func (k Console) validate() error {
 	}
 	if k.AuditRetention <= 0 {
 		p.Addf("audit_retention", "must be positive")
-	}
-	return p.Err()
-}
-
-func (f Filter) validate() error {
-	var p veto.Collector
-	switch f.Mode {
-	case filter.Mask, filter.Reject:
-		if len(f.Words) == 0 {
-			p.Addf("words", "must name word lists when the filter is on")
-		}
-	case filter.Off:
-	default:
-		p.Addf("mode", "must be mask, reject or off")
 	}
 	return p.Err()
 }

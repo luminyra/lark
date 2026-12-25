@@ -172,12 +172,14 @@ func (s *Service) Housekeep(ctx context.Context) error {
 	if _, err = s.o.Store.DeleteGroupClaimsBefore(ctx, now.Add(-s.o.GroupIDRetention)); err != nil {
 		return err
 	}
-	n, err = s.o.Store.DeleteReportCopiesBefore(ctx, now.Add(-s.o.Reports.CopyRetention))
-	if n > 0 {
-		s.o.Logger.InfoContext(ctx, "deleted the messages of settled reports", slog.Int64("count", n))
-	}
-	if err != nil {
-		return err
+	for _, app := range s.o.Apps.IDs() {
+		n, err = s.o.Store.DeleteReportCopiesBefore(ctx, app, now.Add(-s.app(app).Reports.CopyRetention))
+		if n > 0 {
+			s.o.Logger.InfoContext(ctx, "deleted the messages of settled reports", slog.String("app", app), slog.Int64("count", n))
+		}
+		if err != nil {
+			return err
+		}
 	}
 	_, err = s.o.Store.DeleteUserMarksBefore(ctx, now.Add(-userMarkRetention))
 	return err
