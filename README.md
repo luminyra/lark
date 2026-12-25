@@ -365,6 +365,7 @@ import (
 )
 
 handlers := event.Handlers{
+    AppID: appID, // drops, and logs, what is of another app
     Message: func(ctx context.Context, m event.Message[event.MessageData]) error {
         d := m.Data
         if !d.Mentioned("agent:helper") || d.Content == nil {
@@ -397,6 +398,8 @@ consumer := dove.NewConsumer(src, func(ctx context.Context, m dove.Message) erro
 }, dove.ConsumerConfig{Middleware: []dove.Middleware{dove.Dedup(seen, dove.DedupConfig{})}})
 // Start it, or run it with srv.
 ```
+
+An empty `AppID` takes the events of every app and says nothing about it: over a consumer that several apps share, always set it. With a wrong one every event is logged, acknowledged and dropped, and does not come again: compare it with the app's ID at ward.
 
 The group's durable shares the events among the backend's replicas. With dove's default `Concurrency` of one, a replica handles them in stream order, so one conversation's events in commit order; with more, use a partitioned subscription, or put the events of a conversation back in order by `seq`. A durable effect, such as a row in your database, is effectively once when the dedup record commits with it, with `outbox.DedupStore` of [dove's outbox](https://github.com/luminyra/dove). `event.Decode` and `event.TypeOf` decode a body without `Handlers`; a consumer in another language reads the same JSON and the ID from the `Dove-Id` header.
 
@@ -484,7 +487,7 @@ for m, err := range client.History(lark.AsUser(ctx, token), 7340, 0, true, 50) {
 - `Dial` connects over TLS unless `Insecure` is set. `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead: with a discoverer, `Address` may be `disc:///lark`, and [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds tracing, a default deadline, retries of idempotent methods and a breaker. `client.Chat` is the whole `ChatService`; `SendText` sends a text, `StartStream` writes one a piece at a time, and `History`, `Conversations`, `ConversationsWith`, which filters by an attribute, `Members`, `Search` and `Reactions` walk the paged lists as iterators. `React` and `Unreact` add and remove a reaction, `CreateGroup` makes a group, once for each `ClientGroupID`, and `MarkUnread` marks a conversation unread.
 - `AsUser` sends a ward access token, in place of one the context already carries. `As` names an app and a user or agent, and the client signs the identity with `IdentitySecret`, the way pier and quay do, so lark must list that secret in `auth.gateway_secrets`. Whoever holds it can act as any user of lark's apps: keep it to trusted backends.
 - `ClientConfig.AdminKey` sets the app's admin key, and `client.Admin` is `AdminService` called with it; `SetDirectAccess`, `CreateGroupFor`, which makes a group with its attributes for a user, and `SetAttributes` are its shortcuts. Without a key, `Admin` fails with `ErrNoAdminKey`.
-- `Events`, `Dove`, `NewConsumer` and `Subjects` receive lark's [events](#telling-other-backends) from NATS with the types of `lark/event`: subscribe with dove/nats to `lark.Subjects("", app)` and run `lark.NewConsumer`.
+- `Events`, `Dove`, `NewConsumer` and `Subjects` receive lark's [events](#telling-other-backends) from NATS with the types of `lark/event`: a service of the platform subscribes with dove/nats to `lark.Subjects("", "")` and runs `lark.NewConsumer`; the backend of one app reads [the consumer made for it](https://github.com/luminyra/dove#let-an-app-read-its-own-events-alone) and names the app in `Events.AppID`.
 
 ### Callers
 
