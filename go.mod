@@ -14,13 +14,14 @@ require (
 	github.com/luminyra/disc v0.6.0
 	github.com/luminyra/disc/consul v0.6.0
 	github.com/luminyra/dove v0.6.0
+	github.com/luminyra/dove/envelope v0.1.1-0.20261225145438-6a4a9a5d2136
 	github.com/luminyra/dove/nats v0.9.0
 	github.com/luminyra/dove/outbox v0.6.0
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.10.0
 	github.com/luminyra/ioc v0.4.1
 	github.com/luminyra/lark/api v0.6.0
-	github.com/luminyra/lark/event v0.4.2-0.20261225133346-462b7054b539
+	github.com/luminyra/lark/event v0.4.2-0.20261225145908-31e7b551bc39
 	github.com/luminyra/lore v0.3.0
 	github.com/luminyra/memo v0.9.2
 	github.com/luminyra/memo/nats v0.3.1
@@ -78,7 +79,6 @@ require (
 	github.com/luminyra/cask/caskvet v0.2.1 // indirect
 	github.com/luminyra/coll v0.1.2 // indirect
 	github.com/luminyra/conc v0.6.0 // indirect
-	github.com/luminyra/dove/envelope v0.1.1-0.20261225132251-f96718b93dd9 // indirect
 	github.com/luminyra/fp v0.3.0 // indirect
 	github.com/luminyra/mint v0.2.0 // indirect
 	github.com/luminyra/obs v0.1.3 // indirect
