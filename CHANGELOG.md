@@ -20,6 +20,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `[identity]`: with it, both listeners serve mutual TLS with lark's seal/workload identity and learn the calling service, `callers` limits which services may call, and lark calls ward and reads its keys with its certificate, adding a service token when it has a secret. `ward.insecure` cannot go with it, and `auth.jwks_url` must name ward itself. Without the section nothing changes. See [Between services](README.md#between-services).
 - `data.userId` in every event: who did what it tells of, under the name that all services' events share. It is absent when the app's backend did it. `senderId` and `actorId` stay.
 
+### Security
+
+- An error about the configuration no longer quotes a value that is malformed or lacks its quotation marks, which may be a secret, and one about `nats.url` does not quote the address, which may hold a password. `nats.url` and the hashes of admin keys are marked as secrets, so that a log of the configuration would hide them.
+
 ## [0.17.0] - 2026-12-24
 
 Released as `v0.17.0`.

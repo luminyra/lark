@@ -7,15 +7,15 @@ require (
 	github.com/luminyra/beam v0.4.0
 	github.com/luminyra/cask v0.8.0
 	github.com/luminyra/cask/casktest v0.1.0
-	github.com/luminyra/codec v0.7.0
+	github.com/luminyra/codec v0.7.1-0.20261225164310-46bae9676e8c
 	github.com/luminyra/comb v0.2.2
-	github.com/luminyra/conf v0.6.0
+	github.com/luminyra/conf v0.6.1-0.20261225162657-6da6f5c34564
 	github.com/luminyra/conf/consul v0.6.0
 	github.com/luminyra/disc v0.6.0
 	github.com/luminyra/disc/consul v0.6.0
 	github.com/luminyra/dove v0.6.0
 	github.com/luminyra/dove/envelope v0.1.1-0.20261225162639-6fc54e060407
-	github.com/luminyra/dove/nats v0.9.1-0.20261225162639-6fc54e060407
+	github.com/luminyra/dove/nats v0.9.1-0.20261225164031-edb349e68197
 	github.com/luminyra/dove/outbox v0.6.0
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.10.0
