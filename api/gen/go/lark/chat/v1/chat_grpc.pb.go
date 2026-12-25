@@ -117,7 +117,7 @@ type ChatServiceClient interface {
 	// AddReaction adds an emoji of the caller's to a message that a member
 	// sent. Adding it again changes nothing. The members learn of it from a
 	// REACTION event. It fails with LARK_REACTIONS_UNAVAILABLE unless
-	// reactions.enabled is set. Also over pier.
+	// the app has reactions on. Also over pier.
 	AddReaction(ctx context.Context, in *AddReactionRequest, opts ...grpc.CallOption) (*AddReactionResponse, error)
 	// RemoveReaction takes the caller's emoji back from a message. Removing
 	// one that is not there changes nothing. Also over pier.
@@ -155,7 +155,7 @@ type ChatServiceClient interface {
 	SetPinned(ctx context.Context, in *SetPinnedRequest, opts ...grpc.CallOption) (*SetPinnedResponse, error)
 	ListMembers(ctx context.Context, in *ListMembersRequest, opts ...grpc.CallOption) (*ListMembersResponse, error)
 	// AddMembers adds users to a group. Owners and admins, or any member
-	// when groups.members_can_add is set.
+	// when the app lets members add.
 	AddMembers(ctx context.Context, in *AddMembersRequest, opts ...grpc.CallOption) (*AddMembersResponse, error)
 	// RemoveMember removes another member from a group. The owner removes
 	// anyone; admins remove members.
@@ -676,7 +676,7 @@ type ChatServiceServer interface {
 	// AddReaction adds an emoji of the caller's to a message that a member
 	// sent. Adding it again changes nothing. The members learn of it from a
 	// REACTION event. It fails with LARK_REACTIONS_UNAVAILABLE unless
-	// reactions.enabled is set. Also over pier.
+	// the app has reactions on. Also over pier.
 	AddReaction(context.Context, *AddReactionRequest) (*AddReactionResponse, error)
 	// RemoveReaction takes the caller's emoji back from a message. Removing
 	// one that is not there changes nothing. Also over pier.
@@ -714,7 +714,7 @@ type ChatServiceServer interface {
 	SetPinned(context.Context, *SetPinnedRequest) (*SetPinnedResponse, error)
 	ListMembers(context.Context, *ListMembersRequest) (*ListMembersResponse, error)
 	// AddMembers adds users to a group. Owners and admins, or any member
-	// when groups.members_can_add is set.
+	// when the app lets members add.
 	AddMembers(context.Context, *AddMembersRequest) (*AddMembersResponse, error)
 	// RemoveMember removes another member from a group. The owner removes
 	// anyone; admins remove members.

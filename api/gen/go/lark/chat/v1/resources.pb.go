@@ -157,7 +157,7 @@ const (
 	MessageKind_MESSAGE_KIND_EDIT MessageKind = 9
 	// A member, sender_id, added an emoji to the message at target_seq, or
 	// took it back, as reaction says. Clients show it on that message, not as
-	// an entry of its own. lark posts them only with reactions.enabled.
+	// an entry of its own. lark posts them only in apps with reactions.
 	MessageKind_MESSAGE_KIND_REACTION MessageKind = 10
 )
 

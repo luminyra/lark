@@ -32,8 +32,8 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
 // AdminService is for an app's trusted backend, never for users. Call it
-// over gRPC with Authorization: Bearer <admin key>, a key from lark
-// admin-key listed in the app's admin_keys: the key names the app, and
+// over gRPC with Authorization: Bearer <admin key>, one of the
+// app's keys, which lark's operators make: the key names the app, and
 // every method acts in that app alone. It has no HTTP binding and no pier
 // command; user tokens and signed identities are refused.
 type AdminServiceClient interface {
@@ -49,13 +49,13 @@ type AdminServiceClient interface {
 	// decision behind it, such as after a SetDirectAccess timed out.
 	GetDirectAccess(ctx context.Context, in *GetDirectAccessRequest, opts ...grpc.CallOption) (*DirectAccess, error)
 	// AddMembers adds users to a group on the backend's authority, as the
-	// app's group_additions = "admin" requires. The group's size limit still
+	// app needs whose group_additions is BACKEND. The group's size limit still
 	// applies; the SYSTEM message that tells the members has no actor.
 	AddMembers(ctx context.Context, in *AdminServiceAddMembersRequest, opts ...grpc.CallOption) (*AddMembersResponse, error)
 	// CreateGroup makes a group for owner_id, in their name, with its members
 	// and attributes at once, so that the group is never seen without them.
 	// Members and attributes are the backend's to give, also with
-	// group_additions = "admin". The group's size limit still applies.
+	// group_additions = BACKEND. The group's size limit still applies.
 	// Creating with the same client_group_id again returns the first group.
 	CreateGroup(ctx context.Context, in *AdminServiceCreateGroupRequest, opts ...grpc.CallOption) (*AdminServiceCreateGroupResponse, error)
 	// SetConversationAttributes sets and removes attributes of a
@@ -144,8 +144,8 @@ func (c *adminServiceClient) GetConversationAttributes(ctx context.Context, in *
 // for forward compatibility.
 //
 // AdminService is for an app's trusted backend, never for users. Call it
-// over gRPC with Authorization: Bearer <admin key>, a key from lark
-// admin-key listed in the app's admin_keys: the key names the app, and
+// over gRPC with Authorization: Bearer <admin key>, one of the
+// app's keys, which lark's operators make: the key names the app, and
 // every method acts in that app alone. It has no HTTP binding and no pier
 // command; user tokens and signed identities are refused.
 type AdminServiceServer interface {
@@ -161,13 +161,13 @@ type AdminServiceServer interface {
 	// decision behind it, such as after a SetDirectAccess timed out.
 	GetDirectAccess(context.Context, *GetDirectAccessRequest) (*DirectAccess, error)
 	// AddMembers adds users to a group on the backend's authority, as the
-	// app's group_additions = "admin" requires. The group's size limit still
+	// app needs whose group_additions is BACKEND. The group's size limit still
 	// applies; the SYSTEM message that tells the members has no actor.
 	AddMembers(context.Context, *AdminServiceAddMembersRequest) (*AddMembersResponse, error)
 	// CreateGroup makes a group for owner_id, in their name, with its members
 	// and attributes at once, so that the group is never seen without them.
 	// Members and attributes are the backend's to give, also with
-	// group_additions = "admin". The group's size limit still applies.
+	// group_additions = BACKEND. The group's size limit still applies.
 	// Creating with the same client_group_id again returns the first group.
 	CreateGroup(context.Context, *AdminServiceCreateGroupRequest) (*AdminServiceCreateGroupResponse, error)
 	// SetConversationAttributes sets and removes attributes of a

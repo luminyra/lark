@@ -143,7 +143,7 @@ service ChatService {
   // AddReaction adds an emoji of the caller's to a message that a member
   // sent. Adding it again changes nothing. The members learn of it from a
   // REACTION event. It fails with LARK_REACTIONS_UNAVAILABLE unless
-  // reactions.enabled is set. Also over pier.
+  // the app has reactions on. Also over pier.
   rpc AddReaction(AddReactionRequest) returns (AddReactionResponse) {
     option (google.api.http) = {
       post: "/v1/conversations/{conversation_id}/messages/{seq}:addReaction"
@@ -267,7 +267,7 @@ service ChatService {
   }
 
   // AddMembers adds users to a group. Owners and admins, or any member
-  // when groups.members_can_add is set.
+  // when the app lets members add.
   rpc AddMembers(AddMembersRequest) returns (AddMembersResponse) {
     option (google.api.http) = {
       post: "/v1/conversations/{conversation_id}/members"
@@ -437,8 +437,8 @@ message SendMessageRequest {
   // need not be members. Any kind may mention.
   repeated string mentions = 8;
   // Address every member of a group. The owner and admins only, unless
-  // groups.members_can_mention_all is set; not in direct conversations.
-  // With messages.strict_mentions, every ID must be a member's.
+  // the app lets every member; not in direct conversations.
+  // With strict_mentions in the app, every ID must be a member's.
   bool mention_all = 9;
   // The seq of an earlier message of the conversation, of TEXT to CUSTOM
   // kind and not recalled, that this one answers.
@@ -945,7 +945,7 @@ message ReportMessagesRequest {
   // The messages, 1 to 20 of them: texts, attachments and custom messages
   // that others sent, that the caller can read and that nobody recalled.
   repeated int64 seqs = 2;
-  // What is wrong with them: one of the kinds of lark's configuration, such
+  // What is wrong with them: one of the app's kinds of report, such
   // as spam.
   string kind = 3;
   // What the caller adds in their own words, at most 500 characters.

@@ -10,8 +10,8 @@ import "trans/v1/access.proto";
 option go_package = "github.com/luminyra/lark/api/gen/go/lark/chat/v1;chatv1";
 
 // AdminService is for an app's trusted backend, never for users. Call it
-// over gRPC with Authorization: Bearer <admin key>, a key from lark
-// admin-key listed in the app's admin_keys: the key names the app, and
+// over gRPC with Authorization: Bearer <admin key>, one of the
+// app's keys, which lark's operators make: the key names the app, and
 // every method acts in that app alone. It has no HTTP binding and no pier
 // command; user tokens and signed identities are refused.
 service AdminService {
@@ -33,7 +33,7 @@ service AdminService {
   }
 
   // AddMembers adds users to a group on the backend's authority, as the
-  // app's group_additions = "admin" requires. The group's size limit still
+  // app needs whose group_additions is BACKEND. The group's size limit still
   // applies; the SYSTEM message that tells the members has no actor.
   rpc AddMembers(AdminServiceAddMembersRequest) returns (AddMembersResponse) {
     option (trans.v1.access) = {scopes: "lark.admin"};
@@ -42,7 +42,7 @@ service AdminService {
   // CreateGroup makes a group for owner_id, in their name, with its members
   // and attributes at once, so that the group is never seen without them.
   // Members and attributes are the backend's to give, also with
-  // group_additions = "admin". The group's size limit still applies.
+  // group_additions = BACKEND. The group's size limit still applies.
   // Creating with the same client_group_id again returns the first group.
   rpc CreateGroup(AdminServiceCreateGroupRequest) returns (AdminServiceCreateGroupResponse) {
     option (trans.v1.access) = {scopes: "lark.admin"};
@@ -68,7 +68,7 @@ service AdminService {
 
 // DirectAccessDecision is a backend's decision on a pair of users.
 enum DirectAccessDecision {
-  // No decision: the app's direct_access mode applies.
+  // No decision: what the app's rules say applies.
   DIRECT_ACCESS_DECISION_UNSPECIFIED = 0;
   DIRECT_ACCESS_DECISION_ALLOW = 1;
   DIRECT_ACCESS_DECISION_DENY = 2;

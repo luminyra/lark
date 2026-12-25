@@ -260,8 +260,8 @@ type SendMessageRequest struct {
 	// need not be members. Any kind may mention.
 	Mentions []string `protobuf:"bytes,8,rep,name=mentions,proto3" json:"mentions,omitempty"`
 	// Address every member of a group. The owner and admins only, unless
-	// groups.members_can_mention_all is set; not in direct conversations.
-	// With messages.strict_mentions, every ID must be a member's.
+	// the app lets every member; not in direct conversations.
+	// With strict_mentions in the app, every ID must be a member's.
 	MentionAll bool `protobuf:"varint,9,opt,name=mention_all,json=mentionAll,proto3" json:"mention_all,omitempty"`
 	// The seq of an earlier message of the conversation, of TEXT to CUSTOM
 	// kind and not recalled, that this one answers.
@@ -4307,7 +4307,7 @@ type ReportMessagesRequest struct {
 	// The messages, 1 to 20 of them: texts, attachments and custom messages
 	// that others sent, that the caller can read and that nobody recalled.
 	Seqs []int64 `protobuf:"varint,2,rep,packed,name=seqs,proto3" json:"seqs,omitempty"`
-	// What is wrong with them: one of the kinds of lark's configuration, such
+	// What is wrong with them: one of the app's kinds of report, such
 	// as spam.
 	Kind string `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
 	// What the caller adds in their own words, at most 500 characters.

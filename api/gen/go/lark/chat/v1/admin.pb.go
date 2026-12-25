@@ -27,7 +27,7 @@ const (
 type DirectAccessDecision int32
 
 const (
-	// No decision: the app's direct_access mode applies.
+	// No decision: what the app's rules say applies.
 	DirectAccessDecision_DIRECT_ACCESS_DECISION_UNSPECIFIED DirectAccessDecision = 0
 	DirectAccessDecision_DIRECT_ACCESS_DECISION_ALLOW       DirectAccessDecision = 1
 	DirectAccessDecision_DIRECT_ACCESS_DECISION_DENY        DirectAccessDecision = 2
