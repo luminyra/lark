@@ -30,9 +30,9 @@ The console has the [console look](https://github.com/luminyra/theme#console-loo
 - **IDs of conversations and reports have 19 digits**, more than a number of JavaScript holds. They are strings everywhere, in addresses too: `src/lib/search.ts` keeps the router from reading them as numbers.
 - **Operators have no names** in lark, which knows their IDs at ward alone; the one who is signed in is "you".
 
-## In bridge
+## In deck
 
-[bridge](https://github.com/luminyra/bridge), the console of all services, shows these pages too. It installs this directory from git as `lark-console` and imports `lark-console/embed` (`src/embed.tsx`): the whole console without its frame, a card for its first page, and what lark knows of one user (`src/features/embed`). bridge signs the operator in and picks the app; one that lark does not serve can be added on the spot. For all apps at once the card asks for each by itself, and for ten at most, which it then says. [Embedding a console](https://github.com/luminyra/theme/blob/main/console/README.md#embedding-a-console) says how the two fit together. For pictures to show there, bridge's `Content-Security-Policy` needs the same origins as [this one's](#deploy): bridge's image takes them as `LARK_FILES` too.
+[deck](https://github.com/luminyra/deck), the console of all services, shows these pages too. It installs this directory from git as `lark-console` and imports `lark-console/embed` (`src/embed.tsx`): the whole console without its frame, a card for its first page, and what lark knows of one user (`src/features/embed`). deck signs the operator in and picks the app; one that lark does not serve can be added on the spot. For all apps at once the card asks for each by itself, and for ten at most, which it then says. [Embedding a console](https://github.com/luminyra/theme/blob/main/console/README.md#embedding-a-console) says how the two fit together. For pictures to show there, deck's `Content-Security-Policy` needs the same origins as [this one's](#deploy): deck's image takes them as `LARK_FILES` too.
 
 ## Configure
 

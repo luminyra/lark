@@ -459,7 +459,7 @@ const json = (res: ServerResponse, v: unknown, status = 200) => {
 const poster = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><rect width="800" height="600" fill="#b91c1c"/><rect x="40" y="40" width="720" height="520" fill="none" stroke="#fde68a" stroke-width="6"/><g fill="#fde68a" text-anchor="middle" font-family="sans-serif"><text x="400" y="190" font-size="92" font-weight="700">清仓 1 折起</text><text x="400" y="260" font-size="34">仅此一天 · 付定金锁单</text></g><rect x="300" y="310" width="200" height="200" fill="#fff"/><path d="M320 330h50v50h-50zM430 330h50v50h-50zM320 440h50v50h-50zM390 340h20v20h-20zM390 390h30v20h-30zM430 410h20v30h-20zM400 440h20v50h-20zM450 460h30v30h-30z" fill="#111"/></svg>`;
 
 // api is lark's console API alone, and the files of its storage. A state other
-// than the usual is in the address, as /look-error/v1/admin/audit. bridge's
+// than the usual is in the address, as /look-error/v1/admin/audit. deck's
 // preview has it too.
 export const api: Connect.NextHandleFunction = async (req, res, next) => {
   const url = new URL(req.url ?? "/", "http://look");
@@ -476,7 +476,7 @@ export const api: Connect.NextHandleFunction = async (req, res, next) => {
   if (state === "error") return json(res, { title: "Internal Server Error", detail: "internal error" }, 500);
   const aboutSettings = /^apps(\/[^/]+(:setWardKey|\/(keys.*|push|wordList))?)?$/.test(rest);
   if (req.method !== "GET" && !(aboutSettings ? may.settings : may.admin)) return json(res, refusal("LARK_FORBIDDEN", "You may only look."), 403);
-  // Where this is asked from: bridge's preview has it under /api/lark.
+  // Where this is asked from: deck's preview has it under /api/lark.
   const base = (req.originalUrl ?? "").replace(/(\/look-\w+)?\/v1\/admin\/.*$/, "");
   try {
     const found = answer(req.method ?? "GET", decodeURIComponent(rest), url.searchParams, sent ? JSON.parse(sent) : {}, state, base);

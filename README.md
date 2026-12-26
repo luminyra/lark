@@ -621,7 +621,7 @@ viewer_roles = ["lark.viewer"]                 # roles in it that may look
 cors_origins = ["https://console.example.com"]  # where the console is served from
 ```
 
-[`web/`](web) is that console, in English and Simplified Chinese: a static site, built and deployed apart from lark, as [web/README.md](web/README.md) says. [bridge](https://github.com/luminyra/bridge) shows its pages among those of the other services. It has reports, groups, users, the overview, the audit log and the settings of [apps](#apps).
+[`web/`](web) is that console, in English and Simplified Chinese: a static site, built and deployed apart from lark, as [web/README.md](web/README.md) says. [deck](https://github.com/luminyra/deck) shows its pages among those of the other services. It has reports, groups, users, the overview, the audit log and the settings of [apps](#apps).
 
 Operators call it with their access token of that app, which every call checks with its roles. Nothing else opens it: no token of the apps' users or of a machine, no key of an app's backend and no gateway's signed identity. It is apart from [`lark.chat.v1.AdminService`](#adminservice), which is for the apps' backends.
 
