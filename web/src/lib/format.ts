@@ -1,5 +1,7 @@
 import { localeOf } from "@luminyra/console/lib/format";
 
+import { spanOf } from "./span.ts";
+
 export { relative, shortDay, time, when } from "@luminyra/console/lib/format";
 
 // int reads a 64-bit number of the API that is counted with, never an ID.
@@ -38,7 +40,13 @@ export function moment(v: string | null | undefined): string {
 export function bytes(size: string | number | undefined): string {
   const n = int(size);
   const [unit, by] = n >= 1024 ** 2 ? (["megabyte", 1024 ** 2] as const) : n >= 1024 ? (["kilobyte", 1024] as const) : (["byte", 1] as const);
-  return new Intl.NumberFormat(localeOf(), { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: n >= 1024 ** 2 ? 1 : 0 }).format(n / by);
+  return new Intl.NumberFormat(localeOf(), { style: "unit", unit, unitDisplay: unit === "byte" ? "long" : "short", maximumFractionDigits: n >= 1024 ** 2 ? 1 : 0 }).format(n / by);
+}
+
+// duration words a span of time in its largest whole unit, such as 2 minutes.
+export function duration(seconds: string | number | undefined): string {
+  const { n, unit } = spanOf(int(seconds));
+  return new Intl.NumberFormat(localeOf(), { style: "unit", unit, unitDisplay: "long" }).format(Number(n));
 }
 
 // length writes how long a recording is, as 1:05.

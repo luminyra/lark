@@ -97,9 +97,11 @@ function explain(status: number, reason: string, detail: string): string {
 export const api = {
   get: <T>(path: string, query?: Query) => request<T>("GET", path, { query }),
   post: <T>(path: string, body: unknown = {}) => request<T>("POST", path, { body }),
+  put: <T>(path: string, body: unknown) => request<T>("PUT", path, { body }),
+  del: <T>(path: string) => request<T>("DELETE", path),
 };
 
-const enc = encodeURIComponent;
+export const enc = encodeURIComponent;
 
 // The paths of what an app has.
 export const appPath = (app: string, rest = "") => `apps/${enc(app)}${rest}`;
@@ -127,6 +129,10 @@ export interface Me {
   // admin may act on groups, members and reports, and open the messages of
   // reports.
   admin?: boolean;
+  // settings may change the apps and their settings. Neither of the two
+  // includes the other.
+  settings?: boolean;
+  // apps are those of when they signed in; useApps has them as they are now.
   apps: App[];
 }
 
@@ -136,10 +142,83 @@ export interface App {
   iconUrl?: string;
   // An app that is turned off refuses its users; what there is of it stays.
   enabled?: boolean;
-  // stopped says that its settings cannot be used, and lark does not serve it.
+  // problem is why its settings cannot be used as they are stored. lark goes on
+  // with those from before, or, when it is stopped, does not serve the app.
+  problem?: string;
   stopped?: boolean;
   reports?: boolean;
   reportKinds?: string[];
+}
+
+// AppSettings is how lark serves an app. Give the revision back with a change.
+export interface AppSettings {
+  app: App;
+  revision?: string;
+  rules?: Maybe<AppRules>;
+  wardKeyHint?: string;
+  wardKeyProblem?: string;
+  createTime?: Maybe<string>;
+  updateTime?: Maybe<string>;
+}
+
+export type GroupAdditions = "GROUP_ADDITIONS_MEMBERS" | "GROUP_ADDITIONS_ADMINS" | "GROUP_ADDITIONS_BACKEND";
+
+// AppRules are all that operators decide for an app: a change sends every one,
+// as what is left out is turned off.
+export interface AppRules {
+  restrictedDirectAccess?: boolean;
+  directReadReceipts?: boolean;
+  groupReadReceipts?: boolean;
+  groupAdditions?: GroupAdditions;
+  membersCanMentionAll?: boolean;
+  maxGroupMembers?: number;
+  strictMentions?: boolean;
+  // Zero is always.
+  recallWindowSeconds?: string;
+  editWindowSeconds?: string;
+  moderatorsRecall?: boolean;
+  reactions?: Maybe<{ enabled?: boolean; maxPerUser?: number; maxEmojis?: number }>;
+  reportsEnabled?: boolean;
+  reportKinds?: string[];
+  reportCopyRetentionSeconds?: string;
+  hidePreviews?: boolean;
+  // What one user does in ten minutes; zero is no limit.
+  groupRates?: Maybe<{ created?: number; added?: number }>;
+}
+
+export interface AppKey {
+  keyId: string;
+  name: string;
+  hint: string;
+  createTime?: string;
+  // The operator who made it, or import.
+  createdBy?: string;
+}
+
+// PushSettings names a setting by its service and itself, such as apns.topic.
+export interface PushSettings {
+  enabled?: boolean;
+  // Zero when push is not set up.
+  revision?: string;
+  settings?: Record<string, string>;
+  secretHints?: Record<string, string>;
+  problem?: string;
+  updateTime?: Maybe<string>;
+  // waiting says that the app's notifications wait for the problem to be
+  // repaired, each for maxWaitSeconds after its message at most.
+  waiting?: boolean;
+  maxWaitSeconds?: string;
+}
+
+export type WordListMode = "WORD_LIST_MODE_OFF" | "WORD_LIST_MODE_MASK" | "WORD_LIST_MODE_REJECT";
+
+export interface WordList {
+  mode?: WordListMode | "WORD_LIST_MODE_UNSPECIFIED";
+  words?: string;
+  // Zero when none was ever saved.
+  revision?: string;
+  problem?: string;
+  updateTime?: Maybe<string>;
 }
 
 export interface Person {

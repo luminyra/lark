@@ -1,7 +1,7 @@
 import type { Cursor } from "@luminyra/console/data-table/data-table";
 import { infiniteQueryOptions, queryOptions, useInfiniteQuery } from "@tanstack/react-query";
 
-import { api, appPath, type AuditEvent, type Group, type GroupDetail, type GroupMember, groupPath, type Overview, type Query, type Report, reportPath, type User, type UserGroup, userPath } from "@/lib/api";
+import { api, type App, type AppKey, appPath, type AppSettings, type AuditEvent, type Group, type GroupDetail, type GroupMember, groupPath, type Overview, type PushSettings, type Query, type Report, reportPath, type User, type UserGroup, userPath, type WordList } from "@/lib/api";
 import { qk } from "@/lib/query-keys";
 
 // How many rows a page of a table has, which is one page of the API.
@@ -37,6 +37,13 @@ export function usePages<T>(options: ReturnType<typeof pages<T>>): { cursor: Cur
 }
 
 const list = <T>(r: Answer, name: string) => (r[name] ?? []) as T[];
+
+export const appsQuery = queryOptions({ queryKey: qk.apps(), queryFn: () => api.get<Answer>("apps").then((r) => list<App>(r, "apps")), staleTime: 60_000 });
+
+export const appSettingsQuery = (app: string) => queryOptions({ queryKey: qk.appSettings(app), queryFn: () => api.get<AppSettings>(appPath(app)) });
+export const appKeysQuery = (app: string) => queryOptions({ queryKey: qk.appKeys(app), queryFn: () => api.get<Answer>(appPath(app, "/keys")).then((r) => list<AppKey>(r, "keys")) });
+export const pushQuery = (app: string) => queryOptions({ queryKey: qk.push(app), queryFn: () => api.get<PushSettings>(appPath(app, "/push")) });
+export const wordListQuery = (app: string) => queryOptions({ queryKey: qk.wordList(app), queryFn: () => api.get<WordList>(appPath(app, "/wordList")) });
 
 // Reports come in while the console is open: their number is read again each
 // minute, which is as often as lark counts messages.
