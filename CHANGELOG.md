@@ -55,6 +55,20 @@ This version needs a new database: `0001_init.sql` changed in place, and a datab
 - **Breaking:** `telemetry.otlp_endpoint` must be `host:port` or a gRPC target such as `dns:///collector:4317`; one with `http://`, `https://` or a password is refused at the start, without quoting it. A `nats.url` needs a scheme or a port, as in `nats://nats` or `nats:4222`: a password in its place was looked up as the name of a server, and the log told it.
 - `lark check` finds a malformed `nats.url`, such as a host name alone, and so does the start, before it connects to anything. Until now only the attempt to connect did.
 
+## [event 0.5.0, api 0.7.0] - 2026-12-27
+
+Released as `event/v0.5.0`, `api/v0.7.0`.
+
+### Added
+
+- event: `ReportCreated` and `ReportSettled` with `ReportData`, and `userId` in the data of every event.
+- api: `lark.admin.v1.AdminService`, for the operators of lark, and `ReportMessages`.
+
+### Changed
+
+- **Breaking:** event: the times are `CreateTime` (`createTime`) of a message, before `CreatedAt`, and `Time` (`time`) of everything else, before `At`.
+- event: requires dove/envelope v0.2.0.
+
 ## [0.17.0] - 2026-12-24
 
 Released as `v0.17.0`.
