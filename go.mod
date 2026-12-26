@@ -4,54 +4,54 @@ go 1.27.0
 
 require (
 	github.com/luminyra/beam v0.4.0
-	github.com/luminyra/cask v0.8.1-0.20261225174731-037a36354a58
+	github.com/luminyra/cask v0.8.1
 	github.com/luminyra/cask/casktest v0.1.0
-	github.com/luminyra/cask/postgres v0.0.0-20261225174731-037a36354a58
-	github.com/luminyra/codec v0.7.1-0.20261225164310-46bae9676e8c
+	github.com/luminyra/cask/postgres v0.1.0
+	github.com/luminyra/codec v0.7.1
 	github.com/luminyra/comb v0.2.2
-	github.com/luminyra/conf v0.6.1-0.20261225192356-e501b8898a3c
+	github.com/luminyra/conf v0.7.0
 	github.com/luminyra/conf/consul v0.6.0
 	github.com/luminyra/disc v0.6.0
 	github.com/luminyra/disc/consul v0.6.0
 	github.com/luminyra/dove v0.6.0
-	github.com/luminyra/dove/envelope v0.1.1-0.20261225162639-6fc54e060407
-	github.com/luminyra/dove/nats v0.9.1-0.20261225185523-5da568e7dfa9
+	github.com/luminyra/dove/envelope v0.2.0
+	github.com/luminyra/dove/nats v0.10.0
 	github.com/luminyra/dove/outbox v0.6.0
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.10.0
 	github.com/luminyra/ioc v0.4.1
-	github.com/luminyra/lark/api v0.6.1-0.20261226062216-85488129553e
-	github.com/luminyra/lark/event v0.4.2-0.20261225184319-6ee8558eed34
+	github.com/luminyra/lark/api v0.7.0
+	github.com/luminyra/lark/event v0.5.0
 	github.com/luminyra/lore v0.3.0
 	github.com/luminyra/memo v0.9.2
 	github.com/luminyra/memo/nats v0.3.1
 	github.com/luminyra/mint v0.2.0
-	github.com/luminyra/moor v0.4.2-0.20261226054938-f582ebf18a10
-	github.com/luminyra/moor/nats v0.3.1-0.20261226054938-f582ebf18a10
+	github.com/luminyra/moor v0.4.2
+	github.com/luminyra/moor/nats v0.3.1
 	github.com/luminyra/obs/otelcask v0.1.5
-	github.com/luminyra/obs/oteldove v0.3.2-0.20261225153127-cfad67c3ed5f
+	github.com/luminyra/obs/oteldove v0.4.0
 	github.com/luminyra/obs/otelmemo v0.4.1
 	github.com/luminyra/obs/otelresil v0.3.1
 	github.com/luminyra/obs/oteltrans v0.5.0
-	github.com/luminyra/obs/telemetry v0.10.1-0.20261225174152-d5a84b641bb4
+	github.com/luminyra/obs/telemetry v0.11.0
 	github.com/luminyra/ordo v0.2.0
 	github.com/luminyra/pier/api v0.1.1
 	github.com/luminyra/pier/sdk v0.2.2
 	github.com/luminyra/resil v0.8.1
 	github.com/luminyra/resil/nats v0.1.1
-	github.com/luminyra/seal v0.10.1-0.20261225173755-002b87ca99f0
+	github.com/luminyra/seal v0.11.0
 	github.com/luminyra/silo v0.2.1
 	github.com/luminyra/sl v0.7.1
 	github.com/luminyra/srv v0.10.0
 	github.com/luminyra/tick v0.4.0
-	github.com/luminyra/trans v0.8.1-0.20261225202957-c36edb5552a5
+	github.com/luminyra/trans v0.8.1
 	github.com/luminyra/trans/rest v0.7.1
 	github.com/luminyra/trans/rpc v0.8.1
 	github.com/luminyra/veto v0.4.0
 	github.com/luminyra/wake v0.3.0
-	github.com/luminyra/ward/api v0.8.1-0.20261225132453-ebb39f879226
-	github.com/luminyra/ward/event v0.4.1-0.20261225163116-303e63360695
-	github.com/luminyra/ward/sdk v0.10.1-0.20261226060225-04a9d3d25b42
+	github.com/luminyra/ward/api v0.9.0
+	github.com/luminyra/ward/event v0.5.0
+	github.com/luminyra/ward/sdk v0.11.0
 	github.com/luminyra/writ v0.5.0
 	github.com/luminyra/writ/otelwrit v0.3.0
 	github.com/luminyra/writ/writsql v0.7.0
