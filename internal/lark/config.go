@@ -121,6 +121,9 @@ type Auth struct {
 
 // Ward is where lark reads push tokens and hears of users and sessions.
 type Ward struct {
+	// TokenTTL is ward's tokens.access_ttl: for so long lark remembers what
+	// ward ended, and refuses the tokens from before.
+	TokenTTL time.Duration `toml:"token_ttl" env:"TOKEN_TTL" default:"15m" reload:"restart"`
 	// Address is ward's gRPC address, host:port, or disc:///ward with
 	// discovery.enabled. Without it lark reads no push tokens, and sends no
 	// notifications.
@@ -152,8 +155,11 @@ type WardEvents struct {
 	// SubjectPrefix is ward's nats.subject_prefix.
 	SubjectPrefix string `toml:"subject_prefix" env:"SUBJECT_PREFIX" default:"ward.events"`
 	// Group names the shared user durable. The new-only session durable
-	// adds the suffix -sessions-v2.
+	// adds the suffix -sessions-v2, and each replica's own -ended-<replica>.
 	Group string `toml:"group" env:"GROUP" default:"lark"`
+	// Replica names this process among lark's replicas. Empty is POD_NAME, or
+	// the name of the host.
+	Replica string `toml:"replica" env:"REPLICA"`
 }
 
 // Webhook receives ward's webhooks, for deployments where ward does not
@@ -205,6 +211,8 @@ type NATS struct {
 // HTTP serves the HTTP/JSON API.
 type HTTP struct {
 	Addr string `toml:"addr" env:"ADDR" default:":8080"`
+	// BodyTimeout bounds how long a request may take to send its body.
+	BodyTimeout time.Duration `toml:"body_timeout" env:"BODY_TIMEOUT" default:"10s"`
 	// TrustedProxies are the proxies whose X-Forwarded-For is believed.
 	TrustedProxies []netip.Prefix `toml:"trusted_proxies" env:"TRUSTED_PROXIES"`
 }

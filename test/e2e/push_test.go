@@ -173,7 +173,7 @@ func TestWebhooks(t *testing.T) {
 	}
 
 	// The webhook is on the internal listener alone.
-	if status := post(t, "http://"+e.addrs["http"].String()+"/hooks/ward", "{}"); status == http.StatusNoContent || status == http.StatusUnauthorized {
+	if status, _ := e.api("alice", http.MethodPost, "/hooks/ward", &chatv1.TypingRequest{}, nil); status != http.StatusNotFound {
 		t.Fatalf("webhook served on the API: %d", status)
 	}
 

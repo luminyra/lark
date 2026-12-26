@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"fmt"
-	"net/http"
 	"slices"
 	"sync"
 	"testing"
@@ -35,9 +34,13 @@ func TestCapacityAroundFullPushLimit(t *testing.T) {
 				members[i] = fmt.Sprintf("m%03d", i)
 			}
 			var g chatv1.Conversation
-			if status, problem := e.api("owner", http.MethodPost, "/v1/conversations:group", &chatv1.CreateGroupRequest{Name: "Load", MemberIds: members}, &g); status != http.StatusOK {
-				t.Fatalf("create: %d %v", status, problem)
+			// By the app's backend, which may add as many as it likes.
+			admin, ctx := e.admin(appID, "")
+			made, err := admin.CreateGroup(ctx, &chatv1.AdminServiceCreateGroupRequest{OwnerId: "owner", Name: "Load", MemberIds: members})
+			if err != nil {
+				t.Fatal(err)
 			}
+			proto.Merge(&g, made.GetConversation())
 			id := g.GetConversationId()
 			if int(g.GetMemberCount()) != size {
 				t.Fatalf("%d members", g.GetMemberCount())

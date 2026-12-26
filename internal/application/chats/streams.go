@@ -1,17 +1,25 @@
 package chats
 
 import (
+	"cmp"
 	"context"
+	"slices"
 
 	"github.com/luminyra/lark/internal/domain/chat"
 )
 
 // Streams returns the streams of a conversation of the caller that are
-// being written, the oldest first, with their text so far as the word
+// being written, the oldest first, after the one that token names, with their text so far as the word
 // filter lets members see it, for a device that comes in mid-stream.
-func (s *Service) Streams(ctx context.Context, caller Caller, id int64) ([]chat.Stream, error) {
+func (s *Service) Streams(ctx context.Context, caller Caller, id int64, token string) ([]chat.Stream, error) {
 	if err := checkID(id); err != nil {
 		return nil, err
+	}
+	var after streamPosition
+	if token != "" {
+		if err := decodeToken(token, &after); err != nil {
+			return nil, err
+		}
 	}
 	c, _, err := s.member(ctx, caller, id, false)
 	if err != nil {
@@ -21,11 +29,22 @@ func (s *Service) Streams(ctx context.Context, caller Caller, id int64) ([]chat.
 	if err != nil {
 		return nil, err
 	}
+	// The stream that the token names may have ended since.
+	list = slices.DeleteFunc(list, func(x chat.Stream) bool { return x.ID <= after.ID })
+	slices.SortFunc(list, func(a, b chat.Stream) int { return cmp.Compare(a.ID, b.ID) })
 	for i := range list {
 		list[i].Text = s.visible(caller.App, list[i].Text)
 	}
 	return list, nil
 }
+
+// streamPosition is a place in the list of a conversation's streams.
+type streamPosition struct {
+	ID int64 `json:"s"`
+}
+
+// AfterStream returns the token of the page after x.
+func AfterStream(x chat.Stream) (string, error) { return encodeToken(streamPosition{x.ID}) }
 
 // GetStream returns a stream of a conversation of the caller, as Streams
 // shows it, also once ended, until the housekeeping deletes it.

@@ -24,6 +24,9 @@ This version needs a new database: `0001_init.sql` changed in place, and a datab
 
 ### Added
 
+- **Limits on groups, which each app sets.** `AppRules.group_rates` bounds how many groups a user makes in ten minutes, 10 by default, and how many people they add, 200; zero is no limit. Beyond them calls fail with `LARK_RATE_LIMITED`. An app from before has the default. The app's backends have no limit.
+- `ListStreams` has pages: `page_token` and `next_page_token`.
+- The access token of a session that ward ended, or of a user or machine that it disabled or deleted, is refused at once, instead of working on until it expires, up to 15 minutes. lark remembers them for `ward.token_ttl`, over a consumer of its own of each replica on ward's stream, `<ward.events.group>-ended-<ward.events.replica>`, which it makes anew at each start: NATS permissions that name lark's consumers have to allow `CONSUMER.CREATE`, `DELETE`, `INFO` and `MSG.NEXT` of this one too.
 - `lark.admin.v1.AdminService` adds, changes, turns off and deletes apps: `CreateApp`, `GetApp`, `UpdateApp`, `DeleteApp`, `SetWardKey`, `ListAppKeys`, `CreateAppKey`, `RevokeAppKey`, `GetPush`, `SavePush`, `DeletePush`, `GetWordList` and `SaveWordList`. Changing needs a role of its own, `console.settings_roles`, `lark.settings` by default, which neither includes `lark.admin` nor is part of it; every operator may read. A change holds for every replica within about a second. Secrets are sealed in the database and never shown, and the audit log has the names of what was changed.
 - `lark import` and `lark keygen`. The import reads the `LARK_` variables of what moved too, and replaces `${VAR}` in the old file, as lark did. It refuses variables that it cannot read, by name.
 - `push.max_wait`, an hour by default: while the push settings of an app cannot be used, its notifications wait that long after their messages, and go out once an operator has repaired them. `GetPush` says that they wait, and why.
@@ -40,6 +43,8 @@ This version needs a new database: `0001_init.sql` changed in place, and a datab
 
 ### Fixed
 
+- An answer no longer grows beyond what a WebSocket connection of pier carries, 64 KiB: a page of messages, conversations, changes, members, reactions, search hits or streams ends after about 60,000 bytes, whatever size was asked for, and says that there is more. A few long messages ended the connection of whoever read them, again and again.
+- A request over HTTP with a body is checked for its caller before the body is read, and a body may take `http.body_timeout`, 10 seconds, instead of 30. Anyone without a token could hold a connection for that long.
 - An update of a user that bears the same time as their deletion no longer brings the name of the deleted user back.
 - lark hears of ward's machines through a third durable consumer, `<ward.events.group>-machines`, or the same webhook: a deleted machine leaves its conversations and the reports as a deleted user does, and notifications of a machine's messages show its display name instead of its ID. A webhook of ward's for lark has to take the `machine.*` events too.
 - After a restart of PostgreSQL the first requests no longer fail with an internal error: lark does not use a pooled connection that the server has closed, with the driver of `cask/postgres`, and begins a transaction again when its connection is lost meanwhile.

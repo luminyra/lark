@@ -889,8 +889,7 @@ type GroupRates struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// How many groups they make.
 	Created int32 `protobuf:"varint,1,opt,name=created,proto3" json:"created,omitempty"`
-	// How many people they add to groups, in making them and later, whether or
-	// not those are members already.
+	// How many people they add to groups, in making them and later.
 	Added         int32 `protobuf:"varint,2,opt,name=added,proto3" json:"added,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

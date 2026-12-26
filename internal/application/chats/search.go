@@ -40,6 +40,9 @@ type hitPosition struct {
 	ID int64 `json:"m"`
 }
 
+// AfterHit returns the token of the page after m.
+func AfterHit(m chat.Message) (string, error) { return encodeToken(hitPosition{m.ID}) }
+
 // filter checks the input and returns the filter of its page, and its size.
 func (in SearchInput) filter() (words.Query, MessageFilter, int, error) {
 	f := MessageFilter{ConversationID: in.ConversationID, SenderID: in.SenderID, Kinds: in.Kinds, From: in.From, Until: in.Until}
@@ -114,7 +117,7 @@ func (s *Service) Search(ctx context.Context, caller Caller, in SearchInput) ([]
 	next := ""
 	if len(messages) > size {
 		messages = messages[:size]
-		if next, err = encodeToken(hitPosition{messages[size-1].ID}); err != nil {
+		if next, err = AfterHit(messages[size-1]); err != nil {
 			return nil, "", err
 		}
 	}

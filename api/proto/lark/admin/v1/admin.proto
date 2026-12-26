@@ -400,8 +400,7 @@ message AppRules {
 message GroupRates {
   // How many groups they make.
   int32 created = 1;
-  // How many people they add to groups, in making them and later, whether or
-  // not those are members already.
+  // How many people they add to groups, in making them and later.
   int32 added = 2;
 }
 

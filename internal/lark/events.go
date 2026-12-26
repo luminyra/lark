@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -65,6 +66,23 @@ func allEvents(service *chats.Service) ward.Events {
 	recorded := userEvents(service)
 	e.User, e.Machine = recorded.User, recorded.Machine
 	return e
+}
+
+// noted has ended told first of what comes by a webhook, which reaches one
+// replica, until that one restarts.
+func noted(ended *ward.Ended, e ward.Events) ward.Events {
+	note := ended.Events()
+	e.User, e.Machine, e.SessionEnded = both(note.User, e.User), both(note.Machine, e.Machine), both(note.SessionEnded, e.SessionEnded)
+	return e
+}
+
+func both[M any](first, second func(context.Context, M) error) func(context.Context, M) error {
+	return func(ctx context.Context, m M) error {
+		if err := first(ctx, m); err != nil {
+			return err
+		}
+		return second(ctx, m)
+	}
 }
 
 // eventConsumers consume ward's user, machine and session events, each through one
@@ -138,4 +156,40 @@ func (h *webhook) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	(*next).ServeHTTP(w, r)
+}
+
+// endedConsumer returns the consumer that tells ended what ward ended, for
+// this replica alone: each checks the tokens that come to it. A replica starts
+// without a memory, so its durable is made anew each time and starts as far
+// back as a token from before may last. That of a replica that is gone goes
+// after an hour.
+func endedConsumer(cfg WardEvents, js jetstream.JetStream, replica string, ended *ward.Ended, logger *slog.Logger) (*dove.Consumer, error) {
+	durable, topic := EndedDurable(cfg.Group, replica), ward.Subjects(cfg.SubjectPrefix, "")
+	logger = logger.With(slog.String("source", "ward events"), slog.String("subject", topic))
+	src, err := dovenats.NewSubscriber(dovenats.Config{
+		JS: js, Stream: cfg.Stream,
+		Consumer: func(c *jetstream.ConsumerConfig) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			// There is none, most of the time. One that stays has the
+			// subscription fail, which is logged and tried again.
+			_ = js.DeleteConsumer(ctx, cfg.Stream, durable)
+			since := ended.Since()
+			c.DeliverPolicy, c.OptStartTime, c.InactiveThreshold = jetstream.DeliverByStartTimePolicy, &since, time.Hour
+		},
+	}, dovenats.Subscription{Topic: topic, Group: durable, Durable: durable}, dovenats.SubscriberOptions{Logger: logger})
+	if err != nil {
+		return nil, err
+	}
+	return ward.NewConsumer(src, ended.Events(), dove.ConsumerConfig{Concurrency: 4, Logger: logger, Backoff: resil.Retry{Delay: time.Second, MaxDelay: 30 * time.Second, Jitter: 0.2}}), nil
+}
+
+// EndedDurable names the durable of endedConsumer, for NATS permissions.
+func EndedDurable(group, replica string) string {
+	return group + "-ended-" + strings.Map(func(r rune) rune {
+		if r <= ' ' || r > '~' || strings.ContainsRune(`.*>/\`, r) {
+			return '-'
+		}
+		return r
+	}, replica)
 }

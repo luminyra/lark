@@ -78,6 +78,9 @@ func (s *Service) add(ctx context.Context, actor Caller, c chat.Conversation, us
 	if err := s.app(c.App).Groups.Fits(c.MemberCount, len(added)); err != nil {
 		return nil, err
 	}
+	if err := s.withinRates(ctx, actor, 0, len(added)); err != nil {
+		return nil, err
+	}
 	c.MemberCount += len(added)
 	event, err := s.system(ctx, &c, actor, chat.SystemEvent{Type: chat.Joined, UserIDs: added})
 	if err != nil {

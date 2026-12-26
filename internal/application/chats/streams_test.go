@@ -102,7 +102,7 @@ func TestStreamLifecycle(t *testing.T) {
 	if maxSeq() != seqBefore {
 		t.Error("a stream took a seq")
 	}
-	live, err := fx.svc.Streams(ctx, caller("dave"), id)
+	live, err := fx.svc.Streams(ctx, caller("dave"), id, "")
 	if err != nil || len(live) != 1 || live[0].ID != st.ID || live[0].Text != "Hello, **** it" || live[0].NextIndex != 3 {
 		t.Fatalf("streams: %+v %v", live, err)
 	}
@@ -137,7 +137,7 @@ func TestStreamLifecycle(t *testing.T) {
 	}
 	_, err = fx.svc.AppendStream(ctx, carol, id, st.ID, 3, "!")
 	wantErr(t, "append after finish", err, chat.ErrStreamEnded)
-	if live, err := fx.svc.Streams(ctx, caller("dave"), id); err != nil || len(live) != 0 {
+	if live, err := fx.svc.Streams(ctx, caller("dave"), id, ""); err != nil || len(live) != 0 {
 		t.Errorf("finished streams are not live: %+v %v", live, err)
 	}
 	if ended, err := fx.svc.AbortStream(ctx, carol, id, st.ID); err != nil || ended.State != chat.StreamFinished || ended.Seq != m.Seq {
@@ -259,9 +259,9 @@ func TestStreamRules(t *testing.T) {
 	wantErr(t, "abort without a conversation", err, chat.ErrInvalid)
 	_, _, err = fx.svc.FinishStream(ctx, carol, 0, second.ID, 1)
 	wantErr(t, "finish without a conversation", err, chat.ErrInvalid)
-	_, err = fx.svc.Streams(ctx, caller("zed"), id)
+	_, err = fx.svc.Streams(ctx, caller("zed"), id, "")
 	wantErr(t, "a stranger's list", err, chat.ErrNotMember)
-	_, err = fx.svc.Streams(ctx, dave, 0)
+	_, err = fx.svc.Streams(ctx, dave, 0, "")
 	wantErr(t, "list without a conversation", err, chat.ErrInvalid)
 	_, err = fx.svc.GetStream(ctx, caller("zed"), id, second.ID)
 	wantErr(t, "a stranger's read", err, chat.ErrNotMember)
@@ -331,7 +331,7 @@ func TestStreamExpiry(t *testing.T) {
 	if got, err := fx.svc.GetStream(ctx, dave, id, swept.ID); err != nil || got.State != chat.StreamExpired {
 		t.Errorf("an idle stream reads as expired: %+v %v", got, err)
 	}
-	if live, err := fx.svc.Streams(ctx, dave, id); err != nil || len(live) != 1 || live[0].ID != kept.ID {
+	if live, err := fx.svc.Streams(ctx, dave, id, ""); err != nil || len(live) != 1 || live[0].ID != kept.ID {
 		t.Errorf("live streams: %+v %v", live, err)
 	}
 	// Whoever touches an idle stream first ends it.
@@ -425,7 +425,7 @@ func TestStreamsSurviveFailures(t *testing.T) {
 			return err
 		})
 	}
-	fx.faults(t, "Streams", func() error { _, err := fx.svc.Streams(ctx, carol, id); return err })
+	fx.faults(t, "Streams", func() error { _, err := fx.svc.Streams(ctx, carol, id, ""); return err })
 	fx.faults(t, "GetStream", func() error { _, err := fx.svc.GetStream(ctx, carol, id, st.ID); return err })
 	fx.faults(t, "FinishStream", func() error { _, _, err := fx.svc.FinishStream(ctx, carol, id, st.ID, 3); return err })
 	fx.faults(t, "FinishStream again", func() error { _, _, err := fx.svc.FinishStream(ctx, carol, id, st.ID, 3); return err })

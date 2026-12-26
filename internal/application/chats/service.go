@@ -59,6 +59,9 @@ type Options struct {
 	SearchLimit Limiter
 	// ReportLimit bounds how often a user reports messages; nil does not.
 	ReportLimit Limiter
+	// Quota counts the groups that users make and the people they add, whose
+	// limits are each app's Rules.GroupRates; nil does not.
+	Quota Quota
 	// Audit records what operators do; nil refuses all they ask for.
 	Audit audit.Recorder
 	// AppendLimit bounds how often a user appends to streams; nil does

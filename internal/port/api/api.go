@@ -20,6 +20,10 @@ type API struct {
 	Metrics *meter.Metrics
 	// Transport labels the metrics of the port: http or socket.
 	Transport string
+	// PageBytes bounds the lists of one answer. A page with more ends sooner
+	// than asked for, and the next one goes on from there; one item is always
+	// there. Zero is DefaultPageBytes.
+	PageBytes int
 }
 
 func (a *API) SendMessage(ctx context.Context, caller chats.Caller, r *chatv1.SendMessageRequest) (*chatv1.SendMessageResponse, error) {
@@ -59,20 +63,39 @@ func (a *API) Typing(ctx context.Context, caller chats.Caller, r *chatv1.TypingR
 
 func (a *API) Sync(ctx context.Context, caller chats.Caller, r *chatv1.SyncRequest) (*chatv1.SyncResponse, error) {
 	start := time.Now()
-	res, err := a.Chats.Sync(ctx, caller, r.GetCursor(), int(r.GetLimit()))
+	res, err := page(r.GetLimit(), func(limit int) (*chatv1.SyncResponse, error) {
+		res, err := a.Chats.Sync(ctx, caller, r.GetCursor(), limit)
+		if err != nil {
+			return nil, err
+		}
+		return wire.Sync(res), nil
+	}, func(res *chatv1.SyncResponse) (int, int) {
+		// The limit is one for both lists, and each has half of the bytes.
+		of := max(len(res.GetChanges()), len(res.GetConversations()))
+		changes, active := fitting(res.GetChanges(), a.pageBytes()/2), fitting(res.GetConversations(), a.pageBytes()/2)
+		fits := of
+		if changes < len(res.GetChanges()) {
+			fits = min(fits, changes)
+		}
+		if active < len(res.GetConversations()) {
+			fits = min(fits, active)
+		}
+		return fits, of
+	})
 	a.Metrics.Sync(ctx, a.Transport, time.Since(start), err)
-	if err != nil {
-		return nil, err
-	}
-	return wire.Sync(res), nil
+	return res, err
 }
 
 func (a *API) PullMessages(ctx context.Context, caller chats.Caller, r *chatv1.PullMessagesRequest) (*chatv1.PullMessagesResponse, error) {
-	res, err := a.Chats.Pull(ctx, caller, r.GetConversationId(), r.GetFromSeq(), int(r.GetLimit()), r.GetDirection() == chatv1.Direction_DIRECTION_BACKWARD)
-	if err != nil {
-		return nil, err
-	}
-	return wire.Pull(res), nil
+	return page(r.GetLimit(), func(limit int) (*chatv1.PullMessagesResponse, error) {
+		res, err := a.Chats.Pull(ctx, caller, r.GetConversationId(), r.GetFromSeq(), limit, r.GetDirection() == chatv1.Direction_DIRECTION_BACKWARD)
+		if err != nil {
+			return nil, err
+		}
+		return wire.Pull(res), nil
+	}, func(res *chatv1.PullMessagesResponse) (int, int) {
+		return fitting(res.GetMessages(), a.pageBytes()), len(res.GetMessages())
+	})
 }
 
 func (a *API) SearchMessages(ctx context.Context, caller chats.Caller, r *chatv1.SearchMessagesRequest) (*chatv1.SearchMessagesResponse, error) {
@@ -86,7 +109,15 @@ func (a *API) SearchMessages(ctx context.Context, caller chats.Caller, r *chatv1
 	if err != nil {
 		return nil, err
 	}
-	return wire.Found(found, next), nil
+	res := wire.Found(found, next)
+	// Not by searching again, which counts against the caller's rate.
+	if n := fitting(res.GetHits(), a.pageBytes()); n < len(res.GetHits()) {
+		res.Hits = res.Hits[:n]
+		if res.NextPageToken, err = chats.AfterHit(found[n-1].Message); err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
 }
 
 func (a *API) RecallMessage(ctx context.Context, caller chats.Caller, r *chatv1.RecallMessageRequest) (*chatv1.RecallMessageResponse, error) {
@@ -132,11 +163,15 @@ func (a *API) RemoveReaction(ctx context.Context, caller chats.Caller, r *chatv1
 }
 
 func (a *API) ListReactions(ctx context.Context, caller chats.Caller, r *chatv1.ListReactionsRequest) (*chatv1.ListReactionsResponse, error) {
-	list, next, err := a.Chats.ListReactions(ctx, caller, r.GetConversationId(), r.GetSeq(), r.GetEmoji(), int(r.GetPageSize()), r.GetPageToken())
-	if err != nil {
-		return nil, err
-	}
-	return wire.Reactions(list, next), nil
+	return page(r.GetPageSize(), func(size int) (*chatv1.ListReactionsResponse, error) {
+		list, next, err := a.Chats.ListReactions(ctx, caller, r.GetConversationId(), r.GetSeq(), r.GetEmoji(), size, r.GetPageToken())
+		if err != nil {
+			return nil, err
+		}
+		return wire.Reactions(list, next), nil
+	}, func(res *chatv1.ListReactionsResponse) (int, int) {
+		return fitting(res.GetReactions(), a.pageBytes()), len(res.GetReactions())
+	})
 }
 
 func (a *API) CreateDirectConversation(ctx context.Context, caller chats.Caller, r *chatv1.CreateDirectConversationRequest) (*chatv1.Conversation, error) {
@@ -166,14 +201,18 @@ func (a *API) GetConversation(ctx context.Context, caller chats.Caller, r *chatv
 }
 
 func (a *API) ListConversations(ctx context.Context, caller chats.Caller, r *chatv1.ListConversationsRequest) (*chatv1.ListConversationsResponse, error) {
-	views, next, err := a.Chats.ListViews(ctx, caller, chats.ListQuery{
-		Size: int(r.GetPageSize()), Token: r.GetPageToken(), Order: wire.Order(r.GetOrder()), Summary: r.GetIncludeSummary(),
-		Filter: wire.Filter(r),
+	return page(r.GetPageSize(), func(size int) (*chatv1.ListConversationsResponse, error) {
+		views, next, err := a.Chats.ListViews(ctx, caller, chats.ListQuery{
+			Size: size, Token: r.GetPageToken(), Order: wire.Order(r.GetOrder()), Summary: r.GetIncludeSummary(),
+			Filter: wire.Filter(r),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &chatv1.ListConversationsResponse{Conversations: wire.Conversations(views), NextPageToken: next}, nil
+	}, func(res *chatv1.ListConversationsResponse) (int, int) {
+		return fitting(res.GetConversations(), a.pageBytes()), len(res.GetConversations())
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.ListConversationsResponse{Conversations: wire.Conversations(views), NextPageToken: next}, nil
 }
 
 func (a *API) UpdateGroup(ctx context.Context, caller chats.Caller, r *chatv1.UpdateGroupRequest) (*chatv1.Conversation, error) {
@@ -209,11 +248,15 @@ func (a *API) SetPinned(ctx context.Context, caller chats.Caller, r *chatv1.SetP
 }
 
 func (a *API) ListMembers(ctx context.Context, caller chats.Caller, r *chatv1.ListMembersRequest) (*chatv1.ListMembersResponse, error) {
-	members, next, err := a.Chats.ListMembers(ctx, caller, r.GetConversationId(), int(r.GetPageSize()), r.GetPageToken())
-	if err != nil {
-		return nil, err
-	}
-	return &chatv1.ListMembersResponse{Members: wire.Members(members), NextPageToken: next}, nil
+	return page(r.GetPageSize(), func(size int) (*chatv1.ListMembersResponse, error) {
+		members, next, err := a.Chats.ListMembers(ctx, caller, r.GetConversationId(), size, r.GetPageToken())
+		if err != nil {
+			return nil, err
+		}
+		return &chatv1.ListMembersResponse{Members: wire.Members(members), NextPageToken: next}, nil
+	}, func(res *chatv1.ListMembersResponse) (int, int) {
+		return fitting(res.GetMembers(), a.pageBytes()), len(res.GetMembers())
+	})
 }
 
 func (a *API) AddMembers(ctx context.Context, caller chats.Caller, r *chatv1.AddMembersRequest) (*chatv1.AddMembersResponse, error) {
@@ -308,11 +351,18 @@ func (a *API) AbortStream(ctx context.Context, caller chats.Caller, r *chatv1.Ab
 }
 
 func (a *API) ListStreams(ctx context.Context, caller chats.Caller, r *chatv1.ListStreamsRequest) (*chatv1.ListStreamsResponse, error) {
-	list, err := a.Chats.Streams(ctx, caller, r.GetConversationId())
+	list, err := a.Chats.Streams(ctx, caller, r.GetConversationId(), r.GetPageToken())
 	if err != nil {
 		return nil, err
 	}
-	return &chatv1.ListStreamsResponse{Streams: wire.Streams(list)}, nil
+	res := &chatv1.ListStreamsResponse{Streams: wire.Streams(list)}
+	if n := fitting(res.GetStreams(), a.pageBytes()); n < len(list) {
+		res.Streams = res.Streams[:n]
+		if res.NextPageToken, err = chats.AfterStream(list[n-1]); err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
 }
 
 func (a *API) GetStream(ctx context.Context, caller chats.Caller, r *chatv1.GetStreamRequest) (*chatv1.Stream, error) {

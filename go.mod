@@ -20,14 +20,14 @@ require (
 	github.com/luminyra/errs v0.2.0
 	github.com/luminyra/hail v0.10.0
 	github.com/luminyra/ioc v0.4.1
-	github.com/luminyra/lark/api v0.6.1-0.20261226042420-c266bec51dc2
+	github.com/luminyra/lark/api v0.6.1-0.20261226062216-85488129553e
 	github.com/luminyra/lark/event v0.4.2-0.20261225184319-6ee8558eed34
 	github.com/luminyra/lore v0.3.0
 	github.com/luminyra/memo v0.9.2
 	github.com/luminyra/memo/nats v0.3.1
 	github.com/luminyra/mint v0.2.0
-	github.com/luminyra/moor v0.4.1
-	github.com/luminyra/moor/nats v0.3.0
+	github.com/luminyra/moor v0.4.2-0.20261226054938-f582ebf18a10
+	github.com/luminyra/moor/nats v0.3.1-0.20261226054938-f582ebf18a10
 	github.com/luminyra/obs/otelcask v0.1.5
 	github.com/luminyra/obs/oteldove v0.3.2-0.20261225153127-cfad67c3ed5f
 	github.com/luminyra/obs/otelmemo v0.4.1
@@ -51,7 +51,7 @@ require (
 	github.com/luminyra/wake v0.3.0
 	github.com/luminyra/ward/api v0.8.1-0.20261225132453-ebb39f879226
 	github.com/luminyra/ward/event v0.4.1-0.20261225163116-303e63360695
-	github.com/luminyra/ward/sdk v0.10.1-0.20261225223336-6e6b871398bf
+	github.com/luminyra/ward/sdk v0.10.1-0.20261226060225-04a9d3d25b42
 	github.com/luminyra/writ v0.5.0
 	github.com/luminyra/writ/otelwrit v0.3.0
 	github.com/luminyra/writ/writsql v0.7.0

@@ -19,12 +19,19 @@ const (
 	maxReportKinds = 30
 	// maxTime bounds the windows and the retention.
 	maxTime = 10 * 365 * 24 * time.Hour
+	// maxRate bounds the bounds of what a user does in groups.
+	maxRate = 1_000_000
 )
+
+// DefaultGroupRates are those of an app that has none, such as one from before
+// there were any.
+var DefaultGroupRates = chats.GroupRates{Created: 10, Added: 200}
 
 // DefaultRules returns the rules of an app that was just added.
 func DefaultRules() chats.Rules {
 	return chats.Rules{
 		DirectReceipts: true, Groups: chat.GroupRules{MaxMembers: 1000, MembersCanAdd: true},
+		GroupRates:   DefaultGroupRates,
 		RecallWindow: 2 * time.Minute, EditWindow: 24 * time.Hour, ModeratorsRecall: true,
 		Reactions: chats.ReactionRules{ReactionLimits: chat.ReactionLimits{MaxPerUser: 10, MaxEmojis: 50}},
 		Reports: chats.ReportRules{
@@ -40,6 +47,11 @@ func Check(r chats.Rules) error {
 	}
 	if r.Groups.MaxMembers < 2 || r.Groups.MaxMembers > maxMembers {
 		return invalid("max_group_members", fmt.Sprintf("must be 2 to %d", maxMembers))
+	}
+	for field, n := range map[string]int{"group_rates.created": r.GroupRates.Created, "group_rates.added": r.GroupRates.Added} {
+		if n < 0 || n > maxRate {
+			return invalid(field, fmt.Sprintf("must be up to %d, or zero for no limit", maxRate))
+		}
 	}
 	for field, window := range map[string]time.Duration{"recall_window_seconds": r.RecallWindow, "edit_window_seconds": r.EditWindow} {
 		if window < 0 || window > maxTime || window%time.Second != 0 {
@@ -86,6 +98,7 @@ func differing(r, old chats.Rules) []string {
 	note("group_additions", r.AdminAdditions == old.AdminAdditions && r.Groups.MembersCanAdd == old.Groups.MembersCanAdd)
 	note("members_can_mention_all", r.Groups.MembersCanMentionAll == old.Groups.MembersCanMentionAll)
 	note("max_group_members", r.Groups.MaxMembers == old.Groups.MaxMembers)
+	note("group_rates", r.GroupRates == old.GroupRates)
 	note("strict_mentions", r.StrictMentions == old.StrictMentions)
 	note("recall_window_seconds", r.RecallWindow == old.RecallWindow)
 	note("edit_window_seconds", r.EditWindow == old.EditWindow)

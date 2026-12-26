@@ -577,7 +577,8 @@ func (e *env) run() map[string]net.Addr {
 	return addrs
 }
 
-// hearsWard reports whether lark consumes ward's user and session events.
+// hearsWard reports whether lark consumes ward's user, machine and session
+// events, and what ended for itself.
 func (e *env) hearsWard() bool {
 	stream, err := e.js.Stream(e.t.Context(), "WARD_EVENTS")
 	if err != nil {
@@ -587,7 +588,7 @@ func (e *env) hearsWard() bool {
 	for range stream.ConsumerNames(e.t.Context()).Name() {
 		n++
 	}
-	return n == 3
+	return n == 4
 }
 
 // startNode runs a moor node, as pier would, that clients connect to with

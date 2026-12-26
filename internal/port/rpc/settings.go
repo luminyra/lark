@@ -100,6 +100,7 @@ func rulesOf(r chats.Rules) *adminv1.AppRules {
 	return &adminv1.AppRules{
 		RestrictedDirectAccess: r.DirectAccess == chat.AccessRestricted, DirectReadReceipts: r.DirectReceipts, GroupReadReceipts: r.GroupReceipts,
 		GroupAdditions: additions, MembersCanMentionAll: r.Groups.MembersCanMentionAll, MaxGroupMembers: wire.Count(r.Groups.MaxMembers),
+		GroupRates:     &adminv1.GroupRates{Created: wire.Count(r.GroupRates.Created), Added: wire.Count(r.GroupRates.Added)},
 		StrictMentions: r.StrictMentions, RecallWindowSeconds: int64(r.RecallWindow / time.Second), EditWindowSeconds: int64(r.EditWindow / time.Second),
 		ModeratorsRecall: r.ModeratorsRecall,
 		Reactions:        &adminv1.ReactionRules{Enabled: r.Reactions.Enabled, MaxPerUser: wire.Count(r.Reactions.MaxPerUser), MaxEmojis: wire.Count(r.Reactions.MaxEmojis)},
@@ -138,7 +139,10 @@ func (s *ConsoleServer) UpdateApp(ctx context.Context, r *adminv1.UpdateAppReque
 			Enabled: x.GetReactions().GetEnabled(), MaxPerUser: int(x.GetReactions().GetMaxPerUser()), MaxEmojis: int(x.GetReactions().GetMaxEmojis()),
 		},
 		Reports:      chats.ReportRules{Enabled: x.GetReportsEnabled(), Kinds: x.GetReportKinds(), CopyRetention: seconds(x.GetReportCopyRetentionSeconds())},
-		HidePreviews: x.GetHidePreviews(),
+		HidePreviews: x.GetHidePreviews(), GroupRates: settings.DefaultGroupRates,
+	}
+	if g := x.GetGroupRates(); g != nil {
+		c.GroupRates = chats.GroupRates{Created: int(g.GetCreated()), Added: int(g.GetAdded())}
 	}
 	if x.GetRestrictedDirectAccess() {
 		c.DirectAccess = chat.AccessRestricted

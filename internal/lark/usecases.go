@@ -16,6 +16,7 @@ import (
 	"github.com/luminyra/lark/internal/adapter/live"
 	"github.com/luminyra/lark/internal/adapter/meter"
 	"github.com/luminyra/lark/internal/adapter/persistence"
+	"github.com/luminyra/lark/internal/adapter/quota"
 	"github.com/luminyra/lark/internal/adapter/storage"
 	"github.com/luminyra/lark/internal/adapter/ward"
 	"github.com/luminyra/lark/internal/application/chats"
@@ -69,8 +70,9 @@ func registerUseCases(c *ioc.Container) {
 		if cfg.Console.App != "" {
 			options.Audit = c.Need[*wake.Recorder]()
 		}
-		if cfg.Limits.SendRate > 0 || cfg.Limits.TypingRate > 0 || cfg.Streams.AppendRate > 0 || cfg.Search.Enabled && cfg.Limits.SearchRate > 0 || cfg.Limits.ReportRate > 0 {
-			window := max(cfg.Limits.SendWindow, cfg.Limits.TypingWindow, cfg.Streams.AppendWindow, cfg.Limits.SearchWindow, cfg.Limits.ReportWindow)
+		// The groups that users make are always counted: each app sets how many.
+		{
+			window := max(chats.QuotaWindow, cfg.Limits.SendWindow, cfg.Limits.TypingWindow, cfg.Streams.AppendWindow, cfg.Limits.SearchWindow, cfg.Limits.ReportWindow)
 			js := c.Need[jetstream.JetStream]()
 			counters, err := newCounters(c.Need[natsConn](), func(ctx context.Context) (resil.CounterStore, error) {
 				return resilnats.NewCounterStore(ctx, resilnats.CounterConfig{JetStream: js, Stream: cfg.Limits.Stream, MaxWindow: window})
@@ -79,6 +81,7 @@ func registerUseCases(c *ioc.Container) {
 				return nil, fmt.Errorf("limits: %w", err)
 			}
 			metrics := c.Need[*otelresil.Metrics]()
+			options.Quota = quota.New(counters, logger)
 			if cfg.Limits.SendRate > 0 {
 				if options.SendLimit, err = sharedLimit(counters, "send", cfg.Limits.SendRate, cfg.Limits.SendWindow, metrics, logger); err != nil {
 					return nil, err

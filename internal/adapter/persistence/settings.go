@@ -60,22 +60,29 @@ func (s Settings) Everything(ctx context.Context, known map[string]string) (sett
 
 // rulesJSON is the settings column of apps.
 type rulesJSON struct {
-	RestrictedDirectAccess bool          `json:"restricted_direct_access,omitempty"`
-	DirectReceipts         bool          `json:"direct_read_receipts,omitempty"`
-	GroupReceipts          bool          `json:"group_read_receipts,omitempty"`
-	AdminAdditions         bool          `json:"admin_additions,omitempty"`
-	MembersCanAdd          bool          `json:"members_can_add,omitempty"`
-	MembersCanMentionAll   bool          `json:"members_can_mention_all,omitempty"`
-	MaxGroupMembers        int           `json:"max_group_members"`
-	StrictMentions         bool          `json:"strict_mentions,omitempty"`
-	RecallWindow           int64         `json:"recall_window_seconds"`
-	EditWindow             int64         `json:"edit_window_seconds"`
-	ModeratorsRecall       bool          `json:"moderators_recall,omitempty"`
-	Reactions              reactionsJSON `json:"reactions"`
-	Reports                bool          `json:"reports,omitempty"`
-	ReportKinds            []string      `json:"report_kinds,omitempty"`
-	ReportCopyRetention    int64         `json:"report_copy_retention_seconds"`
-	HidePreviews           bool          `json:"hide_previews,omitempty"`
+	RestrictedDirectAccess bool `json:"restricted_direct_access,omitempty"`
+	DirectReceipts         bool `json:"direct_read_receipts,omitempty"`
+	GroupReceipts          bool `json:"group_read_receipts,omitempty"`
+	AdminAdditions         bool `json:"admin_additions,omitempty"`
+	MembersCanAdd          bool `json:"members_can_add,omitempty"`
+	MembersCanMentionAll   bool `json:"members_can_mention_all,omitempty"`
+	MaxGroupMembers        int  `json:"max_group_members"`
+	// GroupRates is missing from an app of before there were any.
+	GroupRates          *groupRatesJSON `json:"group_rates"`
+	StrictMentions      bool            `json:"strict_mentions,omitempty"`
+	RecallWindow        int64           `json:"recall_window_seconds"`
+	EditWindow          int64           `json:"edit_window_seconds"`
+	ModeratorsRecall    bool            `json:"moderators_recall,omitempty"`
+	Reactions           reactionsJSON   `json:"reactions"`
+	Reports             bool            `json:"reports,omitempty"`
+	ReportKinds         []string        `json:"report_kinds,omitempty"`
+	ReportCopyRetention int64           `json:"report_copy_retention_seconds"`
+	HidePreviews        bool            `json:"hide_previews,omitempty"`
+}
+
+type groupRatesJSON struct {
+	Created int `json:"created"`
+	Added   int `json:"added"`
 }
 
 type reactionsJSON struct {
@@ -94,6 +101,10 @@ func (x rulesJSON) rules() chats.Rules {
 		},
 		Reports:      chats.ReportRules{Enabled: x.Reports, Kinds: x.ReportKinds, CopyRetention: seconds(x.ReportCopyRetention)},
 		HidePreviews: x.HidePreviews,
+	}
+	r.GroupRates = settings.DefaultGroupRates
+	if x.GroupRates != nil {
+		r.GroupRates = chats.GroupRates(*x.GroupRates)
 	}
 	if x.RestrictedDirectAccess {
 		r.DirectAccess = chat.AccessRestricted
@@ -114,7 +125,7 @@ func encodedRules(r chats.Rules) (string, error) {
 	raw, err := json.Marshal(rulesJSON{
 		RestrictedDirectAccess: r.DirectAccess == chat.AccessRestricted, DirectReceipts: r.DirectReceipts, GroupReceipts: r.GroupReceipts,
 		AdminAdditions: r.AdminAdditions, MembersCanAdd: r.Groups.MembersCanAdd, MembersCanMentionAll: r.Groups.MembersCanMentionAll,
-		MaxGroupMembers: r.Groups.MaxMembers, StrictMentions: r.StrictMentions,
+		MaxGroupMembers: r.Groups.MaxMembers, GroupRates: new(groupRatesJSON(r.GroupRates)), StrictMentions: r.StrictMentions,
 		RecallWindow: int64(r.RecallWindow / time.Second), EditWindow: int64(r.EditWindow / time.Second), ModeratorsRecall: r.ModeratorsRecall,
 		Reactions: reactionsJSON{Enabled: r.Reactions.Enabled, MaxPerUser: r.Reactions.MaxPerUser, MaxEmojis: r.Reactions.MaxEmojis},
 		Reports:   r.Reports.Enabled, ReportKinds: r.Reports.Kinds, ReportCopyRetention: int64(r.Reports.CopyRetention / time.Second),

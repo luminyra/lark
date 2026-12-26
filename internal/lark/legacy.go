@@ -192,6 +192,7 @@ func (c legacyConfig) rules() chats.Rules {
 		Groups: chat.GroupRules{
 			MaxMembers: c.Groups.MaxMembers, MembersCanAdd: c.Groups.MembersCanAdd, MembersCanMentionAll: c.Groups.MembersCanMentionAll,
 		},
+		GroupRates:   settings.DefaultGroupRates, // there were none
 		RecallWindow: c.Messages.RecallWindow, EditWindow: c.Messages.EditWindow,
 		ModeratorsRecall: c.Messages.ModeratorsRecall, StrictMentions: c.Messages.StrictMentions,
 		Reactions:    chats.ReactionRules{Enabled: c.Reactions.Enabled, MaxPerUser: c.Reactions.MaxPerUser, MaxEmojis: c.Reactions.MaxEmojis},

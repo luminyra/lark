@@ -116,6 +116,10 @@ The same message over pier is command `0x00010001` with a `SendMessageRequest` p
 
 Every change to a group, such as a join, a removal, a rename or a new owner, is posted to it as a numbered system message, so the members' devices see it in order with the messages. A member reads nothing from before they joined. Each member mutes, hides or leaves a conversation for themselves, and an owner who leaves hands the group to the longest-standing admin, or else the longest-standing member.
 
+### How many groups a user makes
+
+The rule `group_rates` of an [app](#apps) bounds what one user does in ten minutes, across replicas: `created` groups, 10 by default, and `added` people, 200, in making groups and with `AddMembers`. Beyond that both fail with `LARK_RATE_LIMITED`. What is refused for another reason counts for nothing, and zero is no limit. The app's backends, with an admin key, have none.
+
 ### Creating a group once
 
 A client that loses the answer of `CreateGroup` cannot tell whether the group was made. With `client_group_id`, an ID of its own such as a UUID, up to 64 characters without spaces, it just calls again:
@@ -268,7 +272,7 @@ A device syncs when it connects, when it gets a `ChangeNotice` or `ConversationN
    - The changes to its user since the cursor, from the user's change log: joined, left, removed, role changed, muted, read, hidden, silenced, cleared, pinned and marked unread, each with the conversation.
    - The conversations with activity since the cursor, each with its newest number, `max_seq`, and the user's read position.
    - A new cursor, and `has_more` when it should call again.
-3. For each conversation whose `max_seq` passes what the device has, it pulls the missing range with `PullMessages`.
+3. For each conversation whose `max_seq` passes what the device has, it pulls the missing range with `PullMessages`. Go on while `has_more` is set: a page ends after about 60,000 bytes, which is what fits through a WebSocket of pier, and may hold fewer messages than asked for, down to one. The other lists do the same.
 
 The cursor holds the position in the change log and a database timestamp. Activity is read from a little before that time, `sync.margin`, so a transaction that committed late with an earlier timestamp is still seen. A device may see a conversation twice, but never misses one. Cursors older than `sync.retention` fail with `LARK_CURSOR_EXPIRED`, and the device then lists its conversations again.
 
@@ -338,8 +342,11 @@ ward publishes every change to an app's users and sessions to the JetStream stre
 | `ward.events.group`, `lark` | `ward.events.*.user.>` | All replicas, durable | `user.created`, `user.updated`: keeps the user's display name, for notifications. `user.deleted`: removes the user from their conversations and from [reports](#reporting-messages), and with `users.on_delete: anonymize` also clears their ID from their messages |
 | `<group>-machines`, `lark-machines` | `ward.events.*.machine.>` | All replicas, durable | `machine.created`, `machine.updated` and `machine.deleted`: the same for ward's [machines](#agents-as-members) |
 | `<group>-sessions-v2`, `lark-sessions-v2` | `ward.events.*.session.>` | All replicas, durable | `session.ended`, `session.push_tokens_changed` invalidate cached targets on all replicas |
+| `<group>-ended-<replica>`, `lark-ended-…` | `ward.events.>` | Each replica alone; made anew at each start, from `ward.token_ttl` back | `session.ended`, and users and machines disabled or deleted: refuses their [access tokens](#hearing-from-ward) until those expire |
 
 New session durables use DeliverNew to skip retained events on first deployment. Existing durables resume acknowledged progress. User and machine events keep their history. If invalidation fails after user deletion, retries safely repeat deletion and anonymization. One replica handles each session event and broadcasts the app and user key through Core NATS. Allow publishing and subscribing on `memo.invalidate.<ward.events.subject_prefix>.lark.push_targets`. Webhooks use the same invalidation path. Token values stay local. Delivery is best effort, so `ward.targets_ttl` bounds reuse after message loss and reconnect clears local targets.
+
+**Tokens of what ended.** An access token is good until it expires, also after ward ended its session or disabled its user. lark remembers what ward ended for `ward.token_ttl`, which has to be ward's `tokens.access_ttl`, and answers such a token with 401. By webhook, only the replica that it reaches remembers, until it restarts.
 
 An event that fails is redelivered until it is handled, up to five minutes apart, for as long as the stream keeps it. ward creates the stream; until it exists, or when it is deleted, lark retries the consumers in the background and serves as usual. Set `ward.events.disabled` to read no events.
 
@@ -672,7 +679,7 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 | `LARK_GROUP_DISBANDED` | 400 | The group made with this `client_group_id` was disbanded |
 | `LARK_CURSOR_EXPIRED` | 400 | The cursor is older than `sync.retention`: list conversations again |
 | `LARK_UPLOADS_UNAVAILABLE` | 400 | No `storage` is configured |
-| `LARK_RATE_LIMITED` | 429 | Over `limits.send_rate`, or `limits.search_rate` for searches and `limits.report_rate` for reports |
+| `LARK_RATE_LIMITED` | 429 | Over `limits.send_rate`, or `limits.search_rate` for searches `limits.report_rate` for reports, and the app's `group_rates` for making groups and adding people |
 | `LARK_SEARCH_UNAVAILABLE` | 400 | `search.enabled` is off |
 | `LARK_SEARCH_TOO_BROAD` | 504 | The search took longer than `search.timeout`: add words, or name a conversation |
 | `LARK_REACTIONS_UNAVAILABLE` | 400 | The app has reactions off |
@@ -787,11 +794,13 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `identity` | off | lark's identity among the platform's services ([seal/workload](https://github.com/luminyra/seal/tree/main/workload)): `enabled`, `trust_domain`, `cert_file`, `key_file`, `ca_file`, `client_certs`, `callers` and `tokens`. See [Between services](#between-services) |
 | `ward.targets_ttl`, `ward.targets_capacity` | `1m`, `100000` | How long push tokens are cached, unless an event drops them, and for how many users |
 | `ward.events.stream`, `.subject_prefix`, `.group`, `.disabled` | `WARD_EVENTS`, `ward.events`, `lark`, off | ward's events. See [Hearing from ward](#hearing-from-ward) |
+| `ward.events.replica`, `ward.token_ttl` | `POD_NAME` or the host's name, `15m` | This replica's name in the consumer of its own, and ward's `tokens.access_ttl` |
 | `ward.webhook.path`, `.secrets`, `.app_secrets` | `/hooks/ward`, none, none | ward's webhooks on `internal.addr`, for every app or one |
 | `database.url`, `database.password` | required | PostgreSQL. lark migrates its schema at start |
 | `nats.url` | `nats://127.0.0.1:4222` | pier's NATS, with JetStream |
 | `nats.rpc_prefix`, `nats.subject`, `nats.queue` | `im.rpc`, `chat`, `lark` | Where pier's requests arrive |
 | `nats.push_prefix`, `nats.routes_bucket` | `im.push`, `moor_routes` | As in pier. lark opens the routes bucket read-only through pier's SDK and never creates it: until a pier node has created it, deliveries fail and the relay retries them |
+| `http.body_timeout` | `10s` | How long a request may take to send its body. One without a caller is refused before its body is read |
 | `http.addr`, `grpc.addr`, `internal.addr` | `:8080`, `:9090`, `:9100` | HTTP/JSON, gRPC, and metrics, probes and ward's webhooks |
 | `events.enabled` | off | Publish events to NATS JetStream. See [Telling other backends](#telling-other-backends) |
 | `events.subject_prefix`, `events.stream`, `events.max_age` | `lark.events`, `LARK_EVENTS`, `168h` | The subjects, `<prefix>.<app>.<type>`, where the app ID is one token (`.` is written `%2E`), and the stream lark creates when it is missing |

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -116,7 +117,7 @@ func registerService(c *ioc.Container) {
 			return nil, srv.UsageError(fmt.Errorf("lifecycle: %w", err))
 		}
 		lifecycle.Check("postgres", db.Ping)
-		s := &Service{verifiesGateway: len(cfg.Auth.GatewaySecrets) > 0, lifecycle: lifecycle, webhook: &webhook{events: allEvents(service), logger: logger}, logger: logger}
+		s := &Service{verifiesGateway: len(cfg.Auth.GatewaySecrets) > 0, lifecycle: lifecycle, webhook: &webhook{events: noted(c.Need[*wardsdk.Ended](), allEvents(service)), logger: logger}, logger: logger}
 		if err := s.webhook.apply(cfg.Ward.Webhook); err != nil {
 			return nil, srv.UsageError(err)
 		}
@@ -187,6 +188,11 @@ func registerService(c *ioc.Container) {
 				return nil, fmt.Errorf("ward.events: %w", err)
 			}
 			lifecycle.Add(consumers)
+			ended, err := endedConsumer(cfg.Ward.Events, c.Need[jetstream.JetStream](), replica(cfg), c.Need[*wardsdk.Ended](), logger)
+			if err != nil {
+				return nil, fmt.Errorf("ward.events: %w", err)
+			}
+			lifecycle.Add(srv.Serve("ward-ended-events", ended))
 		}
 		lifecycle.Add(
 			srv.Serve("socket", responder),
@@ -219,6 +225,19 @@ func registerService(c *ioc.Container) {
 // countInterval is how often the messages sent since are counted into their
 // days, for the console's overview.
 const countInterval = time.Minute
+
+// replica names this process among lark's replicas: POD_NAME, or the name of
+// the host.
+func replica(cfg Config) string {
+	if cfg.Ward.Events.Replica != "" {
+		return cfg.Ward.Events.Replica
+	}
+	if pod := os.Getenv("POD_NAME"); pod != "" {
+		return pod
+	}
+	host, _ := os.Hostname()
+	return cmp.Or(host, "lark")
+}
 
 // newAPI returns the methods of ChatService, metered as transport's.
 func newAPI(c *ioc.Container, transport string) *api.API {
@@ -254,11 +273,15 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		httpMiddleware = append(httpMiddleware, id.HTTP)
 		lifecycle.Add(srv.Worker("identity", id.Run))
 	}
-	server := rest.NewServer(rest.ServerOptions{
+	var server *rest.Server
+	server = rest.NewServer(rest.ServerOptions{
 		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
 		GRPCTLS: id.ServerTLS(), TLSConfig: id.ServerTLS(), HTTPMiddleware: httpMiddleware,
-		Middleware:      middleware,
-		Gateway:         rest.Options{ForwardHeaders: wardsdk.GatewayHeaders, CrossOrigin: crossOrigin},
+		Middleware: middleware,
+		Gateway:    rest.Options{ForwardHeaders: wardsdk.GatewayHeaders, CrossOrigin: crossOrigin, BodyReadTimeout: cfg.HTTP.BodyTimeout},
+		WrapGateway: func(next http.Handler) http.Handler {
+			return rpc.TokenFirst(auth, func(w http.ResponseWriter, r *http.Request, err error) { server.Gateway().WriteError(w, r, err) }, next)
+		},
 		Ready:           lifecycle.ReadyHandler(),
 		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),
 		TrustedProxies:  cfg.HTTP.TrustedProxies,

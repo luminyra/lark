@@ -103,6 +103,11 @@ func (s *Service) createGroup(ctx context.Context, owner Caller, creator string,
 			return chat.View{Conversation: c}, true, err
 		}
 	}
+	if creator != "" {
+		if err := s.withinRates(ctx, owner, 1, len(in.MemberIDs)); err != nil {
+			return chat.View{}, false, err
+		}
+	}
 	now := s.now()
 	c := chat.Conversation{
 		ID: id, App: owner.App, Type: chat.Group, Name: in.Name, AvatarKey: in.AvatarKey, OwnerID: owner.User,

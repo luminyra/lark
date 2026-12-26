@@ -209,6 +209,11 @@ func registerAdapters(c *ioc.Container) {
 		return exchange, nil
 	})
 
+	// What ward ended lately, which a token of before does not tell.
+	c.Provide(func(c *ioc.Container) (*wardsdk.Ended, error) {
+		cfg := c.Need[Config]()
+		return &wardsdk.Ended{TTL: cfg.Ward.TokenTTL + cfg.Auth.Leeway}, nil
+	})
 	// ward: its keys and gateway secrets check callers, and its gRPC API
 	// holds the push tokens, read with the apps' secret keys and cached.
 	c.Provide(func(c *ioc.Container) (*apps.Verifier, error) {
@@ -218,7 +223,7 @@ func registerAdapters(c *ioc.Container) {
 		if _, err := wardsdk.NewVerifier(vc); err != nil {
 			return nil, srv.UsageError(fmt.Errorf("auth: %w", err))
 		}
-		return &apps.Verifier{Apps: c.Need[*live.Settings]().On, Config: vc}, nil
+		return &apps.Verifier{Apps: c.Need[*live.Settings]().On, Config: vc, Ended: c.Need[*wardsdk.Ended]()}, nil
 	})
 	c.Provide(func(c *ioc.Container) (consoleVerifier, error) {
 		cfg := c.Need[Config]()

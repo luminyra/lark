@@ -1,6 +1,7 @@
 package chats
 
 import (
+	"context"
 	"time"
 
 	"github.com/luminyra/lark/internal/domain/chat"
@@ -37,6 +38,7 @@ type Rules struct {
 	// backend: users create groups alone and add no one.
 	AdminAdditions bool
 	Groups         chat.GroupRules
+	GroupRates     GroupRates
 	// StrictMentions refuses messages and edits that mention anyone who is
 	// not a member of the conversation, such as an agent's ID.
 	StrictMentions bool
@@ -51,6 +53,27 @@ type Rules struct {
 	// HidePreviews keeps names and message content out of push
 	// notifications.
 	HidePreviews bool
+}
+
+// QuotaWindow is the time that GroupRates are for.
+const QuotaWindow = 10 * time.Minute
+
+// GroupRates bound what a user does in QuotaWindow, so that nobody pulls
+// strangers into groups in numbers. Zero is no limit. The app's backends have
+// none.
+type GroupRates struct {
+	// Created is how many groups a user may make.
+	Created int
+	// Added is how many people a user may ask to have in groups, in making
+	// them and later.
+	Added int
+}
+
+// Quota counts what users do.
+type Quota interface {
+	// Take counts n more of key, unless that is more than limit in
+	// QuotaWindow, and reports whether it did.
+	Take(ctx context.Context, key string, n, limit int) bool
 }
 
 // ReportRules are the rules of members' reports of messages to the operators.
