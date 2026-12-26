@@ -43,6 +43,9 @@ const routeTree = root.addChildren([
   }),
   createRoute({ getParentRoute, path: "/apps/$app/groups/$group", component: lazyRouteComponent(() => import("@/features/groups/group-detail"), "GroupPage") }),
   createRoute({ getParentRoute, path: "/apps/$app/users/$user", component: lazyRouteComponent(() => import("@/features/users/user-detail"), "UserDetail") }),
+  createRoute({ getParentRoute, path: "/apps/$app/settings", component: lazyRouteComponent(() => import("@/features/app-settings"), "AppSettingsPage") }),
+  createRoute({ getParentRoute, path: "/apps/$app/settings/words", component: lazyRouteComponent(() => import("@/features/app-settings/word-list"), "WordListPage") }),
+  createRoute({ getParentRoute, path: "/apps/$app/settings/push", component: lazyRouteComponent(() => import("@/features/app-settings/push"), "PushPage") }),
   createRoute({
     getParentRoute,
     path: "/audit",

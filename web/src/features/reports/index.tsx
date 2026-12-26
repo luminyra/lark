@@ -52,7 +52,7 @@ export function Reports() {
   return (
     <>
       <PageHeader title={t("nav.pages.reports")} description={t(state === "open" ? "reports.queue" : "reports.description")} />
-      {!app.reports && <NoReports />}
+      <NoReports app={app} />
       <Card className="gap-0 py-0">
         <Filters
           quick={<Segmented size="sm" className="max-sm:w-full max-sm:[&>button]:flex-1" label={t("reports.state")} value={state} onChange={(v) => set("state")(v === "open" ? undefined : v)} items={(["open", "upheld", "dismissed", "all"] as const).map((value) => ({ value, label: t(`reports.states.${value}`) }))} />}

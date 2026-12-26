@@ -4,9 +4,14 @@
     "apps": "Apps",
     "switchApp": "App: {{name}}. Switch to another",
     "groups": { "app": "App", "records": "Records" },
-    "pages": { "overview": "Overview", "reports": "Reports", "groups": "Groups", "audit": "Audit log" }
+    "pages": { "overview": "Overview", "reports": "Reports", "groups": "Groups", "settings": "Settings", "audit": "Audit log" }
   },
-  "roles": { "admin": "Administrator", "viewer": "Viewer" },
+  "roles": {
+    "admin": "Administrator",
+    "settings": "Settings",
+    "both": "Administrator, settings",
+    "viewer": "Viewer"
+  },
   "privacy": "Operators see only the messages that members reported. All other conversations stay private.",
   "login": {
     "title": "Sign in to lark",
@@ -14,7 +19,7 @@
   },
   "noAccess": {
     "title": "You have no access",
-    "description": "You are signed in, but this account may not use lark's console. Ask an administrator of ward for the role lark.viewer or lark.admin in the console's app, or sign out and use another account.",
+    "description": "You are signed in, but this account may not use lark's console. Ask an administrator of ward for a role in the console's app, by default lark.viewer to look, lark.admin for reports and groups or lark.settings for the settings of apps, or sign out and use another account.",
     "signOut": "Sign out"
   },
   "finder": {
@@ -44,10 +49,10 @@
     "busy": "Too many requests. Try again in a moment.",
     "expired": "Your session has ended. Sign in again.",
     "request": "lark did not take this request. The exact message says why.",
-    "LARK_FORBIDDEN": "Your role does not allow this. It needs an administrator.",
+    "LARK_FORBIDDEN": "Your role does not allow this. Acting on reports and groups needs an administrator, and changing the settings of apps a role of its own.",
     "LARK_INVALID_ARGUMENT": "Something here is not as it should be. The exact message says what.",
     "LARK_APP_NOT_FOUND": "lark does not serve this app.",
-    "LARK_APP_UNUSABLE": "The settings of this app cannot be used, so lark does not serve it now. They have to be repaired first.",
+    "LARK_APP_UNUSABLE": "The rules of this app cannot be read, so lark does not serve it now. Save them again on its settings page.",
     "LARK_CONVERSATION_NOT_FOUND": "There is no such group. It may have been disbanded.",
     "LARK_MEMBER_NOT_FOUND": "This person is not in the group any more, so nothing was changed.",
     "LARK_LAST_MEMBER": "The last member cannot be removed. Disband the group instead.",
@@ -56,9 +61,17 @@
     "LARK_NOT_A_GROUP": "Nobody can be silenced in a direct conversation.",
     "LARK_REPORT_NOT_FOUND": "There is no such report.",
     "LARK_REPORT_SETTLED": "Somebody settled this report before you, so nothing was changed. The page shows what they decided.",
-    "LARK_REPORT_EXPIRED": "The copy of these messages has been deleted, as its time was over."
+    "LARK_REPORT_EXPIRED": "The copy of these messages has been deleted, as its time was over.",
+    "LARK_SETTINGS_CHANGED": "Somebody changed these settings after you opened them, so nothing was saved. What you typed is still here; loading the newest replaces it.",
+    "LARK_APP_EXISTS": "lark serves this app already.",
+    "LARK_APP_IN_USE": "This app has conversations, reports or data of its users, so it cannot be deleted. Turn it off instead.",
+    "LARK_KEY_NOT_FOUND": "There is no such key any more. Somebody may have revoked it.",
+    "LARK_PUSH_NOT_FOUND": "Push is not set up any more. Somebody may have deleted its settings.",
+    "LARK_INTERNAL_ADDRESS": "This address is in an internal network, which lark does not call. If the server is yours, list its network under push.allow_networks in lark's configuration.",
+    "LARK_WARD_UNAVAILABLE": "ward did not answer, so this could not be checked and nothing was saved. Try again."
   },
   "forms": {
+    "required": "Fill this in.",
     "reason": "Say why. It goes into the audit log.",
     "tooLong": "At most {{max}} characters.",
     "later": "Pick a time that is still to come.",
@@ -155,7 +168,13 @@
     "times_one": "{{number}} report",
     "times_other": "{{number}} reports",
     "off": "Members of this app cannot report messages.",
-    "offHint": "Reports from before stay here. Somebody with the role lark.settings can turn reporting on in the app's rules."
+    "offHint": "Reports from before stay here.",
+    "turnOn": "Turn it on in the settings",
+    "appOff": "This app is turned off.",
+    "appOffHint": "Its users cannot chat now. Reports from before stay here.",
+    "appStopped": "This app cannot be used.",
+    "appStoppedHint": "Its rules cannot be read, so lark refuses its users.",
+    "toSettings": "Go to its settings"
   },
   "messages": {
     "title": "What was reported",
@@ -319,6 +338,364 @@
     "all": "See all",
     "inChat": "In chat"
   },
+  "settings": {
+    "description": "How lark serves this app. Its name and icon come from ward.",
+    "needsRole": "You can read these settings. To change them you need another role, lark.settings by default, which ward gives.",
+    "id": "App ID",
+    "saved": "Saved, {{hint}}",
+    "attention": "Needs repair",
+    "on": "On",
+    "off": "Turned off",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "yes": "Yes",
+    "no": "No",
+    "always": "Always",
+    "noLimit": "No limit",
+    "atMost": "At most",
+    "limitOf": "{{label}}: limit",
+    "unitOf": "{{label}}: unit",
+    "optional": "optional",
+    "loadNewest": "Load the newest",
+    "leaveTitle": "Leave without saving?",
+    "leaveHint": "What you changed here is not saved, and is lost.",
+    "leave": "Leave",
+    "fileTooLarge": "This file is too large, so it was not read.",
+    "fileUnreadable": "This is not a text file in UTF-8, so it was not read.",
+    "units": { "second": "seconds", "minute": "minutes", "hour": "hours", "day": "days" },
+    "mistakes": {
+      "number": "Give a whole number from {{min}} to {{max}}.",
+      "span": "Give a whole number from 1 on, and at most ten years.",
+      "kinds": "Give at least one kind, or turn reports off.",
+      "kind": "\"{{name}}\" does not work: use up to 64 lower-case letters, digits, hyphens and underscores.",
+      "kindsMany": "Give at most 30 kinds."
+    },
+    "refusals": {
+      "other": "lark does not take this. Its exact message is below.",
+      "consoleApp": "Operators sign in to this app. lark cannot serve it, as whoever runs its backend could make anyone an operator.",
+      "noApp": "ward has no app with this ID.",
+      "appId": "This is not an app ID: it has no spaces or slashes.",
+      "wardKeyForm": "A secret key of ward starts with sk_ or rk_.",
+      "wardKeyOther": "ward says that this is not a secret key of this app.",
+      "keysMany": "An app has 20 keys at most. Revoke one that is no longer used.",
+      "keyName": "Give a name of 1 to 64 characters.",
+      "noWords": "Without a word there is nothing to check. Add one, or do not check texts.",
+      "tooLong": "The list is longer than 1 MB, or is not text.",
+      "p8": "This is not the content of a .p8 key file from Apple.",
+      "account": "This is not the key of a service account. Firebase has it under Project settings, Service accounts; google-services.json is another file.",
+      "project": "The service account does not say its project. Fill this in.",
+      "sealed": "lark can no longer open the stored keys. Enter all of them again.",
+      "again": "The server changed. Enter this again.",
+      "internal": "This address is in an internal network, which lark does not call. If the server is yours, list its network under push.allow_networks in lark's configuration."
+    },
+    "status": {
+      "title": "Status",
+      "stopped": "Not served",
+      "onHint": "Its users and backends can use lark.",
+      "stoppedHint": "The app is on, but nobody can use it until its rules are saved again.",
+      "offHint": "Its users cannot chat and its backends are refused. Conversations stay.",
+      "offTitle": "Turn off {{name}}?",
+      "offConfirm": "Its users can no longer read or write messages and get no notifications, and its backends are refused, within about a second. Conversations, groups and reports stay, and are there when you turn it on again.",
+      "turnedOff": "The app is turned off",
+      "turnedOn": "The app is on"
+    },
+    "problem": {
+      "title": "The rules of this app cannot be read.",
+      "stopped": "Nobody can use the app until they are saved again: every message and every call is refused.",
+      "fresh": "The rules below are those of a new app, as lark has none from before. Set them as they were, and first of all how long copies of reported messages are kept.",
+      "kept": "Users notice nothing, as lark goes on with those from before, which are shown below. When lark starts anew, it has none, and refuses the app's users. Save them before that.",
+      "repair": "Save the rules again",
+      "repairTitle": "Save the rules again?",
+      "keep": "The rules below, which are in use now, replace what cannot be read.",
+      "replace": "Everything on this page that is saved as the app's rules replaces what cannot be read, and the app is served again. Copies of messages from reports settled longer than {{time}} ago are deleted for good."
+    },
+    "direct": {
+      "title": "Direct messages",
+      "hint": "Two people writing to each other, outside of groups.",
+      "restricted": "Only pairs that your backend allowed",
+      "restrictedHint": "Two people can write to each other only once the app's backend allowed it. Off, everybody can write to everybody, unless the backend forbade it.",
+      "receipts": "Read receipts",
+      "receiptsHint": "People see how far the other has read.",
+      "restrictTitle": "Let only allowed pairs write?",
+      "restrictConfirm": "From now on, two people whom the app's backend has not allowed cannot write to each other, also where they already talk. They keep what was written.",
+      "restrict": "Restrict"
+    },
+    "groups": {
+      "title": "Groups",
+      "hint": "Who comes into groups, and how much one person can do with them.",
+      "additions": "Who adds members",
+      "who": {
+        "GROUP_ADDITIONS_MEMBERS": "Every member",
+        "GROUP_ADDITIONS_ADMINS": "The owner and admins",
+        "GROUP_ADDITIONS_BACKEND": "Only the app's backend"
+      },
+      "whoHint": {
+        "GROUP_ADDITIONS_MEMBERS": "Anyone in a group can add others.",
+        "GROUP_ADDITIONS_ADMINS": "Other members cannot add anyone.",
+        "GROUP_ADDITIONS_BACKEND": "People can create groups, but add nobody, not even while creating one."
+      },
+      "max": "Members of a group at most",
+      "maxHint": "A group that is larger already keeps its members, and takes no more.",
+      "created": "New groups per person in 10 minutes",
+      "createdHint": "Whoever is over it has to wait. The app's backend has no limit.",
+      "added": "People added per person in 10 minutes",
+      "addedHint": "Counts those added while creating a group too. It slows down who pulls strangers into groups.",
+      "receipts": "Read receipts",
+      "receiptsHint": "Members see how far others have read. Large groups have none, whatever is set here: those above 200 members, unless lark's configuration says otherwise."
+    },
+    "messages": {
+      "title": "Messages",
+      "hint": "Taking messages back, changing them, and mentioning people.",
+      "recall": "Senders can recall a message for",
+      "recallHint": "A recalled message disappears for everyone.",
+      "edit": "Senders can edit a text for",
+      "editHint": "Counted from when it was sent.",
+      "moderators": "Owners and admins recall any message",
+      "moderatorsHint": "In their groups, whoever sent it and however old it is.",
+      "mentionAll": "Every member can mention everyone",
+      "mentionAllHint": "Off, only a group's owner and admins can, which notifies all its members.",
+      "strict": "Mention only people in the conversation",
+      "strictHint": "A message that mentions somebody else is refused."
+    },
+    "reactions": {
+      "title": "Reactions",
+      "hint": "Emoji that people put on messages.",
+      "enabled": "People can react",
+      "enabledHint": "Turn it on once every version of your app that is in use can show reactions. When it is turned off, they are hidden, and come back with it.",
+      "perUser": "Emoji per person on a message at most",
+      "emojis": "Different emoji on a message at most",
+      "emojisHint": "Of all people together."
+    },
+    "reports": {
+      "title": "Reports",
+      "hint": "People report messages to you, and you decide on them here.",
+      "enabled": "People can report messages",
+      "enabledHint": "When it is turned off, reports from before stay.",
+      "kinds": "Kinds of report",
+      "kindsHint": "Whoever reports picks one. Your app gets the short name, such as spam, and words it itself. Reports of a kind that you remove stay.",
+      "retention": "Keep copies of reported messages for",
+      "retentionHint": "Counted from when a report is settled. The copies and the reporter's note are then deleted, and the report itself stays.",
+      "shorterTitle": "Keep copies for a shorter time?",
+      "shorter": "Copies from reports that were settled longer than {{time}} ago are deleted now, with the reporters' notes. This cannot be undone.",
+      "shorterConfirm": "Shorten and delete"
+    },
+    "previews": {
+      "title": "Notification previews",
+      "hint": "What a phone shows before it is unlocked.",
+      "hidden": "Hide names and texts",
+      "hiddenHint": "Notifications then say only that there is a new message, not who wrote or what."
+    },
+    "words": {
+      "title": "Word list",
+      "hint": "Words that people cannot write in this app, in messages and other texts such as names of groups.",
+      "open": "Edit the word list",
+      "look": "See the word list",
+      "none": "No words",
+      "list": "Words and what happens to them",
+      "when": "A change holds for what is written from then on. Older messages stay as they are.",
+      "mode": "When a text has one of the words",
+      "modes": {
+        "WORD_LIST_MODE_UNSPECIFIED": "Not known",
+        "WORD_LIST_MODE_OFF": "Do not check",
+        "WORD_LIST_MODE_MASK": "Mask the word",
+        "WORD_LIST_MODE_REJECT": "Refuse the text"
+      },
+      "modeHint": {
+        "WORD_LIST_MODE_OFF": "Everything is sent as it was written. The words are kept.",
+        "WORD_LIST_MODE_MASK": "It is sent, with asterisks in place of the word.",
+        "WORD_LIST_MODE_REJECT": "It is not sent, and whoever wrote it is told that it has words that are not allowed."
+      },
+      "words": "Words",
+      "format": "One word to a line. Upper and lower case, spaces and signs inside a word make no difference. A line that starts with # is a note, and the words below a line [allow] are exceptions.",
+      "count_one": "{{number}} word",
+      "count_other": "{{number}} words",
+      "exceptions_one": "{{number}} exception",
+      "exceptions_other": "{{number}} exceptions",
+      "size": "{{size}} of {{most}}",
+      "goTo": "Go to line {{line}}",
+      "file": "Load from a file",
+      "tooLong": "The list has {{size}}, and 1 MB is the most.",
+      "faults": {
+        "section": "Line {{line}} starts with [ and has no ] at its end.",
+        "columns": "Line {{line}} has more than one tab. A word may have one, before its category.",
+        "allow": "Line {{line}} is an exception, below [allow], and has a tab. Exceptions have no category.",
+        "empty": "Line {{line}} has only signs, and no letter or digit to look for.",
+        "other": "Line {{line}} cannot be read."
+      },
+      "problem": "The saved word list cannot be used.",
+      "problemHint": "lark goes on with the one from before. If it has none, as after a restart, people cannot send any text until this is repaired. Correct the list below and save it.",
+      "emptyTitle": "Remove all words?",
+      "emptyConfirm_one": "The {{number}} saved word is deleted, and nothing is checked any more. lark keeps no copy.",
+      "emptyConfirm_other": "The {{number}} saved words are deleted, and nothing is checked any more. lark keeps no copy.",
+      "empty": "Remove all"
+    },
+    "push": {
+      "title": "Push notifications",
+      "hint": "How people hear of new messages while the app is closed.",
+      "open": "Change push",
+      "look": "See push",
+      "setUp": "Set up push",
+      "unset": "Not set up",
+      "unsetHint": "Push is not set up: people see new messages only when they open the app.",
+      "waiting": "Waiting",
+      "waitingShort": "Nobody gets notifications now. They wait until this is repaired.",
+      "waitingTitle": "Notifications are waiting, and nobody gets any.",
+      "waitingHint": "Once this is repaired they go out within about a minute, to those who have not read the messages yet: the latest of each conversation, and those that mention somebody. A notification waits at most {{time}} after its message, and is then dropped.",
+      "problemTitle": "The saved push settings cannot be used.",
+      "keptHint": "People still get notifications, with the settings from before, until lark starts anew. After that they wait.",
+      "repair": "Check the settings below and save them.",
+      "repairSecrets": "lark can no longer open the keys that it has. Enter them again below.",
+      "repairKey": "lark can no longer open the app's key at ward, which it needs to find people's devices. Set that key again.",
+      "toWardKey": "Go to the ward key",
+      "noKeyTitle": "Nobody gets notifications yet.",
+      "noKeyHint": "Without the app's key at ward, lark does not know people's devices. Set it in the app's settings.",
+      "status": "Status",
+      "onHint": "People get a notification when they are not in the app.",
+      "offHint": "Nobody gets notifications. The settings stay.",
+      "offTitle": "Turn off push?",
+      "offConfirm": "Nobody in the app gets notifications any more. Those of messages sent meanwhile are dropped, and do not come later. The settings and keys stay.",
+      "turnedOff": "Push is turned off",
+      "turnedOn": "Push is on",
+      "which": "Push services",
+      "whichHint": "Pick the devices that your app runs on. lark needs an access to the service of each.",
+      "services": { "apns": "Apple", "fcm": "Android", "wns": "Windows", "apns_sandbox": "Apple, development builds" },
+      "serviceHints": {
+        "apns": "iPhone, iPad and Mac apps from the App Store or TestFlight, through APNs.",
+        "fcm": "Android apps with Google services, through Firebase (FCM).",
+        "wns": "Windows apps, through WNS.",
+        "apns_sandbox": "Apps that Xcode put on a device."
+      },
+      "names": {
+        "apns": {
+          "team_id": "Team ID",
+          "key_id": "Key ID",
+          "topic": "Bundle ID",
+          "key": "Key",
+          "push_type": "Push type",
+          "token_refresh": "Renew the access every",
+          "endpoint": "Another server"
+        },
+        "fcm": {
+          "credentials": "Service account key",
+          "project_id": "Project ID",
+          "channel": "Notification channel",
+          "validate_only": "Only check, deliver nothing",
+          "endpoint": "Another server"
+        },
+        "wns": {
+          "tenant_id": "Tenant ID",
+          "client_id": "Client ID",
+          "client_secret": "Client secret",
+          "token_url": "Another server for sign-in",
+          "scope": "Scope"
+        }
+      },
+      "hints": {
+        "apns": {
+          "team_id": "Ten characters, under Membership in your Apple developer account.",
+          "key_id": "Of the APNs key below.",
+          "topic": "Of your app, as in Xcode.",
+          "key": "Paste the content of the .p8 file, or choose the file.",
+          "push_type": "Fits each notification by itself unless set.",
+          "token_refresh": "From 20 to 59 minutes, 50 unless set.",
+          "endpoint": "Leave it empty for Apple's own. When it changes, the key has to be entered again."
+        },
+        "fcm": {
+          "credentials": "Paste the content of the JSON file from Firebase, Project settings, Service accounts, or choose the file.",
+          "project_id": "That of the key unless set.",
+          "channel": "Where Android shows the notifications, by its ID in your app.",
+          "validate_only": "For tests: while this is on, nobody on Android gets a notification.",
+          "endpoint": "Leave it empty for Google's own. When it changes, the key has to be entered again."
+        },
+        "wns": {
+          "tenant_id": "Of the app registration in Microsoft Entra.",
+          "client_id": "Of the same app registration.",
+          "client_secret": "Of the same app registration.",
+          "token_url": "Leave it empty for Microsoft's own. When it changes, the secret has to be entered again.",
+          "scope": "Leave it empty for the usual one."
+        }
+      },
+      "kinds": { "alert": "Shown to the user", "background": "Silent, in the background", "voip": "Internet call" },
+      "mistakes": {
+        "pick": "Pick at least one.",
+        "required": "Fill this in.",
+        "again": "The server changed. Enter this again.",
+        "https": "Write a whole address that starts with https://.",
+        "url": "Write a whole address that starts with https:// or http://.",
+        "minutes": "Give a number from 20 to 59.",
+        "p8": "This is not the content of a .p8 key file from Apple.",
+        "account": "This is not the key of a service account. google-services.json is another file."
+      },
+      "automatic": "Automatic",
+      "more": "More settings",
+      "file": "Choose the file",
+      "replace": "Replace",
+      "replaceOf": "Replace: {{label}}",
+      "keep": "Keep the saved one",
+      "first": "Set up and turn on",
+      "staysOff": "Push is turned off, and saving leaves it off.",
+      "dropTitle": "Remove {{names}}?",
+      "dropConfirm": "People on these devices get no notifications any more, and lark deletes the keys. To go back, you have to enter them again.",
+      "drop": "Remove and save",
+      "delete": "Delete push",
+      "deleteHint": "To stop for a while, turn it off instead.",
+      "deleteTitle": "Delete all push settings?",
+      "deleteConfirm": "Nobody in the app gets notifications any more, and those that wait are dropped. lark deletes the keys: to set push up again, you have to enter them anew.",
+      "deleted": "The push settings were deleted"
+    },
+    "ward": {
+      "title": "Key at ward",
+      "hint": "With one of the app's secret keys at ward, lark finds the devices of its users. Without it nobody gets push notifications.",
+      "none": "Not set",
+      "set": "Set key",
+      "replace": "Replace",
+      "remove": "Remove",
+      "key": "Secret key",
+      "which": "One that starts with sk_. With one that only reads, rk_, lark cannot tell ward which devices are gone.",
+      "readsOnly": "This key only reads. Notifications work, but lark cannot tell ward which devices are gone, and goes on trying them.",
+      "checked": "lark asks ward whether it is this app's before saving it.",
+      "setTitle": "Set the key at ward",
+      "replaceTitle": "Replace the key at ward",
+      "removeTitle": "Remove the key at ward?",
+      "removeConfirm": "Nobody in the app gets push notifications any more. Nor can lark ask ward which users were deleted, to clean up after them.",
+      "removed": "The key was removed",
+      "problem": "lark can no longer open this key, so notifications wait. Set it again.",
+      "repairFirst": "The rules of the app have to be saved again before its key can be changed."
+    },
+    "keys": {
+      "title": "Keys for backends",
+      "hint": "The app's backends call lark with a lark_ key, of which lark keeps no copy.",
+      "add": "New key",
+      "power": "Whoever has it can do anything in this app's chats: send messages, change groups and decide who may write to whom.",
+      "nameHint": "What uses it, such as shop-api.",
+      "none": "No keys yet, so no backend of the app can call lark.",
+      "imported": "From the configuration file",
+      "made": "The key {{name}} is ready",
+      "madeHint": "Give it to the backend as its key for lark.",
+      "revoke": "Revoke",
+      "revokeOf": "Revoke {{name}}",
+      "revokeTitle": "Revoke {{name}}?",
+      "revokeConfirm": "Whatever uses this key can no longer call lark, within about a second. This cannot be undone.",
+      "revoked": "The key was revoked"
+    },
+    "add": {
+      "title": "Add app",
+      "hint": "lark then serves this app of ward, with the usual rules. Its name and icon come from ward.",
+      "idHint": "Copy it from the app's page at ward.",
+      "done": "The app was added",
+      "none": "Add the first app of ward whose users should chat.",
+      "noneRole": "Somebody with the role lark.settings can add the first one."
+    },
+    "delete": {
+      "title": "Delete app",
+      "hint": "Only an app that was never used can be deleted. Turn off any other.",
+      "confirmTitle": "Delete {{name}} from lark?",
+      "confirm": "Its rules, keys, push settings and word list in lark are deleted for good. The app at ward stays.",
+      "type": "Type the app ID to confirm",
+      "wrong": "This is not the ID of this app.",
+      "done": "The app was deleted"
+    }
+  },
   "audit": {
     "description": "What operators did, the newest first, and who opened reported messages.",
     "action": "Action",
@@ -357,7 +734,29 @@
     "on": "turned on",
     "off": "turned off",
     "modes": { "off": "no check", "mask": "words are masked", "reject": "texts are refused" },
-    "fields": { "enabled": "on or off", "mode": "what happens to a text", "words": "the words" },
+    "fields": {
+      "enabled": "on or off",
+      "mode": "what happens to a text",
+      "words": "the words",
+      "restricted_direct_access": "who may write directly",
+      "direct_read_receipts": "read receipts in direct messages",
+      "group_read_receipts": "read receipts in groups",
+      "group_additions": "who adds members",
+      "members_can_mention_all": "who mentions everyone",
+      "max_group_members": "members of a group",
+      "group_rates": "limits on groups per person",
+      "strict_mentions": "whom a message mentions",
+      "recall_window_seconds": "time to recall",
+      "edit_window_seconds": "time to edit",
+      "moderators_recall": "recalling by owners and admins",
+      "reactions": "reactions",
+      "reports_enabled": "reports on or off",
+      "report_kinds": "kinds of report",
+      "report_copy_retention_seconds": "how long copies are kept",
+      "hide_previews": "notification previews"
+    },
+    "set": "set",
+    "removed": "removed",
     "empty": "Operators have done nothing yet.",
     "trail": "What operators did",
     "untouched": "No operator has done anything here yet."
@@ -368,5 +767,6 @@
     "silent_other": "{{count}} apps did not answer and are not counted.",
     "see": "See reports",
     "seeOf": "See the reports of {{name}}"
-  }
+  },
+  "embed": { "unservedHint": "Pick another app at the top of the list of pages, or add this one to {{name}}." }
 }

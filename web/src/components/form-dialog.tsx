@@ -21,13 +21,15 @@ export interface Review {
 // short confirmation; when it fails, the dialog stays open and says why.
 // With review, submitting first says what is about to happen, and only
 // confirming that runs onSubmit. The trigger, when given, opens the dialog;
-// either way the caller resets the form in onOpenChange as it opens.
+// either way the caller resets the form in onOpenChange as it opens. refuse
+// puts an error beside the field that it is about, and says whether it did.
 export function FormDialog<T extends FieldValues, R>({
   form,
   trigger,
   open,
   onOpenChange,
   onSubmit,
+  refuse,
   review,
   title,
   description,
@@ -41,24 +43,29 @@ export function FormDialog<T extends FieldValues, R>({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: (values: R) => Promise<unknown>;
+  refuse?: (error: Error) => boolean;
   review?: (values: R) => Review;
   title: string;
   description?: ReactNode;
   submitLabel: string;
-  // done is the confirmation shown after a successful submit.
-  done: string;
+  // done is the confirmation shown after a successful submit; null shows none.
+  done: string | null;
   destructive?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const id = useId();
   const [asked, setAsked] = useState<{ values: R; review: Review } | null>(null);
+  const [placed, setPlaced] = useState(false);
   const submit = useAction({
     mutationFn: onSubmit,
+    onError: (error) => setPlaced(refuse?.(error) ?? false),
+    // What was typed, which may be a key, is not kept once this closes.
+    gcTime: 0,
     meta: { inline: true },
     onSuccess: () => {
       onOpenChange(false);
-      toast.success(done);
+      if (done) toast.success(done);
     },
   });
   const change = (next: boolean) => {
@@ -87,13 +94,13 @@ export function FormDialog<T extends FieldValues, R>({
         <form id={id} noValidate onSubmit={form.handleSubmit(sent)} className={cn("-mx-6 overflow-y-auto px-6 py-1", asked && "hidden")}>
           <FieldGroup className="gap-5">
             {children}
-            {!asked && <ErrorAlert error={submit.error} />}
+            {!asked && !placed && <ErrorAlert error={submit.error} onDone={() => onOpenChange(false)} />}
           </FieldGroup>
         </form>
         {asked && (
           <div className="flex min-w-0 flex-col gap-5 py-1">
             <div className="rounded-xl bg-muted p-4 text-sm" role="alert">{asked.review.text}</div>
-            <ErrorAlert error={submit.error} />
+            <ErrorAlert error={submit.error} onDone={() => onOpenChange(false)} />
           </div>
         )}
         <DialogFooter>

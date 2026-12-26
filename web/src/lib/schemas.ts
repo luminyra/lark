@@ -12,6 +12,12 @@ export const reason = z
   .min(1, { error: () => i18n.t("forms.reason") })
   .max(500, { error: () => i18n.t("forms.tooLong", { max: 500 }) });
 
+// required is text that may not be blank.
+export const required = z.string().trim().min(1, { error: () => i18n.t("forms.required") });
+
+// name is what an operator calls a key.
+export const name = required.max(64, { error: () => i18n.t("forms.tooLong", { max: 64 }) });
+
 // The usual lengths of a silence, in days; other is a time of one's own.
 export const lengths = ["1", "7", "30", "other"] as const;
 export type Length = (typeof lengths)[number];

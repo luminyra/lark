@@ -9,8 +9,7 @@ import { Check, ChevronsUpDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { nav, within } from "@/components/layout/nav";
-import { useSession } from "@/context/session";
-import { useAuditSearch } from "@/hooks/use-app-of-page";
+import { samePage, useAuditSearch } from "@/hooks/use-app-of-page";
 import { markOf, useApps } from "@/hooks/use-apps";
 import { useCurrentApp } from "@/hooks/use-current-app";
 import type { App } from "@/lib/api";
@@ -23,7 +22,7 @@ function AppSwitcher({ current }: { current: App }) {
   const { setOpenMobile } = useSidebar();
   const apps = useApps();
   const navigate = useNavigate();
-  const page = useLocation({ select: (l) => /^\/apps\/[^/]+(\/(?:reports|groups))/.exec(l.pathname)?.[1] ?? "" });
+  const page = useLocation({ select: (l) => samePage(l.pathname) });
   return (
     <DropdownMenu>
       <DropdownMenuTrigger aria-label={t("nav.switchApp", { name: current.name })} className={switcherTrigger}>
@@ -59,8 +58,8 @@ export function AppSidebar() {
   const hosted = !!useHost();
   const search = useAuditSearch();
   const pathname = useLocation({ select: (l) => l.pathname });
-  const { me } = useSession();
-  const { data } = useQuery({ ...overviewQuery(app?.appId ?? ""), enabled: me.apps.some((a) => a.appId === app?.appId) });
+  const apps = useApps();
+  const { data } = useQuery({ ...overviewQuery(app?.appId ?? ""), enabled: apps.some((a) => a.appId === app?.appId) });
   const waiting = data?.openReports.value ?? 0;
   const groups = nav(app?.appId).map((group) => ({
     title: t(`nav.groups.${group.title}`),

@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 
 import { NoReports } from "@/components/notes";
 import { WaitingReport } from "@/components/report-parts";
+import { AddApp } from "@/features/app-settings/add-app";
 import { useApp } from "@/hooks/use-apps";
 import type { Overview } from "@/lib/api";
 import { atLeast, count, int, moment } from "@/lib/format";
@@ -31,8 +32,8 @@ export function OverviewPage() {
   const queue = useQuery(queueQuery(id));
   return (
     <>
-      <PageHeader title={t("nav.pages.overview")} description={t("overview.description")} />
-      {!app.reports && <NoReports />}
+      <PageHeader title={t("nav.pages.overview")} description={t("overview.description")} actions={<AddApp />} />
+      <NoReports app={app} />
       <ErrorAlert error={error} className="mb-5" />
       {(o || !error) && <Headline overview={o} />}
       <div className={overviewColumns}>

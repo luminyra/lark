@@ -7,6 +7,7 @@ import { PersonName } from "@/components/person";
 import { useKind, useLabel } from "@/hooks/use-label";
 import type { AuditEvent } from "@/lib/api";
 import { moment } from "@/lib/format";
+import { labelOf } from "@/lib/push-form";
 
 // What operators do to groups, members and reports, and then to the settings
 // of apps, by lark's names for it.
@@ -37,8 +38,13 @@ export function useDid(): (e: AuditEvent) => ReactNode[] {
   const { t, i18n } = useTranslation();
   const kind = useKind();
   const label = useLabel();
+  // A setting of push goes with its service, as in apns.topic.
+  const field = (name: string) => {
+    const [service, setting] = labelOf(name) ?? [];
+    return service ? `${t(`settings.push.services.${name.slice(0, name.indexOf("."))}` as "settings.push.services.apns")}: ${label(`settings.push.names.${service}`, setting)}` : label("audit.fields", name);
+  };
   return (e) => {
-    const { user, until, name, owner: _, members, conversation: __, seq: ___, messages, kind: of, recalled, silenced, outcome, fields, enabled, mode, ...rest } = e.attributes ?? {};
+    const { user, until, name, owner: _, members, conversation: __, seq: ___, messages, kind: of, recalled, silenced, outcome, fields, enabled, mode, set, ...rest } = e.attributes ?? {};
     const people = (ids: string[]) => ids.map((id, i) => <Fragment key={id}>{i > 0 && t("common.and")}<PersonName app={e.appId} person={{ userId: id }} className="max-w-40" /></Fragment>);
     const parts: ReactNode[] = [];
     if (outcome) parts.push(label("reports.states", outcome));
@@ -50,8 +56,9 @@ export function useDid(): (e: AuditEvent) => ReactNode[] {
     if (Number(recalled) > 0) parts.push(t("reports.recalled", { count: Number(recalled) }));
     if (silenced) parts.push(<>{t("audit.silenced")} {people(silenced.split(" "))}</>);
     if (until) parts.push(<span className="whitespace-nowrap">{t("audit.until", { time: moment(until) })}</span>);
-    if (fields) parts.push(new Intl.ListFormat(i18n.language).format(fields.split(", ").map((f) => label("audit.fields", f))));
+    if (fields) parts.push(new Intl.ListFormat(i18n.language).format(fields.split(", ").map(field)));
     if (enabled) parts.push(t(enabled === "true" ? "audit.on" : "audit.off"));
+    if (set) parts.push(t(set === "true" ? "audit.set" : "audit.removed"));
     if (mode) parts.push(label("audit.modes", mode));
     for (const [k, v] of Object.entries(rest)) if (v) parts.push(`${k}: ${v}`);
     return parts;

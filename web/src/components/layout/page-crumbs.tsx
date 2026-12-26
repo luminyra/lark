@@ -28,6 +28,7 @@ export function PageCrumbs() {
   const page = nav(id)[0].items.find((i) => within(pathname, i));
   if (!page) return null;
   const here = { label: t(`nav.pages.${page.label}`), to: page.path };
-  const item = report ? (reported ? kind(reported.kind) : report) : group ? opened?.group.name || group : "";
+  const part = /\/settings\/(push|words)$/.exec(pathname)?.[1] as "push" | "words" | undefined;
+  const item = part ? t(`settings.${part}.title`) : report ? (reported ? kind(reported.kind) : report) : group ? opened?.group.name || group : "";
   return <Crumbs items={[...outer, here, ...(item ? [{ label: item }] : [])]} back={item ? here : undefined} />;
 }

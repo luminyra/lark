@@ -4,9 +4,14 @@
     "apps": "应用",
     "switchApp": "当前应用：{{name}}，点击切换",
     "groups": { "app": "应用", "records": "记录" },
-    "pages": { "overview": "概览", "reports": "举报", "groups": "群组", "audit": "审计日志" }
+    "pages": { "overview": "概览", "reports": "举报", "groups": "群组", "settings": "设置", "audit": "审计日志" }
   },
-  "roles": { "admin": "管理员", "viewer": "只读" },
+  "roles": {
+    "admin": "管理员",
+    "settings": "设置管理员",
+    "both": "管理员、设置",
+    "viewer": "只读"
+  },
   "privacy": "管理人员只能看到被举报的消息，其他聊天内容一律不可见。",
   "login": {
     "title": "登录 lark",
@@ -14,7 +19,7 @@
   },
   "noAccess": {
     "title": "你没有访问权限",
-    "description": "你已登录，但这个账号不能使用 lark 控制台。请让 ward 的管理员在控制台应用中授予 lark.viewer 或 lark.admin 角色，或退出后换一个账号。",
+    "description": "你已登录，但这个账号不能使用 lark 控制台。请让 ward 的管理员在控制台应用中授予一个角色（默认 lark.viewer 只能查看，lark.admin 处理举报和群组，lark.settings 修改应用设置），或退出后换一个账号。",
     "signOut": "退出登录"
   },
   "finder": {
@@ -44,10 +49,10 @@
     "busy": "请求过多，请稍后重试。",
     "expired": "登录已失效，请重新登录。",
     "request": "lark 没有接受这次请求，具体原因见原始信息。",
-    "LARK_FORBIDDEN": "你的角色不能这样操作，需要管理员权限。",
+    "LARK_FORBIDDEN": "你的角色不能这样操作。处理举报和群组需要管理员权限，修改应用设置需要另一个角色。",
     "LARK_INVALID_ARGUMENT": "填写的内容有误，请检查后重试，具体原因见原始信息。",
     "LARK_APP_NOT_FOUND": "lark 没有接入这个应用。",
-    "LARK_APP_UNUSABLE": "这个应用的设置有问题，lark 暂时无法为它服务，需要先修复设置。",
+    "LARK_APP_UNUSABLE": "这个应用的规则读不出来，lark 暂时无法为它服务。请到它的设置页重新保存。",
     "LARK_CONVERSATION_NOT_FOUND": "没有这个群组，可能已经解散。",
     "LARK_MEMBER_NOT_FOUND": "这个人已不在群里，没有做任何更改。",
     "LARK_LAST_MEMBER": "不能移除最后一名成员，可以改为解散群组。",
@@ -56,9 +61,17 @@
     "LARK_NOT_A_GROUP": "单聊中不能禁言。",
     "LARK_REPORT_NOT_FOUND": "没有这条举报。",
     "LARK_REPORT_SETTLED": "已经有人先处理了这条举报，你的操作没有生效。页面上是对方的处理结果。",
-    "LARK_REPORT_EXPIRED": "这些消息的副本已过保留期，已被删除。"
+    "LARK_REPORT_EXPIRED": "这些消息的副本已过保留期，已被删除。",
+    "LARK_SETTINGS_CHANGED": "你打开后有人修改了这些设置，因此没有保存。你填写的内容还在，载入最新设置后会被替换。",
+    "LARK_APP_EXISTS": "lark 已经接入这个应用。",
+    "LARK_APP_IN_USE": "这个应用已有会话、举报或用户数据，不能删除，请改为停用。",
+    "LARK_KEY_NOT_FOUND": "这个密钥已不存在，可能已被吊销。",
+    "LARK_PUSH_NOT_FOUND": "推送设置已不存在，可能已被删除。",
+    "LARK_INTERNAL_ADDRESS": "这是内网地址，lark 不会访问。如果确实是自己的服务器，请在 lark 配置文件的 push.allow_networks 中加入该网段。",
+    "LARK_WARD_UNAVAILABLE": "ward 没有响应，无法核对，因此没有保存。请重试。"
   },
   "forms": {
+    "required": "请填写。",
     "reason": "请填写原因，会记入审计日志。",
     "tooLong": "最多 {{max}} 个字符。",
     "later": "请选择一个将来的时间。",
@@ -103,15 +116,7 @@
     "report": "举报",
     "title": "举报：{{kind}}",
     "kind": "类型",
-    "kinds": {
-      "spam": "垃圾广告",
-      "harassment": "骚扰",
-      "hate": "仇恨言论",
-      "violence": "暴力",
-      "sexual": "色情",
-      "illegal": "违法内容",
-      "other": "其他"
-    },
+    "kinds": { "spam": "垃圾广告", "harassment": "骚扰", "hate": "仇恨言论", "violence": "暴力", "sexual": "色情", "illegal": "违法内容", "other": "其他" },
     "state": "状态",
     "states": { "open": "待处理", "upheld": "已处置", "dismissed": "已驳回", "all": "全部" },
     "reported": "被举报人",
@@ -155,7 +160,13 @@
     "times_one": "{{number}} 条举报",
     "times_other": "{{number}} 条举报",
     "off": "这个应用的成员不能举报消息。",
-    "offHint": "以前的举报仍在这里。拥有 lark.settings 角色的人可以在应用规则中开启举报。"
+    "offHint": "以前的举报仍在这里。",
+    "turnOn": "去设置中开启",
+    "appOff": "这个应用已停用。",
+    "appOffHint": "它的用户现在不能聊天，以前的举报仍在这里。",
+    "appStopped": "这个应用无法使用。",
+    "appStoppedHint": "它的规则读不出来，lark 拒绝了它的用户。",
+    "toSettings": "去看设置"
   },
   "messages": {
     "title": "被举报的消息",
@@ -248,12 +259,7 @@
       "told": "群里会出现一条通知，不包含你的名字和原因。",
       "done": "已开启全员禁言"
     },
-    "speak": {
-      "open": "解除全员禁言",
-      "title": "解除「{{name}}」的全员禁言？",
-      "effect": "所有成员都可以重新发言，被单独禁言的人除外。",
-      "done": "已解除全员禁言"
-    },
+    "speak": { "open": "解除全员禁言", "title": "解除「{{name}}」的全员禁言？", "effect": "所有成员都可以重新发言，被单独禁言的人除外。", "done": "已解除全员禁言" },
     "disband": {
       "open": "解散群组",
       "title": "解散「{{name}}」？",
@@ -281,13 +287,7 @@
       "confirm": "禁言",
       "done": "已禁言{{name}}"
     },
-    "speak": {
-      "open": "解除禁言…",
-      "title": "解除{{name}}的禁言？",
-      "effect": "对方可以立即在「{{group}}」中重新发言。",
-      "confirm": "解除禁言",
-      "done": "已解除{{name}}的禁言"
-    },
+    "speak": { "open": "解除禁言…", "title": "解除{{name}}的禁言？", "effect": "对方可以立即在「{{group}}」中重新发言。", "confirm": "解除禁言", "done": "已解除{{name}}的禁言" },
     "remove": {
       "open": "移出群组…",
       "last": "不能移除最后一名成员",
@@ -318,6 +318,340 @@
     "noSilences": "没有被禁言。",
     "all": "查看全部",
     "inChat": "聊天概况"
+  },
+  "settings": {
+    "description": "lark 如何为这个应用服务。名称和图标来自 ward。",
+    "needsRole": "你可以查看这些设置。修改需要另一个角色（默认 lark.settings），由 ward 授予。",
+    "id": "应用 ID",
+    "saved": "已保存 {{hint}}",
+    "attention": "需要修复",
+    "on": "已启用",
+    "off": "已停用",
+    "turnOn": "启用",
+    "turnOff": "停用",
+    "yes": "是",
+    "no": "否",
+    "always": "始终可以",
+    "noLimit": "不限",
+    "atMost": "最多",
+    "limitOf": "{{label}}：上限",
+    "unitOf": "{{label}}：单位",
+    "optional": "选填",
+    "loadNewest": "载入最新设置",
+    "leaveTitle": "不保存就离开？",
+    "leaveHint": "这里的修改还没有保存，离开后会丢失。",
+    "leave": "离开",
+    "fileTooLarge": "文件太大，没有读取。",
+    "fileUnreadable": "这不是 UTF-8 编码的文本文件，没有读取。",
+    "units": { "second": "秒", "minute": "分钟", "hour": "小时", "day": "天" },
+    "mistakes": {
+      "number": "请填写 {{min}} 到 {{max}} 之间的整数。",
+      "span": "请填写不小于 1 的整数，最长十年。",
+      "kinds": "请至少填写一种类型，或关闭举报。",
+      "kind": "「{{name}}」不能使用：只能用小写字母、数字、连字符和下划线，最多 64 个字符。",
+      "kindsMany": "最多 30 种类型。"
+    },
+    "refusals": {
+      "other": "lark 不接受这一项，原始信息见下方。",
+      "consoleApp": "管理人员用这个应用登录，lark 不能为它服务：掌握它后端的人能把任何人变成管理人员。",
+      "noApp": "ward 中没有这个 ID 的应用。",
+      "appId": "这不是应用 ID：ID 中没有空格和斜杠。",
+      "wardKeyForm": "ward 的密钥以 sk_ 或 rk_ 开头。",
+      "wardKeyOther": "ward 确认这不是这个应用的密钥。",
+      "keysMany": "每个应用最多 20 个密钥，请先吊销不再使用的。",
+      "keyName": "请填写 1 到 64 个字符的名称。",
+      "noWords": "没有词就无从检查。请添加词语，或选择不检查。",
+      "tooLong": "词表超过 1 MB，或不是文本。",
+      "p8": "这不是苹果 .p8 密钥文件的内容。",
+      "account": "这不是服务账号密钥。请在 Firebase 的「项目设置 → 服务账号」中下载，不是 google-services.json。",
+      "project": "服务账号中没有写明项目，请填写。",
+      "sealed": "lark 已无法打开保存的密钥，请全部重新填写。",
+      "again": "服务器地址已改变，请重新填写。",
+      "internal": "这是内网地址，lark 不会访问。如果确实是自己的服务器，请在 lark 配置文件的 push.allow_networks 中加入该网段。"
+    },
+    "status": {
+      "title": "状态",
+      "stopped": "无法使用",
+      "onHint": "它的用户和后端可以使用 lark。",
+      "stoppedHint": "应用已启用，但重新保存规则之前谁也不能使用。",
+      "offHint": "用户不能聊天，后端请求会被拒绝。会话仍然保留。",
+      "offTitle": "停用 {{name}}？",
+      "offConfirm": "约 1 秒后，它的用户不能再收发消息，也收不到通知，后端请求会被拒绝。会话、群组和举报都会保留，重新启用后恢复。",
+      "turnedOff": "应用已停用",
+      "turnedOn": "应用已启用"
+    },
+    "problem": {
+      "title": "这个应用的规则读不出来。",
+      "stopped": "重新保存之前，谁也不能使用这个应用：所有消息和请求都会被拒绝。",
+      "fresh": "lark 没有可以沿用的旧规则，下面显示的是新应用的默认规则。请改回原来的设置，首先确认被举报消息的副本保留多久。",
+      "kept": "用户暂时不受影响：lark 仍在使用之前的规则，也就是下面显示的这份。lark 重启后就没有可用的规则了，会拒绝这个应用的用户，请在那之前重新保存。",
+      "repair": "重新保存规则",
+      "repairTitle": "重新保存规则？",
+      "keep": "下面这份正在使用的规则会替换读不出来的内容。",
+      "replace": "本页的应用规则会替换读不出来的内容，应用随即恢复服务。处理完成超过{{time}}的举报，其消息副本会被永久删除。"
+    },
+    "direct": {
+      "title": "单聊",
+      "hint": "群组之外，两个人之间的聊天。",
+      "restricted": "只有后端允许的两人才能聊天",
+      "restrictedHint": "应用后端允许之后，两个人才能互发消息。关闭时，除非后端禁止，任何人都可以给任何人发消息。",
+      "receipts": "已读回执",
+      "receiptsHint": "能看到对方读到了哪里。",
+      "restrictTitle": "只让允许的两人聊天？",
+      "restrictConfirm": "从现在起，没有得到应用后端允许的两个人不能互发消息，已有的聊天也一样。以前的消息仍然保留。",
+      "restrict": "开启限制"
+    },
+    "groups": {
+      "title": "群组",
+      "hint": "谁能加人入群，以及一个人能操作多少。",
+      "additions": "谁能添加成员",
+      "who": { "GROUP_ADDITIONS_MEMBERS": "所有成员", "GROUP_ADDITIONS_ADMINS": "群主和群管理员", "GROUP_ADDITIONS_BACKEND": "只有应用后端" },
+      "whoHint": {
+        "GROUP_ADDITIONS_MEMBERS": "群里的任何人都可以拉人进群。",
+        "GROUP_ADDITIONS_ADMINS": "普通成员不能拉人进群。",
+        "GROUP_ADDITIONS_BACKEND": "用户可以建群，但不能拉任何人进群，建群时也不行。"
+      },
+      "max": "每个群最多多少人",
+      "maxHint": "已经超出的群保留现有成员，但不能再加人。",
+      "created": "每人 10 分钟内可建的群",
+      "createdHint": "超出后需要等一会儿。应用后端不受限制。",
+      "added": "每人 10 分钟内可拉的人数",
+      "addedHint": "建群时拉的人也算在内，用来限制到处拉陌生人进群。",
+      "receipts": "已读回执",
+      "receiptsHint": "成员能看到别人读到了哪里。人数多的群没有已读回执，与此处设置无关：默认是超过 200 人的群，由 lark 的配置决定。"
+    },
+    "messages": {
+      "title": "消息",
+      "hint": "撤回、编辑和 @ 提醒。",
+      "recall": "发送后多久内可以撤回",
+      "recallHint": "撤回后，所有人都不再看到这条消息。",
+      "edit": "发送后多久内可以编辑文字",
+      "editHint": "从发送时算起。",
+      "moderators": "群主和群管理员可撤回任何消息",
+      "moderatorsHint": "限于自己的群，不论是谁发的、发了多久。",
+      "mentionAll": "所有成员都能 @ 全体成员",
+      "mentionAllHint": "关闭时只有群主和群管理员可以，@ 全体会通知群里的每个人。",
+      "strict": "只能 @ 会话里的人",
+      "strictHint": "@ 了其他人的消息会发送失败。"
+    },
+    "reactions": {
+      "title": "表情回应",
+      "hint": "用户在消息上添加的表情。",
+      "enabled": "可以添加表情回应",
+      "enabledHint": "请在所有在用的客户端版本都能显示表情回应后再开启。关闭后表情会隐藏，重新开启后恢复。",
+      "perUser": "每人在一条消息上最多几个表情",
+      "emojis": "一条消息上最多几种表情",
+      "emojisHint": "所有人合计。"
+    },
+    "reports": {
+      "title": "举报",
+      "hint": "用户向你举报消息，由你在这里处理。",
+      "enabled": "可以举报消息",
+      "enabledHint": "关闭后，以前的举报仍然保留。",
+      "kinds": "举报类型",
+      "kindsHint": "举报时选择其中一种。应用收到的是 spam 这样的短名称，由应用自己显示文字。移除某种类型后，已有的举报仍然保留。",
+      "retention": "被举报消息的副本保留多久",
+      "retentionHint": "从举报处理完成时算起。到期后删除消息副本和举报人的说明，举报本身保留。",
+      "shorterTitle": "缩短副本的保留时间？",
+      "shorter": "处理完成超过{{time}}的举报，其消息副本和举报人的说明会立即删除，无法恢复。",
+      "shorterConfirm": "缩短并删除"
+    },
+    "previews": { "title": "通知预览", "hint": "手机解锁前显示什么。", "hidden": "隐藏姓名和内容", "hiddenHint": "通知只提示有新消息，不显示是谁发的、写了什么。" },
+    "words": {
+      "title": "敏感词",
+      "hint": "这个应用里不允许出现的词，消息和群名称等文字都会检查。",
+      "open": "编辑敏感词",
+      "look": "查看敏感词",
+      "none": "没有词语",
+      "list": "词语和处理方式",
+      "when": "修改后只对新写的内容生效，以前的消息不变。",
+      "mode": "文字中出现这些词时",
+      "modes": {
+        "WORD_LIST_MODE_UNSPECIFIED": "未知",
+        "WORD_LIST_MODE_OFF": "不检查",
+        "WORD_LIST_MODE_MASK": "遮盖词语",
+        "WORD_LIST_MODE_REJECT": "拒绝发送"
+      },
+      "modeHint": {
+        "WORD_LIST_MODE_OFF": "所有内容照原样发送，词表仍然保留。",
+        "WORD_LIST_MODE_MASK": "照常发送，其中的词用星号代替。",
+        "WORD_LIST_MODE_REJECT": "不会发送，并提示发送者其中含有不允许的词。"
+      },
+      "words": "词表",
+      "format": "每行一个词。大小写、词中的空格和符号不影响匹配。以 # 开头的行是备注，写在 [allow] 这一行下面的词是例外。",
+      "count_other": "{{number}} 个词",
+      "exceptions_other": "{{number}} 个例外",
+      "size": "{{size}} / {{most}}",
+      "goTo": "跳到第 {{line}} 行",
+      "file": "从文件载入",
+      "tooLong": "词表有 {{size}}，最多 1 MB。",
+      "faults": {
+        "section": "第 {{line}} 行以 [ 开头，但末尾没有 ]。",
+        "columns": "第 {{line}} 行有多个制表符。一个词最多带一个，后面写分类。",
+        "allow": "第 {{line}} 行在 [allow] 下面，是例外，不能带制表符和分类。",
+        "empty": "第 {{line}} 行只有符号，没有可以匹配的文字或数字。",
+        "other": "第 {{line}} 行无法识别。"
+      },
+      "problem": "保存的词表无法使用。",
+      "problemHint": "lark 会继续使用之前的词表。如果没有之前的，例如重启之后，用户发不出任何文字，直到修复为止。请在下面改正后保存。",
+      "emptyTitle": "移除所有词语？",
+      "emptyConfirm_other": "已保存的 {{number}} 个词会被删除，之后不再检查。lark 不保留副本。",
+      "empty": "全部移除"
+    },
+    "push": {
+      "title": "推送通知",
+      "hint": "应用没有打开时，用户如何得知有新消息。",
+      "open": "修改推送",
+      "look": "查看推送",
+      "setUp": "设置推送",
+      "unset": "未设置",
+      "unsetHint": "还没有设置推送，用户打开应用才能看到新消息。",
+      "waiting": "等待中",
+      "waitingShort": "现在谁都收不到通知，修复后才会发出。",
+      "waitingTitle": "通知正在等待，谁都收不到。",
+      "waitingHint": "修复后约 1 分钟内发给还没有读到消息的人：每个会话只发最新的一条，以及 @ 了对方的消息。每条通知最多等到消息发出后{{time}}，之后不再发送。",
+      "problemTitle": "保存的推送设置无法使用。",
+      "keptHint": "lark 仍在用之前的设置发送通知，但重启后通知会开始等待。",
+      "repair": "请检查下面的设置并保存。",
+      "repairSecrets": "lark 已无法打开保存的密钥，请在下面重新填写。",
+      "repairKey": "lark 已无法打开这个应用在 ward 的密钥，需要用它查询用户的设备。请重新设置。",
+      "toWardKey": "去设置 ward 密钥",
+      "noKeyTitle": "现在谁都收不到通知。",
+      "noKeyHint": "没有应用在 ward 的密钥，lark 不知道用户有哪些设备。请在应用设置中填写。",
+      "status": "状态",
+      "onHint": "用户不在应用中时会收到通知。",
+      "offHint": "谁都收不到通知，设置仍然保留。",
+      "offTitle": "停用推送？",
+      "offConfirm": "这个应用的用户都不再收到通知。停用期间的消息不会补发通知。设置和密钥仍然保留。",
+      "turnedOff": "推送已停用",
+      "turnedOn": "推送已启用",
+      "which": "推送服务",
+      "whichHint": "选择你的应用在哪些设备上运行，每种都需要相应服务的密钥。",
+      "services": { "apns": "苹果", "fcm": "安卓", "wns": "Windows", "apns_sandbox": "苹果开发版" },
+      "serviceHints": {
+        "apns": "从 App Store 或 TestFlight 安装的 iPhone、iPad 和 Mac 应用，通过 APNs。",
+        "fcm": "带 Google 服务的安卓应用，通过 Firebase（FCM）。",
+        "wns": "Windows 应用，通过 WNS。",
+        "apns_sandbox": "用 Xcode 直接装到设备上的应用。"
+      },
+      "names": {
+        "apns": {
+          "team_id": "Team ID",
+          "key_id": "Key ID",
+          "topic": "Bundle ID",
+          "key": "密钥",
+          "push_type": "推送类型",
+          "token_refresh": "访问凭证更换间隔",
+          "endpoint": "其他服务器"
+        },
+        "fcm": { "credentials": "服务账号密钥", "project_id": "项目 ID", "channel": "通知渠道", "validate_only": "只校验，不送达", "endpoint": "其他服务器" },
+        "wns": { "tenant_id": "租户 ID", "client_id": "客户端 ID", "client_secret": "客户端密钥", "token_url": "其他登录服务器", "scope": "权限范围" }
+      },
+      "hints": {
+        "apns": {
+          "team_id": "10 位字符，在苹果开发者账号的会员资格页面。",
+          "key_id": "下面这个 APNs 密钥的 ID。",
+          "topic": "你的应用在 Xcode 中的 Bundle ID。",
+          "key": "粘贴 .p8 文件的内容，或选择文件。",
+          "push_type": "不设置时按通知内容自动选择。",
+          "token_refresh": "20 到 59 分钟，默认 50。",
+          "endpoint": "留空使用苹果的服务器。改变后需要重新填写密钥。"
+        },
+        "fcm": {
+          "credentials": "粘贴 Firebase「项目设置 → 服务账号」里下载的 JSON 文件的内容，或选择文件。",
+          "project_id": "默认使用密钥里的项目。",
+          "channel": "安卓在哪个渠道显示通知，填应用内的渠道 ID。",
+          "validate_only": "用于测试：开启期间，安卓用户都收不到通知。",
+          "endpoint": "留空使用 Google 的服务器。改变后需要重新填写密钥。"
+        },
+        "wns": {
+          "tenant_id": "Microsoft Entra 里应用注册的目录 ID。",
+          "client_id": "来自同一个应用注册。",
+          "client_secret": "来自同一个应用注册。",
+          "token_url": "留空使用微软的服务器。改变后需要重新填写密钥。",
+          "scope": "留空使用默认值。"
+        }
+      },
+      "kinds": { "alert": "显示给用户", "background": "后台静默", "voip": "网络电话" },
+      "mistakes": {
+        "pick": "请至少选择一项。",
+        "required": "请填写。",
+        "again": "服务器地址已改变，请重新填写。",
+        "https": "请填写以 https:// 开头的完整地址。",
+        "url": "请填写以 https:// 或 http:// 开头的完整地址。",
+        "minutes": "请填写 20 到 59 之间的数字。",
+        "p8": "这不是苹果 .p8 密钥文件的内容。",
+        "account": "这不是服务账号密钥，注意不是 google-services.json。"
+      },
+      "automatic": "自动",
+      "more": "更多设置",
+      "file": "选择文件",
+      "replace": "更换",
+      "replaceOf": "更换{{label}}",
+      "keep": "保留原来的",
+      "first": "保存并启用",
+      "staysOff": "推送已停用，保存后仍保持停用。",
+      "dropTitle": "移除{{names}}？",
+      "dropConfirm": "这些设备上的用户不再收到通知，lark 会删除相应的密钥。以后要恢复，需要重新填写。",
+      "drop": "移除并保存",
+      "delete": "删除推送设置",
+      "deleteHint": "只是暂停的话，请改为停用。",
+      "deleteTitle": "删除全部推送设置？",
+      "deleteConfirm": "这个应用的用户都不再收到通知，等待中的通知也会丢弃。lark 会删除密钥，以后重新设置时需要再次填写。",
+      "deleted": "推送设置已删除"
+    },
+    "ward": {
+      "title": "ward 密钥",
+      "hint": "lark 用这个应用在 ward 的密钥查询用户的设备。没有它，谁都收不到推送通知。",
+      "none": "未设置",
+      "set": "设置密钥",
+      "replace": "更换",
+      "remove": "移除",
+      "key": "密钥",
+      "which": "请用 sk_ 开头的密钥。如果用 rk_ 开头的只读密钥，lark 无法告诉 ward 哪些设备已经失效。",
+      "readsOnly": "这是只读密钥。通知可以正常发送，但 lark 无法告诉 ward 哪些设备已经失效，会一直尝试发送。",
+      "checked": "保存前会向 ward 核对它是否属于这个应用。",
+      "setTitle": "设置 ward 密钥",
+      "replaceTitle": "更换 ward 密钥",
+      "removeTitle": "移除 ward 密钥？",
+      "removeConfirm": "这个应用的用户都不再收到推送通知。lark 也无法再向 ward 查询哪些用户已注销，以便清理他们的数据。",
+      "removed": "密钥已移除",
+      "problem": "lark 已无法打开这个密钥，通知正在等待，请重新设置。",
+      "repairFirst": "需要先重新保存应用的规则，才能修改密钥。"
+    },
+    "keys": {
+      "title": "后端密钥",
+      "hint": "应用后端用 lark_ 开头的密钥调用 lark。lark 不保存原文。",
+      "add": "创建密钥",
+      "power": "持有密钥就能在这个应用的聊天中做任何事：发消息、修改群组、决定谁能和谁聊天。",
+      "nameHint": "写明用途，例如 shop-api。",
+      "none": "还没有密钥，应用后端暂时无法调用 lark。",
+      "imported": "来自配置文件",
+      "made": "密钥 {{name}} 已创建",
+      "madeHint": "请把它配置到应用后端。",
+      "revoke": "吊销",
+      "revokeOf": "吊销 {{name}}",
+      "revokeTitle": "吊销 {{name}}？",
+      "revokeConfirm": "约 1 秒后，使用这个密钥的程序将无法调用 lark。吊销后无法恢复。",
+      "revoked": "密钥已吊销"
+    },
+    "add": {
+      "title": "添加应用",
+      "hint": "添加后 lark 开始为 ward 中的这个应用服务，使用默认规则。名称和图标来自 ward。",
+      "idHint": "在 ward 的应用页面复制。",
+      "done": "应用已添加",
+      "none": "添加第一个需要聊天功能的 ward 应用。",
+      "noneRole": "拥有 lark.settings 角色的人可以添加第一个应用。"
+    },
+    "delete": {
+      "title": "删除应用",
+      "hint": "只有从未使用过的应用才能删除，其他的请停用。",
+      "confirmTitle": "从 lark 中删除 {{name}}？",
+      "confirm": "它在 lark 中的规则、密钥、推送设置和敏感词会永久删除，ward 中的应用不受影响。",
+      "type": "输入应用 ID 确认",
+      "wrong": "这不是这个应用的 ID。",
+      "done": "应用已删除"
+    }
   },
   "audit": {
     "description": "管理人员做过的操作，最新的在前，包括谁打开过被举报的消息。",
@@ -357,7 +691,29 @@
     "on": "已启用",
     "off": "已停用",
     "modes": { "off": "不检查", "mask": "用星号遮盖", "reject": "拒绝发送" },
-    "fields": { "enabled": "启用状态", "mode": "处理方式", "words": "词表" },
+    "fields": {
+      "enabled": "启用状态",
+      "mode": "处理方式",
+      "words": "词表",
+      "restricted_direct_access": "谁能单聊",
+      "direct_read_receipts": "单聊已读回执",
+      "group_read_receipts": "群组已读回执",
+      "group_additions": "谁能添加成员",
+      "members_can_mention_all": "谁能 @ 全体成员",
+      "max_group_members": "群人数上限",
+      "group_rates": "每人建群和拉人上限",
+      "strict_mentions": "能 @ 谁",
+      "recall_window_seconds": "撤回时限",
+      "edit_window_seconds": "编辑时限",
+      "moderators_recall": "群主和群管理员撤回",
+      "reactions": "表情回应",
+      "reports_enabled": "能否举报",
+      "report_kinds": "举报类型",
+      "report_copy_retention_seconds": "副本保留时间",
+      "hide_previews": "通知预览"
+    },
+    "set": "已设置",
+    "removed": "已移除",
     "empty": "还没有任何操作。",
     "trail": "操作记录",
     "untouched": "还没有人在这里操作过。"
@@ -368,5 +724,6 @@
     "silent_other": "{{count}} 个应用没有响应，未计入。",
     "see": "查看举报",
     "seeOf": "查看{{name}}的举报"
-  }
+  },
+  "embed": { "unservedHint": "请在页面列表顶部选择其他应用，或把这个应用添加到 {{name}}。" }
 }

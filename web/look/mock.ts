@@ -1,14 +1,17 @@
 import type { ServerResponse } from "node:http";
 import type { Connect, Plugin } from "vite";
 
-import type { App, AuditEvent, Group, GroupMember, Me, OpenedReport, Overview, Person, Report, ReportedMessage, ReportState, Role, User } from "../src/lib/api.ts";
+import type { App, AppKey, AppRules, AppSettings, AuditEvent, Group, GroupMember, Me, OpenedReport, Overview, Person, PushSettings, Report, ReportedMessage, ReportState, Role, User, WordList } from "../src/lib/api.ts";
 
 // mock answers as lark's console API does, with made-up data, for looking at
 // the console without a lark or a ward. What is changed, such as settling a
 // report or silencing a member, holds until the mock stops. The cookie "look"
 // shows the console's other states: empty, error, slow, denied, viewer, who may
-// only read, calm, with no report open, counting, a lark that has not counted
-// the messages yet, and taken, where somebody else settles each report first.
+// only read, admin and settings, who have only that role, calm, with no report
+// open, counting, a lark that has not counted the messages yet, taken, where
+// somebody else settles each report first, raced, where somebody else changes
+// settings between the first look and the first save, broken, where what is
+// stored of the first app cannot be used, and fresh, a lark without apps.
 
 const start = Date.now();
 const ago = (days: number, hours = 0) => new Date(start - (days * 24 + hours) * 3_600_000).toISOString();
@@ -19,15 +22,21 @@ const copies = 90 * 86_400_000;
 // cannot be had.
 const shop = "01a2a202-8d43-7a49-bd6d-8588e016ad4d";
 const notes = "01a2a202-8d51-76f5-a2d8-edf9261bb394";
-const wardApps = (url: URL) => ({ apps: [{ app_id: shop, name: "山隅书店" }, { app_id: notes, name: "Fieldnotes" }].filter((a) => url.searchParams.getAll("app_id").includes(a.app_id)).map((a) => ({ ...a, icon_url: `${url.origin}/oauth2/apps/${a.app_id}/icon/look/128.png` })) });
+const harbor = "01a2a202-8d60-7a76-a67e-cdc8c056fd12";
+const lab = "01a2a202-8d65-7045-88f4-0e773daed076";
+// spare is one that ward has and lark does not serve until somebody adds it.
+const spare = "01a2a202-8d6a-7c18-9be1-52d07f6a3c90";
+const wardApps = (url: URL) => ({ apps: [{ app_id: shop, name: "山隅书店" }, { app_id: notes, name: "Fieldnotes" }, { app_id: harbor, name: "Harbor Logistics Partner Portal" }, { app_id: lab, name: "内部实验台" }, { app_id: spare, name: "Reading Club" }].filter((a) => url.searchParams.getAll("app_id").includes(a.app_id)).map((a) => ({ ...a, icon_url: `${url.origin}/oauth2/apps/${a.app_id}/icon/look/128.png` })) });
 const wardIcon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#0f766e"/><path d="M12 20l18 5v24l-18-5zM52 20l-18 5v24l18-5z" fill="#fff"/></svg>';
 
 const kinds = ["spam", "harassment", "hate", "violence", "sexual", "illegal", "other"];
 const apps: App[] = [
   { appId: shop, name: "山隅书店", reports: true, reportKinds: kinds, iconUrl: "", enabled: true, stopped: false },
   { appId: notes, name: "Fieldnotes", reports: false, reportKinds: ["spam", "off-topic"], iconUrl: "", enabled: true, stopped: false },
+  { appId: harbor, name: "Harbor Logistics Partner Portal", reports: false, reportKinds: ["spam", "other"], iconUrl: "", enabled: false, stopped: false },
+  { appId: lab, name: "内部实验台", reports: false, reportKinds: [], iconUrl: "", enabled: true, stopped: true, problem: "The stored settings are not valid for this version of lark. Save them again." },
 ];
-const operator: Omit<Me, "apps"> = { userId: "01a2a202-8d9c-7b10-9f52-6a1c0e7d2b45", name: "林夏", admin: true };
+const operator: Omit<Me, "apps"> = { userId: "01a2a202-8d9c-7b10-9f52-6a1c0e7d2b45", name: "林夏", admin: true, settings: true };
 const colleague = "01a2a202-8d9e-7c33-8a07-4be19d50f6c8";
 
 // The people of the made-up ward: the first is the one whom the mocks of the
@@ -135,10 +144,153 @@ record(shop, "member.silence", "group", night.conversationId, "辱骂他人", { 
 record(shop, "group.silence", "group", night.conversationId, "争吵升级，先让大家停一停", { name: night.name }, ago(1));
 audit.sort((a, b) => b.time.localeCompare(a.time));
 
+// How lark serves each app: its rules, keys, push services and words.
+interface Kit { settings: AppSettings; keys: AppKey[]; push: PushSettings; words: WordList }
+let revision = 40;
+const usual: AppRules = {
+  restrictedDirectAccess: false, directReadReceipts: true, groupReadReceipts: false, groupAdditions: "GROUP_ADDITIONS_MEMBERS", membersCanMentionAll: false, maxGroupMembers: 1000, strictMentions: false, recallWindowSeconds: "120", editWindowSeconds: "86400", moderatorsRecall: true,
+  reactions: { enabled: false, maxPerUser: 10, maxEmojis: 50 }, reportsEnabled: false, reportKinds: kinds, reportCopyRetentionSeconds: "7776000", hidePreviews: false, groupRates: { created: 10, added: 200 },
+};
+// What a lark says that could not read the rules, with none from before.
+const none: AppRules = { groupAdditions: "GROUP_ADDITIONS_ADMINS", groupRates: { created: 0, added: 0 }, reactions: {}, recallWindowSeconds: "0", editWindowSeconds: "0", reportCopyRetentionSeconds: "0" };
+const kit = (app: App, rules: Partial<AppRules>, more: Partial<Kit> = {}, hint = ""): Kit => ({
+  settings: { app, revision: String(++revision), rules: { ...usual, ...rules }, wardKeyHint: hint, wardKeyProblem: "", createTime: ago(130), updateTime: ago(6) },
+  keys: [], push: { enabled: false, revision: "0", settings: {}, secretHints: {}, problem: "", waiting: false, maxWaitSeconds: "0" }, words: { mode: "WORD_LIST_MODE_OFF", words: "", revision: "0", problem: "" }, ...more,
+});
+const key = (name: string, days: number, createdBy: string, hint: string): AppKey => ({ keyId: `01a2c${String(days).padStart(31, "0")}`, name, hint, createTime: ago(days), createdBy });
+const wordText = "# 广告\n[ads]\n加微信\n优惠券\n一折起\n扫码领取\n刷单\tfraud\n先付定金\tfraud\n\n[abuse]\nidiot\nget lost\n滚出去\n\n[allow]\n优惠券使用说明\n";
+const kits = new Map<string, Kit>([
+  [shop, kit(apps[0], { reportsEnabled: true, groupReadReceipts: true, reactions: { enabled: true, maxPerUser: 10, maxEmojis: 50 }, editWindowSeconds: "900" }, {
+    keys: [key("shop-api", 126, "import", "••••9fQ2"), key("support-desk", 31, colleague, "••••t7Lw")],
+    push: { enabled: true, revision: String(++revision), settings: { "apns.team_id": "ABCDE12345", "apns.key_id": "XYZ9876543", "apns.topic": "com.example.shop", "fcm.channel": "messages", "apns.development": "false" }, secretHints: { "apns.key": "••••", "fcm.credentials": "••••" }, problem: "", updateTime: ago(20), waiting: false, maxWaitSeconds: "0" },
+    words: { mode: "WORD_LIST_MODE_MASK", words: wordText, revision: String(++revision), problem: "", updateTime: ago(6) },
+  }, "••••8d1c")],
+  [notes, kit(apps[1], { restrictedDirectAccess: true, groupAdditions: "GROUP_ADDITIONS_BACKEND", recallWindowSeconds: "0", reportKinds: ["spam", "off-topic"], groupRates: { created: 0, added: 50 }, hidePreviews: true }, { keys: [key("notes-server", 120, operator.userId, "••••Ab3x")] })],
+  [harbor, kit(apps[2], { reportKinds: ["spam", "other"] })],
+  [lab, { ...kit(apps[3], {}), settings: { app: apps[3], revision: String(++revision), rules: none, wardKeyHint: "••••k2Pz", wardKeyProblem: "", createTime: ago(41), updateTime: ago(2) } }],
+]);
+const added = new Set<string>();
+const raced = new Set<string>();
+const sealed = "The secrets cannot be opened with the keys of [secrets] in lark's configuration. Enter them again.";
+const wrongField = (field: string, message: string) => new Refused(400, "LARK_INVALID_ARGUMENT", `${field}: ${message}`);
+
+// broken is the first app where what is stored cannot be used: the rules from
+// before go on, and notifications wait.
+const brokenKit = (k: Kit): Kit => ({
+  ...k,
+  settings: { ...k.settings, app: { ...k.settings.app, problem: "The stored settings cannot be read. Save them again.", stopped: false } },
+  push: { ...k.push, problem: sealed, waiting: true, maxWaitSeconds: "3600" },
+  words: { ...k.words, words: `${k.words.words}[fraud\n`, problem: "The stored settings cannot be read. Save them again." },
+});
+
+// race is somebody else who was faster, once for each thing of an app.
+function race(state: string, app: string, what: string, change: () => void) {
+  if (state !== "raced" || raced.has(app + what)) return;
+  raced.add(app + what);
+  change();
+}
+
+const checkRevision = (now: string | undefined, given: unknown) => {
+  if (String(given ?? 0) !== now) throw new Refused(409, "LARK_SETTINGS_CHANGED", "The settings were changed meanwhile. Read them again.");
+};
+
+function onSettings(method: string, app: string, rest: string, body: Record<string, unknown>, state: string): object | undefined {
+  const real = kits.get(app)!;
+  const k = state === "broken" && app === shop ? brokenKit(real) : real;
+  const bump = () => String(++revision);
+  if (rest === "") {
+    if (method === "GET") return k.settings;
+    if (method === "DELETE") {
+      if (groups.some((g) => g.appId === app)) throw new Refused(400, "LARK_APP_IN_USE", "The app has conversations, reports or records of its users here. Turn it off instead.");
+      apps.splice(apps.findIndex((a) => a.appId === app), 1);
+      kits.delete(app);
+      record(app, "app.delete", "app", app, "", {});
+      return {};
+    }
+    race(state, app, "rules", () => Object.assign(real.settings, { revision: bump(), rules: { ...real.settings.rules, strictMentions: true } }));
+    checkRevision(real.settings.revision, body.revision);
+    const rules = body.rules as AppRules;
+    if (!(Number(rules.maxGroupMembers) >= 2)) throw wrongField("max_group_members", "must be 2 to 100000");
+    if (!(Number(rules.reportCopyRetentionSeconds) >= 1)) throw wrongField("report_copy_retention_seconds", "must be whole seconds, 1 or more, up to 10 years");
+    Object.assign(real.settings.app, { enabled: !!body.enabled, reports: !!body.enabled && !!rules.reportsEnabled, reportKinds: rules.reportKinds, problem: "", stopped: false });
+    Object.assign(real.settings, { rules, revision: bump(), updateTime: now() });
+    record(app, "app.update", "app", app, "", { enabled: !!body.enabled });
+    return real.settings;
+  }
+  if (rest === ":setWardKey") {
+    const given = String(body.key ?? "").trim();
+    if (given && !/^[sr]k_/.test(given)) throw wrongField("key", "must be one of the app's secret keys at ward, which start with rk_ or sk_");
+    if (given.endsWith("_other")) throw wrongField("key", "is not one that ward takes as a secret key of the app");
+    Object.assign(real.settings, { wardKeyHint: given && `••••${given.length < 16 ? "" : given.slice(-4)}`, wardKeyProblem: "", revision: bump(), updateTime: now() });
+    record(app, "app.ward_key", "app", app, "", { set: !!given });
+    return real.settings;
+  }
+  if (rest === "/keys") {
+    if (method === "GET") return { keys: k.keys };
+    const made: AppKey = { keyId: `01a2d${String(++revision).padStart(31, "0")}`, name: String(body.name).trim(), hint: "••••L00k", createTime: now(), createdBy: operator.userId };
+    real.keys.push(made);
+    record(app, "key.create", "key", made.keyId, "", { name: made.name });
+    return { key: made, secret: "lark_look_5hVq2mXw8RtY3nKc7bJd9sGf4pZa6L00k" };
+  }
+  if (rest.startsWith("/keys/")) {
+    const at = real.keys.findIndex((x) => x.keyId === rest.slice(6));
+    if (at < 0) throw new Refused(404, "LARK_KEY_NOT_FOUND", "The app has no such key.");
+    const [gone] = real.keys.splice(at, 1);
+    record(app, "key.revoke", "key", gone.keyId, "", { name: gone.name });
+    return {};
+  }
+  if (rest === "/push") {
+    if (method === "GET") return k.push;
+    if (method === "DELETE") {
+      real.push = { enabled: false, revision: "0", settings: {}, secretHints: {}, problem: "", waiting: false, maxWaitSeconds: "0" };
+      record(app, "push.delete", "push", app, "", {});
+      return {};
+    }
+    race(state, app, "push", () => { real.push.revision = bump(); });
+    checkRevision(real.push.revision, body.revision);
+    const plain = (body.settings ?? {}) as Record<string, string>;
+    const secrets = (body.secrets ?? {}) as Record<string, string>;
+    const keep = (body.keepSecrets ?? []) as string[];
+    if (k.push.problem && keep.length) throw wrongField(keep[0], "The stored secrets cannot be opened any more. Enter them again.");
+    for (const [name, v] of Object.entries(plain)) if (/\.(endpoint|token_url)$/.test(name) && /\/\/(10\.|localhost)/.test(v)) throw new Refused(400, "LARK_INTERNAL_ADDRESS", `${name}: is an address in an internal network, which lark does not call unless push.allow_networks in its configuration lists it`);
+    if (secrets["fcm.credentials"] && !plain["fcm.project_id"] && !JSON.parse(secrets["fcm.credentials"]).project_id) throw wrongField("fcm.project_id", "is required");
+    real.push = { ...real.push, enabled: !!body.enabled, revision: bump(), settings: plain, secretHints: { ...Object.fromEntries(keep.map((name) => [name, real.push.secretHints?.[name] ?? "••••"])), ...Object.fromEntries(Object.keys(secrets).map((name) => [name, "••••"])) }, updateTime: now() };
+    record(app, "push.save", "push", app, "", { fields: [...Object.keys(plain), ...Object.keys(secrets)].join(", "), enabled: !!body.enabled });
+    return real.push;
+  }
+  if (rest === "/wordList") {
+    if (method === "GET") return k.words;
+    race(state, app, "words", () => Object.assign(real.words, { revision: bump(), words: `${real.words.words}代写\n` }));
+    checkRevision(real.words.revision, body.revision);
+    const words = String(body.words ?? "");
+    const lines = words.split("\n");
+    const open = lines.findIndex((l) => l.trim().startsWith("[") && !l.trim().endsWith("]"));
+    if (open >= 0) throw wrongField("words", `syntax error: line ${open + 1}: section header without ]`);
+    const signs = lines.map((l) => l.split("\t")[0].trim()).find((l) => l && !/^[#[]/.test(l) && !/[\p{L}\p{N}]/u.test(l));
+    if (signs) throw wrongField("words", `word is empty after normalization: ${JSON.stringify(signs)}`);
+    Object.assign(real.words, { mode: body.mode, words, revision: bump(), problem: "", updateTime: now() });
+    record(app, "filter.save", "filter", app, "", { fields: "words", mode: String(body.mode).slice(15).toLowerCase() });
+    return real.words;
+  }
+  return undefined;
+}
+
+function addApp(id: string): object {
+  if (/[\s/]/.test(id)) throw wrongField("app_id", "must be the app's ID at ward, without slashes or spaces");
+  if (kits.has(id)) throw new Refused(409, "LARK_APP_EXISTS", "lark serves the app already.");
+  if (id !== spare) throw wrongField("app_id", "is of no app that ward has");
+  const app: App = { appId: id, name: "Reading Club", reports: false, reportKinds: kinds, iconUrl: "", enabled: true, stopped: false, problem: "" };
+  apps.push(app);
+  added.add(id);
+  kits.set(id, kit(app, {}));
+  record(id, "app.create", "app", id, "", {});
+  return kits.get(id)!.settings;
+}
+
 const days = (app: string) => Array.from({ length: 30 }, (_, i) => {
   const d = new Date(start - (29 - i) * 86_400_000);
   const weekend = [0, 6].includes(d.getUTCDay()) ? 1.5 : 1;
-  return { day: d.toISOString().slice(0, 10), count: String(Math.round((app === shop ? 2600 : 90) * weekend * (0.8 + ((i * 37) % 23) / 50) * (i === 29 ? 0.42 : 1))) };
+  return { day: d.toISOString().slice(0, 10), count: String(Math.round((app === shop ? 2600 : app === notes ? 90 : 0) * weekend * (0.8 + ((i * 37) % 23) / 50) * (i === 29 ? 0.42 : 1))) };
 });
 const n = (value: number) => ({ value, more: false });
 
@@ -161,8 +313,12 @@ function answer(method: string, path: string, q: URLSearchParams, body: Record<s
     const is = (k: string, v: string) => !q.get(k) || q.get(k) === v;
     return page(q, "events", audit.filter((e) => is("appId", e.appId) && is("actorId", e.actorId) && is("action", e.action) && is("resourceType", e.resourceType) && is("resourceId", e.resourceId) && !(Date.parse(e.time) < since) && !(Date.parse(e.time) >= until)));
   }
-  const [, app, rest = ""] = /^apps\/([^/]+)\/(.*)$/.exec(path) ?? [];
+  if (path === "apps" && method === "POST") return addApp(String(body.appId));
+  const [, app, tail = ""] = /^apps\/([^/:]+)(.*)$/.exec(path) ?? [];
   if (!app || !apps.some((a) => a.appId === app)) throw new Refused(404, "LARK_APP_NOT_FOUND", "lark serves no such app.");
+  const settings = onSettings(method, app, tail, body, state);
+  if (settings) return settings;
+  const rest = tail.slice(1);
   const mine = reports.filter((k) => k.report.appId === app && (state !== "calm" || k.report.state !== states.open));
   const against = (user: string) => mine.filter((k) => k.report.reportedUsers!.some((u) => u.user.userId === user));
   if (rest === "overview") {
@@ -311,13 +467,15 @@ export const api: Connect.NextHandleFunction = async (req, res, next) => {
   const [, state = "", rest] = /^(?:\/look-(\w+))?\/v1\/admin\/(.*)$/.exec(url.pathname) ?? [];
   if (!rest) return next();
   let sent = "";
-  if (req.method === "POST") for await (const chunk of req) sent += chunk;
+  if (req.method !== "GET") for await (const chunk of req) sent += chunk;
   if (state === "denied") return json(res, refusal("LARK_FORBIDDEN", "You need one of the console's roles, which ward gives."), 403);
-  if (rest === "operator") return json(res, state === "viewer" ? { ...operator, admin: false } : operator);
-  if (rest === "apps") return json(res, { apps });
+  const may = { admin: !["viewer", "settings"].includes(state), settings: !["viewer", "admin"].includes(state) };
+  if (rest === "operator") return json(res, { ...operator, ...may });
+  if (rest === "apps" && req.method === "GET") return json(res, { apps: state === "fresh" ? apps.filter((a) => added.has(a.appId)) : apps });
   if (state === "slow") return;
   if (state === "error") return json(res, { title: "Internal Server Error", detail: "internal error" }, 500);
-  if (state === "viewer" && req.method === "POST") return json(res, refusal("LARK_FORBIDDEN", "You may only look."), 403);
+  const aboutSettings = /^apps(\/[^/]+(:setWardKey|\/(keys.*|push|wordList))?)?$/.test(rest);
+  if (req.method !== "GET" && !(aboutSettings ? may.settings : may.admin)) return json(res, refusal("LARK_FORBIDDEN", "You may only look."), 403);
   // Where this is asked from: bridge's preview has it under /api/lark.
   const base = (req.originalUrl ?? "").replace(/(\/look-\w+)?\/v1\/admin\/.*$/, "");
   try {

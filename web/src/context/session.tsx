@@ -17,6 +17,8 @@ export function useSession(): Session {
   return session;
 }
 
-// useMayChange says whether the operator may change things. The console
-// leaves out what they may not do; lark checks every call by itself.
+// useMayChange says whether the operator may act on groups, members and
+// reports, and useMaySet whether they may change apps and their settings. The
+// console leaves out what they may not do; lark checks every call by itself.
 export const useMayChange = () => !!useSession().me.admin;
+export const useMaySet = () => !!useSession().me.settings;
