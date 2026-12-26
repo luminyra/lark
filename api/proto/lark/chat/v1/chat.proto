@@ -928,11 +928,15 @@ message AbortStreamRequest {
 
 message ListStreamsRequest {
   int64 conversation_id = 1;
+  // The next_page_token of the page before.
+  string page_token = 2;
 }
 
 message ListStreamsResponse {
   // The ACTIVE streams, the oldest first.
   repeated Stream streams = 1;
+  // Set when more follow, whose texts did not fit into this answer.
+  string next_page_token = 2;
 }
 
 message GetStreamRequest {

@@ -4163,8 +4163,10 @@ func (x *AbortStreamRequest) GetStreamId() int64 {
 type ListStreamsRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	ConversationId int64                  `protobuf:"varint,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The next_page_token of the page before.
+	PageToken     string `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListStreamsRequest) Reset() {
@@ -4204,10 +4206,19 @@ func (x *ListStreamsRequest) GetConversationId() int64 {
 	return 0
 }
 
+func (x *ListStreamsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
 type ListStreamsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The ACTIVE streams, the oldest first.
-	Streams       []*Stream `protobuf:"bytes,1,rep,name=streams,proto3" json:"streams,omitempty"`
+	Streams []*Stream `protobuf:"bytes,1,rep,name=streams,proto3" json:"streams,omitempty"`
+	// Set when more follow, whose texts did not fit into this answer.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4247,6 +4258,13 @@ func (x *ListStreamsResponse) GetStreams() []*Stream {
 		return x.Streams
 	}
 	return nil
+}
+
+func (x *ListStreamsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
 }
 
 type GetStreamRequest struct {
@@ -4696,11 +4714,14 @@ const file_lark_chat_v1_chat_proto_rawDesc = "" +
 	"\tduplicate\x18\x02 \x01(\bR\tduplicate\"Z\n" +
 	"\x12AbortStreamRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x12\x1b\n" +
-	"\tstream_id\x18\x02 \x01(\x03R\bstreamId\"=\n" +
+	"\tstream_id\x18\x02 \x01(\x03R\bstreamId\"\\\n" +
 	"\x12ListStreamsRequest\x12'\n" +
-	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\"E\n" +
+	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x02 \x01(\tR\tpageToken\"m\n" +
 	"\x13ListStreamsResponse\x12.\n" +
-	"\astreams\x18\x01 \x03(\v2\x14.lark.chat.v1.StreamR\astreams\"X\n" +
+	"\astreams\x18\x01 \x03(\v2\x14.lark.chat.v1.StreamR\astreams\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"X\n" +
 	"\x10GetStreamRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\x03R\x0econversationId\x12\x1b\n" +
 	"\tstream_id\x18\x02 \x01(\x03R\bstreamId\"|\n" +

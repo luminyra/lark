@@ -390,6 +390,19 @@ message AppRules {
   int64 report_copy_retention_seconds = 14;
   // Whether push notifications say neither who wrote nor what.
   bool hide_previews = 15;
+  // How much users do in groups in ten minutes. Left out, it is the default: 10
+  // groups and 200 people.
+  GroupRates group_rates = 16;
+}
+
+// GroupRates bound what one user does in ten minutes; beyond them calls fail
+// with LARK_RATE_LIMITED. Zero is no limit. The app's backends have none.
+message GroupRates {
+  // How many groups they make.
+  int32 created = 1;
+  // How many people they add to groups, in making them and later, whether or
+  // not those are members already.
+  int32 added = 2;
 }
 
 // GroupAdditions is who adds members to groups. The app's backend always may.

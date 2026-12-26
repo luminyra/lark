@@ -733,7 +733,10 @@ type AppRules struct {
 	// reports that were settled before.
 	ReportCopyRetentionSeconds int64 `protobuf:"varint,14,opt,name=report_copy_retention_seconds,json=reportCopyRetentionSeconds,proto3" json:"report_copy_retention_seconds,omitempty"`
 	// Whether push notifications say neither who wrote nor what.
-	HidePreviews  bool `protobuf:"varint,15,opt,name=hide_previews,json=hidePreviews,proto3" json:"hide_previews,omitempty"`
+	HidePreviews bool `protobuf:"varint,15,opt,name=hide_previews,json=hidePreviews,proto3" json:"hide_previews,omitempty"`
+	// How much users do in groups in ten minutes. Left out, it is the default: 10
+	// groups and 200 people.
+	GroupRates    *GroupRates `protobuf:"bytes,16,opt,name=group_rates,json=groupRates,proto3" json:"group_rates,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -873,6 +876,70 @@ func (x *AppRules) GetHidePreviews() bool {
 	return false
 }
 
+func (x *AppRules) GetGroupRates() *GroupRates {
+	if x != nil {
+		return x.GroupRates
+	}
+	return nil
+}
+
+// GroupRates bound what one user does in ten minutes; beyond them calls fail
+// with LARK_RATE_LIMITED. Zero is no limit. The app's backends have none.
+type GroupRates struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How many groups they make.
+	Created int32 `protobuf:"varint,1,opt,name=created,proto3" json:"created,omitempty"`
+	// How many people they add to groups, in making them and later, whether or
+	// not those are members already.
+	Added         int32 `protobuf:"varint,2,opt,name=added,proto3" json:"added,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GroupRates) Reset() {
+	*x = GroupRates{}
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GroupRates) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GroupRates) ProtoMessage() {}
+
+func (x *GroupRates) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GroupRates.ProtoReflect.Descriptor instead.
+func (*GroupRates) Descriptor() ([]byte, []int) {
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GroupRates) GetCreated() int32 {
+	if x != nil {
+		return x.Created
+	}
+	return 0
+}
+
+func (x *GroupRates) GetAdded() int32 {
+	if x != nil {
+		return x.Added
+	}
+	return 0
+}
+
 // ReactionRules are the rules of the emoji on messages.
 type ReactionRules struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
@@ -887,7 +954,7 @@ type ReactionRules struct {
 
 func (x *ReactionRules) Reset() {
 	*x = ReactionRules{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[7]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -899,7 +966,7 @@ func (x *ReactionRules) String() string {
 func (*ReactionRules) ProtoMessage() {}
 
 func (x *ReactionRules) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[7]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -912,7 +979,7 @@ func (x *ReactionRules) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReactionRules.ProtoReflect.Descriptor instead.
 func (*ReactionRules) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{7}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ReactionRules) GetEnabled() bool {
@@ -945,7 +1012,7 @@ type GetAppRequest struct {
 
 func (x *GetAppRequest) Reset() {
 	*x = GetAppRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[8]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -957,7 +1024,7 @@ func (x *GetAppRequest) String() string {
 func (*GetAppRequest) ProtoMessage() {}
 
 func (x *GetAppRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[8]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -970,7 +1037,7 @@ func (x *GetAppRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAppRequest.ProtoReflect.Descriptor instead.
 func (*GetAppRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{8}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetAppRequest) GetAppId() string {
@@ -990,7 +1057,7 @@ type CreateAppRequest struct {
 
 func (x *CreateAppRequest) Reset() {
 	*x = CreateAppRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[9]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1002,7 +1069,7 @@ func (x *CreateAppRequest) String() string {
 func (*CreateAppRequest) ProtoMessage() {}
 
 func (x *CreateAppRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[9]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1015,7 +1082,7 @@ func (x *CreateAppRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAppRequest.ProtoReflect.Descriptor instead.
 func (*CreateAppRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{9}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CreateAppRequest) GetAppId() string {
@@ -1042,7 +1109,7 @@ type UpdateAppRequest struct {
 
 func (x *UpdateAppRequest) Reset() {
 	*x = UpdateAppRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[10]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1054,7 +1121,7 @@ func (x *UpdateAppRequest) String() string {
 func (*UpdateAppRequest) ProtoMessage() {}
 
 func (x *UpdateAppRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[10]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1067,7 +1134,7 @@ func (x *UpdateAppRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAppRequest.ProtoReflect.Descriptor instead.
 func (*UpdateAppRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{10}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *UpdateAppRequest) GetAppId() string {
@@ -1110,7 +1177,7 @@ type SetWardKeyRequest struct {
 
 func (x *SetWardKeyRequest) Reset() {
 	*x = SetWardKeyRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[11]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1122,7 +1189,7 @@ func (x *SetWardKeyRequest) String() string {
 func (*SetWardKeyRequest) ProtoMessage() {}
 
 func (x *SetWardKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[11]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1135,7 +1202,7 @@ func (x *SetWardKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetWardKeyRequest.ProtoReflect.Descriptor instead.
 func (*SetWardKeyRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{11}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SetWardKeyRequest) GetAppId() string {
@@ -1161,7 +1228,7 @@ type DeleteAppRequest struct {
 
 func (x *DeleteAppRequest) Reset() {
 	*x = DeleteAppRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[12]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1173,7 +1240,7 @@ func (x *DeleteAppRequest) String() string {
 func (*DeleteAppRequest) ProtoMessage() {}
 
 func (x *DeleteAppRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[12]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1186,7 +1253,7 @@ func (x *DeleteAppRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAppRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAppRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{12}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DeleteAppRequest) GetAppId() string {
@@ -1204,7 +1271,7 @@ type DeleteAppResponse struct {
 
 func (x *DeleteAppResponse) Reset() {
 	*x = DeleteAppResponse{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[13]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1216,7 +1283,7 @@ func (x *DeleteAppResponse) String() string {
 func (*DeleteAppResponse) ProtoMessage() {}
 
 func (x *DeleteAppResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[13]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1229,7 +1296,7 @@ func (x *DeleteAppResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAppResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAppResponse) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{13}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{14}
 }
 
 type ListAppKeysRequest struct {
@@ -1241,7 +1308,7 @@ type ListAppKeysRequest struct {
 
 func (x *ListAppKeysRequest) Reset() {
 	*x = ListAppKeysRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[14]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1253,7 +1320,7 @@ func (x *ListAppKeysRequest) String() string {
 func (*ListAppKeysRequest) ProtoMessage() {}
 
 func (x *ListAppKeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[14]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1266,7 +1333,7 @@ func (x *ListAppKeysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAppKeysRequest.ProtoReflect.Descriptor instead.
 func (*ListAppKeysRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{14}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListAppKeysRequest) GetAppId() string {
@@ -1286,7 +1353,7 @@ type ListAppKeysResponse struct {
 
 func (x *ListAppKeysResponse) Reset() {
 	*x = ListAppKeysResponse{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[15]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1298,7 +1365,7 @@ func (x *ListAppKeysResponse) String() string {
 func (*ListAppKeysResponse) ProtoMessage() {}
 
 func (x *ListAppKeysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[15]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1311,7 +1378,7 @@ func (x *ListAppKeysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAppKeysResponse.ProtoReflect.Descriptor instead.
 func (*ListAppKeysResponse) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{15}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListAppKeysResponse) GetKeys() []*AppKey {
@@ -1337,7 +1404,7 @@ type AppKey struct {
 
 func (x *AppKey) Reset() {
 	*x = AppKey{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[16]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1349,7 +1416,7 @@ func (x *AppKey) String() string {
 func (*AppKey) ProtoMessage() {}
 
 func (x *AppKey) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[16]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1362,7 +1429,7 @@ func (x *AppKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppKey.ProtoReflect.Descriptor instead.
 func (*AppKey) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{16}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *AppKey) GetKeyId() string {
@@ -1411,7 +1478,7 @@ type CreateAppKeyRequest struct {
 
 func (x *CreateAppKeyRequest) Reset() {
 	*x = CreateAppKeyRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[17]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1423,7 +1490,7 @@ func (x *CreateAppKeyRequest) String() string {
 func (*CreateAppKeyRequest) ProtoMessage() {}
 
 func (x *CreateAppKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[17]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1436,7 +1503,7 @@ func (x *CreateAppKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAppKeyRequest.ProtoReflect.Descriptor instead.
 func (*CreateAppKeyRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{17}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CreateAppKeyRequest) GetAppId() string {
@@ -1464,7 +1531,7 @@ type CreateAppKeyResponse struct {
 
 func (x *CreateAppKeyResponse) Reset() {
 	*x = CreateAppKeyResponse{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[18]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1476,7 +1543,7 @@ func (x *CreateAppKeyResponse) String() string {
 func (*CreateAppKeyResponse) ProtoMessage() {}
 
 func (x *CreateAppKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[18]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1489,7 +1556,7 @@ func (x *CreateAppKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAppKeyResponse.ProtoReflect.Descriptor instead.
 func (*CreateAppKeyResponse) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{18}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CreateAppKeyResponse) GetKey() *AppKey {
@@ -1516,7 +1583,7 @@ type RevokeAppKeyRequest struct {
 
 func (x *RevokeAppKeyRequest) Reset() {
 	*x = RevokeAppKeyRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[19]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1528,7 +1595,7 @@ func (x *RevokeAppKeyRequest) String() string {
 func (*RevokeAppKeyRequest) ProtoMessage() {}
 
 func (x *RevokeAppKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[19]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1541,7 +1608,7 @@ func (x *RevokeAppKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeAppKeyRequest.ProtoReflect.Descriptor instead.
 func (*RevokeAppKeyRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{19}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RevokeAppKeyRequest) GetAppId() string {
@@ -1566,7 +1633,7 @@ type RevokeAppKeyResponse struct {
 
 func (x *RevokeAppKeyResponse) Reset() {
 	*x = RevokeAppKeyResponse{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[20]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1578,7 +1645,7 @@ func (x *RevokeAppKeyResponse) String() string {
 func (*RevokeAppKeyResponse) ProtoMessage() {}
 
 func (x *RevokeAppKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[20]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1591,7 +1658,7 @@ func (x *RevokeAppKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeAppKeyResponse.ProtoReflect.Descriptor instead.
 func (*RevokeAppKeyResponse) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{20}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{21}
 }
 
 type GetPushRequest struct {
@@ -1603,7 +1670,7 @@ type GetPushRequest struct {
 
 func (x *GetPushRequest) Reset() {
 	*x = GetPushRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[21]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1615,7 +1682,7 @@ func (x *GetPushRequest) String() string {
 func (*GetPushRequest) ProtoMessage() {}
 
 func (x *GetPushRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[21]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1628,7 +1695,7 @@ func (x *GetPushRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPushRequest.ProtoReflect.Descriptor instead.
 func (*GetPushRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{21}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetPushRequest) GetAppId() string {
@@ -1675,7 +1742,7 @@ type PushSettings struct {
 
 func (x *PushSettings) Reset() {
 	*x = PushSettings{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[22]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1687,7 +1754,7 @@ func (x *PushSettings) String() string {
 func (*PushSettings) ProtoMessage() {}
 
 func (x *PushSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[22]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1700,7 +1767,7 @@ func (x *PushSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushSettings.ProtoReflect.Descriptor instead.
 func (*PushSettings) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{22}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *PushSettings) GetEnabled() bool {
@@ -1779,7 +1846,7 @@ type SavePushRequest struct {
 
 func (x *SavePushRequest) Reset() {
 	*x = SavePushRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[23]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1791,7 +1858,7 @@ func (x *SavePushRequest) String() string {
 func (*SavePushRequest) ProtoMessage() {}
 
 func (x *SavePushRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[23]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1804,7 +1871,7 @@ func (x *SavePushRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SavePushRequest.ProtoReflect.Descriptor instead.
 func (*SavePushRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{23}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *SavePushRequest) GetAppId() string {
@@ -1858,7 +1925,7 @@ type DeletePushRequest struct {
 
 func (x *DeletePushRequest) Reset() {
 	*x = DeletePushRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[24]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1870,7 +1937,7 @@ func (x *DeletePushRequest) String() string {
 func (*DeletePushRequest) ProtoMessage() {}
 
 func (x *DeletePushRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[24]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1883,7 +1950,7 @@ func (x *DeletePushRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePushRequest.ProtoReflect.Descriptor instead.
 func (*DeletePushRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{24}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *DeletePushRequest) GetAppId() string {
@@ -1901,7 +1968,7 @@ type DeletePushResponse struct {
 
 func (x *DeletePushResponse) Reset() {
 	*x = DeletePushResponse{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[25]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1913,7 +1980,7 @@ func (x *DeletePushResponse) String() string {
 func (*DeletePushResponse) ProtoMessage() {}
 
 func (x *DeletePushResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[25]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1926,7 +1993,7 @@ func (x *DeletePushResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePushResponse.ProtoReflect.Descriptor instead.
 func (*DeletePushResponse) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{25}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{26}
 }
 
 type GetWordListRequest struct {
@@ -1938,7 +2005,7 @@ type GetWordListRequest struct {
 
 func (x *GetWordListRequest) Reset() {
 	*x = GetWordListRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[26]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1950,7 +2017,7 @@ func (x *GetWordListRequest) String() string {
 func (*GetWordListRequest) ProtoMessage() {}
 
 func (x *GetWordListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[26]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1963,7 +2030,7 @@ func (x *GetWordListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWordListRequest.ProtoReflect.Descriptor instead.
 func (*GetWordListRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{26}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *GetWordListRequest) GetAppId() string {
@@ -1992,7 +2059,7 @@ type WordList struct {
 
 func (x *WordList) Reset() {
 	*x = WordList{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[27]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2004,7 +2071,7 @@ func (x *WordList) String() string {
 func (*WordList) ProtoMessage() {}
 
 func (x *WordList) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[27]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2017,7 +2084,7 @@ func (x *WordList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WordList.ProtoReflect.Descriptor instead.
 func (*WordList) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{27}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *WordList) GetMode() WordListMode {
@@ -2069,7 +2136,7 @@ type SaveWordListRequest struct {
 
 func (x *SaveWordListRequest) Reset() {
 	*x = SaveWordListRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[28]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2081,7 +2148,7 @@ func (x *SaveWordListRequest) String() string {
 func (*SaveWordListRequest) ProtoMessage() {}
 
 func (x *SaveWordListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[28]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2094,7 +2161,7 @@ func (x *SaveWordListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveWordListRequest.ProtoReflect.Descriptor instead.
 func (*SaveWordListRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{28}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SaveWordListRequest) GetAppId() string {
@@ -2137,7 +2204,7 @@ type Person struct {
 
 func (x *Person) Reset() {
 	*x = Person{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[29]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2149,7 +2216,7 @@ func (x *Person) String() string {
 func (*Person) ProtoMessage() {}
 
 func (x *Person) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[29]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2162,7 +2229,7 @@ func (x *Person) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Person.ProtoReflect.Descriptor instead.
 func (*Person) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{29}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Person) GetUserId() string {
@@ -2191,7 +2258,7 @@ type Count struct {
 
 func (x *Count) Reset() {
 	*x = Count{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[30]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2203,7 +2270,7 @@ func (x *Count) String() string {
 func (*Count) ProtoMessage() {}
 
 func (x *Count) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[30]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2216,7 +2283,7 @@ func (x *Count) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Count.ProtoReflect.Descriptor instead.
 func (*Count) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{30}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *Count) GetValue() int32 {
@@ -2242,7 +2309,7 @@ type GetOverviewRequest struct {
 
 func (x *GetOverviewRequest) Reset() {
 	*x = GetOverviewRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[31]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2254,7 +2321,7 @@ func (x *GetOverviewRequest) String() string {
 func (*GetOverviewRequest) ProtoMessage() {}
 
 func (x *GetOverviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[31]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2267,7 +2334,7 @@ func (x *GetOverviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOverviewRequest.ProtoReflect.Descriptor instead.
 func (*GetOverviewRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{31}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GetOverviewRequest) GetAppId() string {
@@ -2294,7 +2361,7 @@ type Overview struct {
 
 func (x *Overview) Reset() {
 	*x = Overview{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[32]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2306,7 +2373,7 @@ func (x *Overview) String() string {
 func (*Overview) ProtoMessage() {}
 
 func (x *Overview) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[32]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2319,7 +2386,7 @@ func (x *Overview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Overview.ProtoReflect.Descriptor instead.
 func (*Overview) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{32}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *Overview) GetGroups() *Count {
@@ -2363,7 +2430,7 @@ type DayCount struct {
 
 func (x *DayCount) Reset() {
 	*x = DayCount{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[33]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2375,7 +2442,7 @@ func (x *DayCount) String() string {
 func (*DayCount) ProtoMessage() {}
 
 func (x *DayCount) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[33]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2388,7 +2455,7 @@ func (x *DayCount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DayCount.ProtoReflect.Descriptor instead.
 func (*DayCount) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{33}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *DayCount) GetDay() string {
@@ -2424,7 +2491,7 @@ type ListGroupsRequest struct {
 
 func (x *ListGroupsRequest) Reset() {
 	*x = ListGroupsRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[34]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2436,7 +2503,7 @@ func (x *ListGroupsRequest) String() string {
 func (*ListGroupsRequest) ProtoMessage() {}
 
 func (x *ListGroupsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[34]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2449,7 +2516,7 @@ func (x *ListGroupsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGroupsRequest.ProtoReflect.Descriptor instead.
 func (*ListGroupsRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{34}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ListGroupsRequest) GetAppId() string {
@@ -2512,7 +2579,7 @@ type ListGroupsResponse struct {
 
 func (x *ListGroupsResponse) Reset() {
 	*x = ListGroupsResponse{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[35]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2524,7 +2591,7 @@ func (x *ListGroupsResponse) String() string {
 func (*ListGroupsResponse) ProtoMessage() {}
 
 func (x *ListGroupsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[35]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2537,7 +2604,7 @@ func (x *ListGroupsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGroupsResponse.ProtoReflect.Descriptor instead.
 func (*ListGroupsResponse) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{35}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ListGroupsResponse) GetGroups() []*Group {
@@ -2574,7 +2641,7 @@ type Group struct {
 
 func (x *Group) Reset() {
 	*x = Group{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[36]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2586,7 +2653,7 @@ func (x *Group) String() string {
 func (*Group) ProtoMessage() {}
 
 func (x *Group) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[36]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2599,7 +2666,7 @@ func (x *Group) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Group.ProtoReflect.Descriptor instead.
 func (*Group) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{36}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *Group) GetConversationId() int64 {
@@ -2675,7 +2742,7 @@ type GetGroupRequest struct {
 
 func (x *GetGroupRequest) Reset() {
 	*x = GetGroupRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[37]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2687,7 +2754,7 @@ func (x *GetGroupRequest) String() string {
 func (*GetGroupRequest) ProtoMessage() {}
 
 func (x *GetGroupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[37]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2700,7 +2767,7 @@ func (x *GetGroupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGroupRequest.ProtoReflect.Descriptor instead.
 func (*GetGroupRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{37}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *GetGroupRequest) GetAppId() string {
@@ -2735,7 +2802,7 @@ type GroupDetail struct {
 
 func (x *GroupDetail) Reset() {
 	*x = GroupDetail{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[38]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2747,7 +2814,7 @@ func (x *GroupDetail) String() string {
 func (*GroupDetail) ProtoMessage() {}
 
 func (x *GroupDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[38]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2760,7 +2827,7 @@ func (x *GroupDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GroupDetail.ProtoReflect.Descriptor instead.
 func (*GroupDetail) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{38}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *GroupDetail) GetGroup() *Group {
@@ -2811,7 +2878,7 @@ type ListGroupMembersRequest struct {
 
 func (x *ListGroupMembersRequest) Reset() {
 	*x = ListGroupMembersRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[39]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2823,7 +2890,7 @@ func (x *ListGroupMembersRequest) String() string {
 func (*ListGroupMembersRequest) ProtoMessage() {}
 
 func (x *ListGroupMembersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[39]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2836,7 +2903,7 @@ func (x *ListGroupMembersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGroupMembersRequest.ProtoReflect.Descriptor instead.
 func (*ListGroupMembersRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{39}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ListGroupMembersRequest) GetAppId() string {
@@ -2877,7 +2944,7 @@ type ListGroupMembersResponse struct {
 
 func (x *ListGroupMembersResponse) Reset() {
 	*x = ListGroupMembersResponse{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[40]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2889,7 +2956,7 @@ func (x *ListGroupMembersResponse) String() string {
 func (*ListGroupMembersResponse) ProtoMessage() {}
 
 func (x *ListGroupMembersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[40]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2902,7 +2969,7 @@ func (x *ListGroupMembersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGroupMembersResponse.ProtoReflect.Descriptor instead.
 func (*ListGroupMembersResponse) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{40}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ListGroupMembersResponse) GetMembers() []*GroupMember {
@@ -2932,7 +2999,7 @@ type GroupMember struct {
 
 func (x *GroupMember) Reset() {
 	*x = GroupMember{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[41]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2944,7 +3011,7 @@ func (x *GroupMember) String() string {
 func (*GroupMember) ProtoMessage() {}
 
 func (x *GroupMember) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[41]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2957,7 +3024,7 @@ func (x *GroupMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GroupMember.ProtoReflect.Descriptor instead.
 func (*GroupMember) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{41}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *GroupMember) GetUser() *Person {
@@ -3001,7 +3068,7 @@ type SetGroupSilenceRequest struct {
 
 func (x *SetGroupSilenceRequest) Reset() {
 	*x = SetGroupSilenceRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[42]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3013,7 +3080,7 @@ func (x *SetGroupSilenceRequest) String() string {
 func (*SetGroupSilenceRequest) ProtoMessage() {}
 
 func (x *SetGroupSilenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[42]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3026,7 +3093,7 @@ func (x *SetGroupSilenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetGroupSilenceRequest.ProtoReflect.Descriptor instead.
 func (*SetGroupSilenceRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{42}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *SetGroupSilenceRequest) GetAppId() string {
@@ -3069,7 +3136,7 @@ type DisbandGroupRequest struct {
 
 func (x *DisbandGroupRequest) Reset() {
 	*x = DisbandGroupRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[43]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3081,7 +3148,7 @@ func (x *DisbandGroupRequest) String() string {
 func (*DisbandGroupRequest) ProtoMessage() {}
 
 func (x *DisbandGroupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[43]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3094,7 +3161,7 @@ func (x *DisbandGroupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisbandGroupRequest.ProtoReflect.Descriptor instead.
 func (*DisbandGroupRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{43}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *DisbandGroupRequest) GetAppId() string {
@@ -3126,7 +3193,7 @@ type DisbandGroupResponse struct {
 
 func (x *DisbandGroupResponse) Reset() {
 	*x = DisbandGroupResponse{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[44]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3138,7 +3205,7 @@ func (x *DisbandGroupResponse) String() string {
 func (*DisbandGroupResponse) ProtoMessage() {}
 
 func (x *DisbandGroupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[44]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3151,7 +3218,7 @@ func (x *DisbandGroupResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisbandGroupResponse.ProtoReflect.Descriptor instead.
 func (*DisbandGroupResponse) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{44}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{45}
 }
 
 type SetMemberSilenceRequest struct {
@@ -3170,7 +3237,7 @@ type SetMemberSilenceRequest struct {
 
 func (x *SetMemberSilenceRequest) Reset() {
 	*x = SetMemberSilenceRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[45]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3182,7 +3249,7 @@ func (x *SetMemberSilenceRequest) String() string {
 func (*SetMemberSilenceRequest) ProtoMessage() {}
 
 func (x *SetMemberSilenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[45]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3195,7 +3262,7 @@ func (x *SetMemberSilenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMemberSilenceRequest.ProtoReflect.Descriptor instead.
 func (*SetMemberSilenceRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{45}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *SetMemberSilenceRequest) GetAppId() string {
@@ -3253,7 +3320,7 @@ type RemoveGroupMemberRequest struct {
 
 func (x *RemoveGroupMemberRequest) Reset() {
 	*x = RemoveGroupMemberRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[46]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3265,7 +3332,7 @@ func (x *RemoveGroupMemberRequest) String() string {
 func (*RemoveGroupMemberRequest) ProtoMessage() {}
 
 func (x *RemoveGroupMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[46]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3278,7 +3345,7 @@ func (x *RemoveGroupMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveGroupMemberRequest.ProtoReflect.Descriptor instead.
 func (*RemoveGroupMemberRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{46}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *RemoveGroupMemberRequest) GetAppId() string {
@@ -3317,7 +3384,7 @@ type RemoveGroupMemberResponse struct {
 
 func (x *RemoveGroupMemberResponse) Reset() {
 	*x = RemoveGroupMemberResponse{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[47]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3329,7 +3396,7 @@ func (x *RemoveGroupMemberResponse) String() string {
 func (*RemoveGroupMemberResponse) ProtoMessage() {}
 
 func (x *RemoveGroupMemberResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[47]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3342,7 +3409,7 @@ func (x *RemoveGroupMemberResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveGroupMemberResponse.ProtoReflect.Descriptor instead.
 func (*RemoveGroupMemberResponse) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{47}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{48}
 }
 
 type ListReportsRequest struct {
@@ -3368,7 +3435,7 @@ type ListReportsRequest struct {
 
 func (x *ListReportsRequest) Reset() {
 	*x = ListReportsRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[48]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3380,7 +3447,7 @@ func (x *ListReportsRequest) String() string {
 func (*ListReportsRequest) ProtoMessage() {}
 
 func (x *ListReportsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[48]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3393,7 +3460,7 @@ func (x *ListReportsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReportsRequest.ProtoReflect.Descriptor instead.
 func (*ListReportsRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{48}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ListReportsRequest) GetAppId() string {
@@ -3470,7 +3537,7 @@ type ListReportsResponse struct {
 
 func (x *ListReportsResponse) Reset() {
 	*x = ListReportsResponse{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[49]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3482,7 +3549,7 @@ func (x *ListReportsResponse) String() string {
 func (*ListReportsResponse) ProtoMessage() {}
 
 func (x *ListReportsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[49]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3495,7 +3562,7 @@ func (x *ListReportsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReportsResponse.ProtoReflect.Descriptor instead.
 func (*ListReportsResponse) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{49}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ListReportsResponse) GetReports() []*Report {
@@ -3522,7 +3589,7 @@ type GetReportRequest struct {
 
 func (x *GetReportRequest) Reset() {
 	*x = GetReportRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[50]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3534,7 +3601,7 @@ func (x *GetReportRequest) String() string {
 func (*GetReportRequest) ProtoMessage() {}
 
 func (x *GetReportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[50]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3547,7 +3614,7 @@ func (x *GetReportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReportRequest.ProtoReflect.Descriptor instead.
 func (*GetReportRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{50}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *GetReportRequest) GetAppId() string {
@@ -3599,7 +3666,7 @@ type Report struct {
 
 func (x *Report) Reset() {
 	*x = Report{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[51]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3611,7 +3678,7 @@ func (x *Report) String() string {
 func (*Report) ProtoMessage() {}
 
 func (x *Report) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[51]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3624,7 +3691,7 @@ func (x *Report) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Report.ProtoReflect.Descriptor instead.
 func (*Report) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{51}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *Report) GetReportId() int64 {
@@ -3758,7 +3825,7 @@ type ReportedUser struct {
 
 func (x *ReportedUser) Reset() {
 	*x = ReportedUser{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[52]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3770,7 +3837,7 @@ func (x *ReportedUser) String() string {
 func (*ReportedUser) ProtoMessage() {}
 
 func (x *ReportedUser) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[52]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3783,7 +3850,7 @@ func (x *ReportedUser) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportedUser.ProtoReflect.Descriptor instead.
 func (*ReportedUser) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{52}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ReportedUser) GetUser() *Person {
@@ -3810,7 +3877,7 @@ type OpenReportMessagesRequest struct {
 
 func (x *OpenReportMessagesRequest) Reset() {
 	*x = OpenReportMessagesRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[53]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3822,7 +3889,7 @@ func (x *OpenReportMessagesRequest) String() string {
 func (*OpenReportMessagesRequest) ProtoMessage() {}
 
 func (x *OpenReportMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[53]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3835,7 +3902,7 @@ func (x *OpenReportMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenReportMessagesRequest.ProtoReflect.Descriptor instead.
 func (*OpenReportMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{53}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *OpenReportMessagesRequest) GetAppId() string {
@@ -3865,7 +3932,7 @@ type OpenReportMessagesResponse struct {
 
 func (x *OpenReportMessagesResponse) Reset() {
 	*x = OpenReportMessagesResponse{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[54]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3877,7 +3944,7 @@ func (x *OpenReportMessagesResponse) String() string {
 func (*OpenReportMessagesResponse) ProtoMessage() {}
 
 func (x *OpenReportMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[54]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3890,7 +3957,7 @@ func (x *OpenReportMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenReportMessagesResponse.ProtoReflect.Descriptor instead.
 func (*OpenReportMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{54}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *OpenReportMessagesResponse) GetNote() string {
@@ -3937,7 +4004,7 @@ type ReportedMessage struct {
 
 func (x *ReportedMessage) Reset() {
 	*x = ReportedMessage{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[55]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3949,7 +4016,7 @@ func (x *ReportedMessage) String() string {
 func (*ReportedMessage) ProtoMessage() {}
 
 func (x *ReportedMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[55]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3962,7 +4029,7 @@ func (x *ReportedMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportedMessage.ProtoReflect.Descriptor instead.
 func (*ReportedMessage) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{55}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ReportedMessage) GetSeq() int64 {
@@ -4084,7 +4151,7 @@ type RecallReportedMessageRequest struct {
 
 func (x *RecallReportedMessageRequest) Reset() {
 	*x = RecallReportedMessageRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[56]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4096,7 +4163,7 @@ func (x *RecallReportedMessageRequest) String() string {
 func (*RecallReportedMessageRequest) ProtoMessage() {}
 
 func (x *RecallReportedMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[56]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4109,7 +4176,7 @@ func (x *RecallReportedMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecallReportedMessageRequest.ProtoReflect.Descriptor instead.
 func (*RecallReportedMessageRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{56}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *RecallReportedMessageRequest) GetAppId() string {
@@ -4160,7 +4227,7 @@ type SettleReportRequest struct {
 
 func (x *SettleReportRequest) Reset() {
 	*x = SettleReportRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[57]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4172,7 +4239,7 @@ func (x *SettleReportRequest) String() string {
 func (*SettleReportRequest) ProtoMessage() {}
 
 func (x *SettleReportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[57]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4185,7 +4252,7 @@ func (x *SettleReportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SettleReportRequest.ProtoReflect.Descriptor instead.
 func (*SettleReportRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{57}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *SettleReportRequest) GetAppId() string {
@@ -4247,7 +4314,7 @@ type GetUserRequest struct {
 
 func (x *GetUserRequest) Reset() {
 	*x = GetUserRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[58]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4259,7 +4326,7 @@ func (x *GetUserRequest) String() string {
 func (*GetUserRequest) ProtoMessage() {}
 
 func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[58]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4272,7 +4339,7 @@ func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserRequest.ProtoReflect.Descriptor instead.
 func (*GetUserRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{58}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *GetUserRequest) GetAppId() string {
@@ -4310,7 +4377,7 @@ type User struct {
 
 func (x *User) Reset() {
 	*x = User{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[59]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4322,7 +4389,7 @@ func (x *User) String() string {
 func (*User) ProtoMessage() {}
 
 func (x *User) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[59]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4335,7 +4402,7 @@ func (x *User) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use User.ProtoReflect.Descriptor instead.
 func (*User) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{59}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *User) GetUser() *Person {
@@ -4398,7 +4465,7 @@ type Silence struct {
 
 func (x *Silence) Reset() {
 	*x = Silence{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[60]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4410,7 +4477,7 @@ func (x *Silence) String() string {
 func (*Silence) ProtoMessage() {}
 
 func (x *Silence) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[60]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4423,7 +4490,7 @@ func (x *Silence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Silence.ProtoReflect.Descriptor instead.
 func (*Silence) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{60}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *Silence) GetConversationId() int64 {
@@ -4460,7 +4527,7 @@ type ListUserGroupsRequest struct {
 
 func (x *ListUserGroupsRequest) Reset() {
 	*x = ListUserGroupsRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[61]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4472,7 +4539,7 @@ func (x *ListUserGroupsRequest) String() string {
 func (*ListUserGroupsRequest) ProtoMessage() {}
 
 func (x *ListUserGroupsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[61]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4485,7 +4552,7 @@ func (x *ListUserGroupsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUserGroupsRequest.ProtoReflect.Descriptor instead.
 func (*ListUserGroupsRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{61}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ListUserGroupsRequest) GetAppId() string {
@@ -4526,7 +4593,7 @@ type ListUserGroupsResponse struct {
 
 func (x *ListUserGroupsResponse) Reset() {
 	*x = ListUserGroupsResponse{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[62]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4538,7 +4605,7 @@ func (x *ListUserGroupsResponse) String() string {
 func (*ListUserGroupsResponse) ProtoMessage() {}
 
 func (x *ListUserGroupsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[62]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4551,7 +4618,7 @@ func (x *ListUserGroupsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUserGroupsResponse.ProtoReflect.Descriptor instead.
 func (*ListUserGroupsResponse) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{62}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *ListUserGroupsResponse) GetGroups() []*UserGroup {
@@ -4582,7 +4649,7 @@ type UserGroup struct {
 
 func (x *UserGroup) Reset() {
 	*x = UserGroup{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[63]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4594,7 +4661,7 @@ func (x *UserGroup) String() string {
 func (*UserGroup) ProtoMessage() {}
 
 func (x *UserGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[63]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4607,7 +4674,7 @@ func (x *UserGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserGroup.ProtoReflect.Descriptor instead.
 func (*UserGroup) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{63}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *UserGroup) GetGroup() *Group {
@@ -4660,7 +4727,7 @@ type ListAuditEventsRequest struct {
 
 func (x *ListAuditEventsRequest) Reset() {
 	*x = ListAuditEventsRequest{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[64]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4672,7 +4739,7 @@ func (x *ListAuditEventsRequest) String() string {
 func (*ListAuditEventsRequest) ProtoMessage() {}
 
 func (x *ListAuditEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[64]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4685,7 +4752,7 @@ func (x *ListAuditEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListAuditEventsRequest) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{64}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *ListAuditEventsRequest) GetPageSize() int32 {
@@ -4761,7 +4828,7 @@ type ListAuditEventsResponse struct {
 
 func (x *ListAuditEventsResponse) Reset() {
 	*x = ListAuditEventsResponse{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[65]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4773,7 +4840,7 @@ func (x *ListAuditEventsResponse) String() string {
 func (*ListAuditEventsResponse) ProtoMessage() {}
 
 func (x *ListAuditEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[65]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4786,7 +4853,7 @@ func (x *ListAuditEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListAuditEventsResponse) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{65}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *ListAuditEventsResponse) GetEvents() []*AuditEvent {
@@ -4832,7 +4899,7 @@ type AuditEvent struct {
 
 func (x *AuditEvent) Reset() {
 	*x = AuditEvent{}
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[66]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4844,7 +4911,7 @@ func (x *AuditEvent) String() string {
 func (*AuditEvent) ProtoMessage() {}
 
 func (x *AuditEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_lark_admin_v1_admin_proto_msgTypes[66]
+	mi := &file_lark_admin_v1_admin_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4857,7 +4924,7 @@ func (x *AuditEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditEvent.ProtoReflect.Descriptor instead.
 func (*AuditEvent) Descriptor() ([]byte, []int) {
-	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{66}
+	return file_lark_admin_v1_admin_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *AuditEvent) GetId() string {
@@ -4962,7 +5029,7 @@ const file_lark_admin_v1_admin_proto_rawDesc = "" +
 	"\vcreate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\"\xfb\x05\n" +
+	"updateTime\"\xb7\x06\n" +
 	"\bAppRules\x128\n" +
 	"\x18restricted_direct_access\x18\x01 \x01(\bR\x16restrictedDirectAccess\x120\n" +
 	"\x14direct_read_receipts\x18\x02 \x01(\bR\x12directReadReceipts\x12.\n" +
@@ -4979,7 +5046,13 @@ const file_lark_admin_v1_admin_proto_rawDesc = "" +
 	"\x0freports_enabled\x18\f \x01(\bR\x0ereportsEnabled\x12!\n" +
 	"\freport_kinds\x18\r \x03(\tR\vreportKinds\x12A\n" +
 	"\x1dreport_copy_retention_seconds\x18\x0e \x01(\x03R\x1areportCopyRetentionSeconds\x12#\n" +
-	"\rhide_previews\x18\x0f \x01(\bR\fhidePreviews\"j\n" +
+	"\rhide_previews\x18\x0f \x01(\bR\fhidePreviews\x12:\n" +
+	"\vgroup_rates\x18\x10 \x01(\v2\x19.lark.admin.v1.GroupRatesR\n" +
+	"groupRates\"<\n" +
+	"\n" +
+	"GroupRates\x12\x18\n" +
+	"\acreated\x18\x01 \x01(\x05R\acreated\x12\x14\n" +
+	"\x05added\x18\x02 \x01(\x05R\x05added\"j\n" +
 	"\rReactionRules\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12 \n" +
 	"\fmax_per_user\x18\x02 \x01(\x05R\n" +
@@ -5387,7 +5460,7 @@ func file_lark_admin_v1_admin_proto_rawDescGZIP() []byte {
 }
 
 var file_lark_admin_v1_admin_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_lark_admin_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 73)
+var file_lark_admin_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 74)
 var file_lark_admin_v1_admin_proto_goTypes = []any{
 	(GroupAdditions)(0),                  // 0: lark.admin.v1.GroupAdditions
 	(WordListMode)(0),                    // 1: lark.admin.v1.WordListMode
@@ -5401,224 +5474,226 @@ var file_lark_admin_v1_admin_proto_goTypes = []any{
 	(*App)(nil),                          // 9: lark.admin.v1.App
 	(*AppSettings)(nil),                  // 10: lark.admin.v1.AppSettings
 	(*AppRules)(nil),                     // 11: lark.admin.v1.AppRules
-	(*ReactionRules)(nil),                // 12: lark.admin.v1.ReactionRules
-	(*GetAppRequest)(nil),                // 13: lark.admin.v1.GetAppRequest
-	(*CreateAppRequest)(nil),             // 14: lark.admin.v1.CreateAppRequest
-	(*UpdateAppRequest)(nil),             // 15: lark.admin.v1.UpdateAppRequest
-	(*SetWardKeyRequest)(nil),            // 16: lark.admin.v1.SetWardKeyRequest
-	(*DeleteAppRequest)(nil),             // 17: lark.admin.v1.DeleteAppRequest
-	(*DeleteAppResponse)(nil),            // 18: lark.admin.v1.DeleteAppResponse
-	(*ListAppKeysRequest)(nil),           // 19: lark.admin.v1.ListAppKeysRequest
-	(*ListAppKeysResponse)(nil),          // 20: lark.admin.v1.ListAppKeysResponse
-	(*AppKey)(nil),                       // 21: lark.admin.v1.AppKey
-	(*CreateAppKeyRequest)(nil),          // 22: lark.admin.v1.CreateAppKeyRequest
-	(*CreateAppKeyResponse)(nil),         // 23: lark.admin.v1.CreateAppKeyResponse
-	(*RevokeAppKeyRequest)(nil),          // 24: lark.admin.v1.RevokeAppKeyRequest
-	(*RevokeAppKeyResponse)(nil),         // 25: lark.admin.v1.RevokeAppKeyResponse
-	(*GetPushRequest)(nil),               // 26: lark.admin.v1.GetPushRequest
-	(*PushSettings)(nil),                 // 27: lark.admin.v1.PushSettings
-	(*SavePushRequest)(nil),              // 28: lark.admin.v1.SavePushRequest
-	(*DeletePushRequest)(nil),            // 29: lark.admin.v1.DeletePushRequest
-	(*DeletePushResponse)(nil),           // 30: lark.admin.v1.DeletePushResponse
-	(*GetWordListRequest)(nil),           // 31: lark.admin.v1.GetWordListRequest
-	(*WordList)(nil),                     // 32: lark.admin.v1.WordList
-	(*SaveWordListRequest)(nil),          // 33: lark.admin.v1.SaveWordListRequest
-	(*Person)(nil),                       // 34: lark.admin.v1.Person
-	(*Count)(nil),                        // 35: lark.admin.v1.Count
-	(*GetOverviewRequest)(nil),           // 36: lark.admin.v1.GetOverviewRequest
-	(*Overview)(nil),                     // 37: lark.admin.v1.Overview
-	(*DayCount)(nil),                     // 38: lark.admin.v1.DayCount
-	(*ListGroupsRequest)(nil),            // 39: lark.admin.v1.ListGroupsRequest
-	(*ListGroupsResponse)(nil),           // 40: lark.admin.v1.ListGroupsResponse
-	(*Group)(nil),                        // 41: lark.admin.v1.Group
-	(*GetGroupRequest)(nil),              // 42: lark.admin.v1.GetGroupRequest
-	(*GroupDetail)(nil),                  // 43: lark.admin.v1.GroupDetail
-	(*ListGroupMembersRequest)(nil),      // 44: lark.admin.v1.ListGroupMembersRequest
-	(*ListGroupMembersResponse)(nil),     // 45: lark.admin.v1.ListGroupMembersResponse
-	(*GroupMember)(nil),                  // 46: lark.admin.v1.GroupMember
-	(*SetGroupSilenceRequest)(nil),       // 47: lark.admin.v1.SetGroupSilenceRequest
-	(*DisbandGroupRequest)(nil),          // 48: lark.admin.v1.DisbandGroupRequest
-	(*DisbandGroupResponse)(nil),         // 49: lark.admin.v1.DisbandGroupResponse
-	(*SetMemberSilenceRequest)(nil),      // 50: lark.admin.v1.SetMemberSilenceRequest
-	(*RemoveGroupMemberRequest)(nil),     // 51: lark.admin.v1.RemoveGroupMemberRequest
-	(*RemoveGroupMemberResponse)(nil),    // 52: lark.admin.v1.RemoveGroupMemberResponse
-	(*ListReportsRequest)(nil),           // 53: lark.admin.v1.ListReportsRequest
-	(*ListReportsResponse)(nil),          // 54: lark.admin.v1.ListReportsResponse
-	(*GetReportRequest)(nil),             // 55: lark.admin.v1.GetReportRequest
-	(*Report)(nil),                       // 56: lark.admin.v1.Report
-	(*ReportedUser)(nil),                 // 57: lark.admin.v1.ReportedUser
-	(*OpenReportMessagesRequest)(nil),    // 58: lark.admin.v1.OpenReportMessagesRequest
-	(*OpenReportMessagesResponse)(nil),   // 59: lark.admin.v1.OpenReportMessagesResponse
-	(*ReportedMessage)(nil),              // 60: lark.admin.v1.ReportedMessage
-	(*RecallReportedMessageRequest)(nil), // 61: lark.admin.v1.RecallReportedMessageRequest
-	(*SettleReportRequest)(nil),          // 62: lark.admin.v1.SettleReportRequest
-	(*GetUserRequest)(nil),               // 63: lark.admin.v1.GetUserRequest
-	(*User)(nil),                         // 64: lark.admin.v1.User
-	(*Silence)(nil),                      // 65: lark.admin.v1.Silence
-	(*ListUserGroupsRequest)(nil),        // 66: lark.admin.v1.ListUserGroupsRequest
-	(*ListUserGroupsResponse)(nil),       // 67: lark.admin.v1.ListUserGroupsResponse
-	(*UserGroup)(nil),                    // 68: lark.admin.v1.UserGroup
-	(*ListAuditEventsRequest)(nil),       // 69: lark.admin.v1.ListAuditEventsRequest
-	(*ListAuditEventsResponse)(nil),      // 70: lark.admin.v1.ListAuditEventsResponse
-	(*AuditEvent)(nil),                   // 71: lark.admin.v1.AuditEvent
-	nil,                                  // 72: lark.admin.v1.PushSettings.SettingsEntry
-	nil,                                  // 73: lark.admin.v1.PushSettings.SecretHintsEntry
-	nil,                                  // 74: lark.admin.v1.SavePushRequest.SettingsEntry
-	nil,                                  // 75: lark.admin.v1.SavePushRequest.SecretsEntry
-	nil,                                  // 76: lark.admin.v1.GroupDetail.AttributesEntry
-	nil,                                  // 77: lark.admin.v1.AuditEvent.AttributesEntry
-	(*timestamppb.Timestamp)(nil),        // 78: google.protobuf.Timestamp
-	(v1.Role)(0),                         // 79: lark.chat.v1.Role
-	(v1.ConversationType)(0),             // 80: lark.chat.v1.ConversationType
-	(v1.MessageKind)(0),                  // 81: lark.chat.v1.MessageKind
-	(*v1.Attachment)(nil),                // 82: lark.chat.v1.Attachment
-	(*v1.Custom)(nil),                    // 83: lark.chat.v1.Custom
+	(*GroupRates)(nil),                   // 12: lark.admin.v1.GroupRates
+	(*ReactionRules)(nil),                // 13: lark.admin.v1.ReactionRules
+	(*GetAppRequest)(nil),                // 14: lark.admin.v1.GetAppRequest
+	(*CreateAppRequest)(nil),             // 15: lark.admin.v1.CreateAppRequest
+	(*UpdateAppRequest)(nil),             // 16: lark.admin.v1.UpdateAppRequest
+	(*SetWardKeyRequest)(nil),            // 17: lark.admin.v1.SetWardKeyRequest
+	(*DeleteAppRequest)(nil),             // 18: lark.admin.v1.DeleteAppRequest
+	(*DeleteAppResponse)(nil),            // 19: lark.admin.v1.DeleteAppResponse
+	(*ListAppKeysRequest)(nil),           // 20: lark.admin.v1.ListAppKeysRequest
+	(*ListAppKeysResponse)(nil),          // 21: lark.admin.v1.ListAppKeysResponse
+	(*AppKey)(nil),                       // 22: lark.admin.v1.AppKey
+	(*CreateAppKeyRequest)(nil),          // 23: lark.admin.v1.CreateAppKeyRequest
+	(*CreateAppKeyResponse)(nil),         // 24: lark.admin.v1.CreateAppKeyResponse
+	(*RevokeAppKeyRequest)(nil),          // 25: lark.admin.v1.RevokeAppKeyRequest
+	(*RevokeAppKeyResponse)(nil),         // 26: lark.admin.v1.RevokeAppKeyResponse
+	(*GetPushRequest)(nil),               // 27: lark.admin.v1.GetPushRequest
+	(*PushSettings)(nil),                 // 28: lark.admin.v1.PushSettings
+	(*SavePushRequest)(nil),              // 29: lark.admin.v1.SavePushRequest
+	(*DeletePushRequest)(nil),            // 30: lark.admin.v1.DeletePushRequest
+	(*DeletePushResponse)(nil),           // 31: lark.admin.v1.DeletePushResponse
+	(*GetWordListRequest)(nil),           // 32: lark.admin.v1.GetWordListRequest
+	(*WordList)(nil),                     // 33: lark.admin.v1.WordList
+	(*SaveWordListRequest)(nil),          // 34: lark.admin.v1.SaveWordListRequest
+	(*Person)(nil),                       // 35: lark.admin.v1.Person
+	(*Count)(nil),                        // 36: lark.admin.v1.Count
+	(*GetOverviewRequest)(nil),           // 37: lark.admin.v1.GetOverviewRequest
+	(*Overview)(nil),                     // 38: lark.admin.v1.Overview
+	(*DayCount)(nil),                     // 39: lark.admin.v1.DayCount
+	(*ListGroupsRequest)(nil),            // 40: lark.admin.v1.ListGroupsRequest
+	(*ListGroupsResponse)(nil),           // 41: lark.admin.v1.ListGroupsResponse
+	(*Group)(nil),                        // 42: lark.admin.v1.Group
+	(*GetGroupRequest)(nil),              // 43: lark.admin.v1.GetGroupRequest
+	(*GroupDetail)(nil),                  // 44: lark.admin.v1.GroupDetail
+	(*ListGroupMembersRequest)(nil),      // 45: lark.admin.v1.ListGroupMembersRequest
+	(*ListGroupMembersResponse)(nil),     // 46: lark.admin.v1.ListGroupMembersResponse
+	(*GroupMember)(nil),                  // 47: lark.admin.v1.GroupMember
+	(*SetGroupSilenceRequest)(nil),       // 48: lark.admin.v1.SetGroupSilenceRequest
+	(*DisbandGroupRequest)(nil),          // 49: lark.admin.v1.DisbandGroupRequest
+	(*DisbandGroupResponse)(nil),         // 50: lark.admin.v1.DisbandGroupResponse
+	(*SetMemberSilenceRequest)(nil),      // 51: lark.admin.v1.SetMemberSilenceRequest
+	(*RemoveGroupMemberRequest)(nil),     // 52: lark.admin.v1.RemoveGroupMemberRequest
+	(*RemoveGroupMemberResponse)(nil),    // 53: lark.admin.v1.RemoveGroupMemberResponse
+	(*ListReportsRequest)(nil),           // 54: lark.admin.v1.ListReportsRequest
+	(*ListReportsResponse)(nil),          // 55: lark.admin.v1.ListReportsResponse
+	(*GetReportRequest)(nil),             // 56: lark.admin.v1.GetReportRequest
+	(*Report)(nil),                       // 57: lark.admin.v1.Report
+	(*ReportedUser)(nil),                 // 58: lark.admin.v1.ReportedUser
+	(*OpenReportMessagesRequest)(nil),    // 59: lark.admin.v1.OpenReportMessagesRequest
+	(*OpenReportMessagesResponse)(nil),   // 60: lark.admin.v1.OpenReportMessagesResponse
+	(*ReportedMessage)(nil),              // 61: lark.admin.v1.ReportedMessage
+	(*RecallReportedMessageRequest)(nil), // 62: lark.admin.v1.RecallReportedMessageRequest
+	(*SettleReportRequest)(nil),          // 63: lark.admin.v1.SettleReportRequest
+	(*GetUserRequest)(nil),               // 64: lark.admin.v1.GetUserRequest
+	(*User)(nil),                         // 65: lark.admin.v1.User
+	(*Silence)(nil),                      // 66: lark.admin.v1.Silence
+	(*ListUserGroupsRequest)(nil),        // 67: lark.admin.v1.ListUserGroupsRequest
+	(*ListUserGroupsResponse)(nil),       // 68: lark.admin.v1.ListUserGroupsResponse
+	(*UserGroup)(nil),                    // 69: lark.admin.v1.UserGroup
+	(*ListAuditEventsRequest)(nil),       // 70: lark.admin.v1.ListAuditEventsRequest
+	(*ListAuditEventsResponse)(nil),      // 71: lark.admin.v1.ListAuditEventsResponse
+	(*AuditEvent)(nil),                   // 72: lark.admin.v1.AuditEvent
+	nil,                                  // 73: lark.admin.v1.PushSettings.SettingsEntry
+	nil,                                  // 74: lark.admin.v1.PushSettings.SecretHintsEntry
+	nil,                                  // 75: lark.admin.v1.SavePushRequest.SettingsEntry
+	nil,                                  // 76: lark.admin.v1.SavePushRequest.SecretsEntry
+	nil,                                  // 77: lark.admin.v1.GroupDetail.AttributesEntry
+	nil,                                  // 78: lark.admin.v1.AuditEvent.AttributesEntry
+	(*timestamppb.Timestamp)(nil),        // 79: google.protobuf.Timestamp
+	(v1.Role)(0),                         // 80: lark.chat.v1.Role
+	(v1.ConversationType)(0),             // 81: lark.chat.v1.ConversationType
+	(v1.MessageKind)(0),                  // 82: lark.chat.v1.MessageKind
+	(*v1.Attachment)(nil),                // 83: lark.chat.v1.Attachment
+	(*v1.Custom)(nil),                    // 84: lark.chat.v1.Custom
 }
 var file_lark_admin_v1_admin_proto_depIdxs = []int32{
 	9,   // 0: lark.admin.v1.ListAppsResponse.apps:type_name -> lark.admin.v1.App
 	9,   // 1: lark.admin.v1.AppSettings.app:type_name -> lark.admin.v1.App
 	11,  // 2: lark.admin.v1.AppSettings.rules:type_name -> lark.admin.v1.AppRules
-	78,  // 3: lark.admin.v1.AppSettings.create_time:type_name -> google.protobuf.Timestamp
-	78,  // 4: lark.admin.v1.AppSettings.update_time:type_name -> google.protobuf.Timestamp
+	79,  // 3: lark.admin.v1.AppSettings.create_time:type_name -> google.protobuf.Timestamp
+	79,  // 4: lark.admin.v1.AppSettings.update_time:type_name -> google.protobuf.Timestamp
 	0,   // 5: lark.admin.v1.AppRules.group_additions:type_name -> lark.admin.v1.GroupAdditions
-	12,  // 6: lark.admin.v1.AppRules.reactions:type_name -> lark.admin.v1.ReactionRules
-	11,  // 7: lark.admin.v1.UpdateAppRequest.rules:type_name -> lark.admin.v1.AppRules
-	21,  // 8: lark.admin.v1.ListAppKeysResponse.keys:type_name -> lark.admin.v1.AppKey
-	78,  // 9: lark.admin.v1.AppKey.create_time:type_name -> google.protobuf.Timestamp
-	21,  // 10: lark.admin.v1.CreateAppKeyResponse.key:type_name -> lark.admin.v1.AppKey
-	72,  // 11: lark.admin.v1.PushSettings.settings:type_name -> lark.admin.v1.PushSettings.SettingsEntry
-	73,  // 12: lark.admin.v1.PushSettings.secret_hints:type_name -> lark.admin.v1.PushSettings.SecretHintsEntry
-	78,  // 13: lark.admin.v1.PushSettings.update_time:type_name -> google.protobuf.Timestamp
-	74,  // 14: lark.admin.v1.SavePushRequest.settings:type_name -> lark.admin.v1.SavePushRequest.SettingsEntry
-	75,  // 15: lark.admin.v1.SavePushRequest.secrets:type_name -> lark.admin.v1.SavePushRequest.SecretsEntry
-	1,   // 16: lark.admin.v1.WordList.mode:type_name -> lark.admin.v1.WordListMode
-	78,  // 17: lark.admin.v1.WordList.update_time:type_name -> google.protobuf.Timestamp
-	1,   // 18: lark.admin.v1.SaveWordListRequest.mode:type_name -> lark.admin.v1.WordListMode
-	35,  // 19: lark.admin.v1.Overview.groups:type_name -> lark.admin.v1.Count
-	35,  // 20: lark.admin.v1.Overview.open_reports:type_name -> lark.admin.v1.Count
-	38,  // 21: lark.admin.v1.Overview.messages:type_name -> lark.admin.v1.DayCount
-	78,  // 22: lark.admin.v1.Overview.messages_counted_until:type_name -> google.protobuf.Timestamp
-	2,   // 23: lark.admin.v1.ListGroupsRequest.state:type_name -> lark.admin.v1.GroupState
-	41,  // 24: lark.admin.v1.ListGroupsResponse.groups:type_name -> lark.admin.v1.Group
-	34,  // 25: lark.admin.v1.Group.owner:type_name -> lark.admin.v1.Person
-	2,   // 26: lark.admin.v1.Group.state:type_name -> lark.admin.v1.GroupState
-	78,  // 27: lark.admin.v1.Group.create_time:type_name -> google.protobuf.Timestamp
-	78,  // 28: lark.admin.v1.Group.update_time:type_name -> google.protobuf.Timestamp
-	41,  // 29: lark.admin.v1.GroupDetail.group:type_name -> lark.admin.v1.Group
-	76,  // 30: lark.admin.v1.GroupDetail.attributes:type_name -> lark.admin.v1.GroupDetail.AttributesEntry
-	35,  // 31: lark.admin.v1.GroupDetail.open_reports:type_name -> lark.admin.v1.Count
-	46,  // 32: lark.admin.v1.ListGroupMembersResponse.members:type_name -> lark.admin.v1.GroupMember
-	34,  // 33: lark.admin.v1.GroupMember.user:type_name -> lark.admin.v1.Person
-	79,  // 34: lark.admin.v1.GroupMember.role:type_name -> lark.chat.v1.Role
-	78,  // 35: lark.admin.v1.GroupMember.join_time:type_name -> google.protobuf.Timestamp
-	78,  // 36: lark.admin.v1.GroupMember.silence_until:type_name -> google.protobuf.Timestamp
-	78,  // 37: lark.admin.v1.SetMemberSilenceRequest.until:type_name -> google.protobuf.Timestamp
-	3,   // 38: lark.admin.v1.ListReportsRequest.state:type_name -> lark.admin.v1.ReportState
-	4,   // 39: lark.admin.v1.ListReportsRequest.order:type_name -> lark.admin.v1.ReportOrder
-	56,  // 40: lark.admin.v1.ListReportsResponse.reports:type_name -> lark.admin.v1.Report
-	80,  // 41: lark.admin.v1.Report.conversation_type:type_name -> lark.chat.v1.ConversationType
-	34,  // 42: lark.admin.v1.Report.reporter:type_name -> lark.admin.v1.Person
-	57,  // 43: lark.admin.v1.Report.reported_users:type_name -> lark.admin.v1.ReportedUser
-	3,   // 44: lark.admin.v1.Report.state:type_name -> lark.admin.v1.ReportState
-	78,  // 45: lark.admin.v1.Report.create_time:type_name -> google.protobuf.Timestamp
-	78,  // 46: lark.admin.v1.Report.settle_time:type_name -> google.protobuf.Timestamp
-	78,  // 47: lark.admin.v1.Report.messages_expire_time:type_name -> google.protobuf.Timestamp
-	34,  // 48: lark.admin.v1.ReportedUser.user:type_name -> lark.admin.v1.Person
-	78,  // 49: lark.admin.v1.ReportedUser.silence_until:type_name -> google.protobuf.Timestamp
-	60,  // 50: lark.admin.v1.OpenReportMessagesResponse.messages:type_name -> lark.admin.v1.ReportedMessage
-	34,  // 51: lark.admin.v1.ReportedMessage.sender:type_name -> lark.admin.v1.Person
-	81,  // 52: lark.admin.v1.ReportedMessage.kind:type_name -> lark.chat.v1.MessageKind
-	82,  // 53: lark.admin.v1.ReportedMessage.attachment:type_name -> lark.chat.v1.Attachment
-	78,  // 54: lark.admin.v1.ReportedMessage.url_expire_time:type_name -> google.protobuf.Timestamp
-	83,  // 55: lark.admin.v1.ReportedMessage.custom:type_name -> lark.chat.v1.Custom
-	78,  // 56: lark.admin.v1.ReportedMessage.create_time:type_name -> google.protobuf.Timestamp
-	78,  // 57: lark.admin.v1.ReportedMessage.edit_time:type_name -> google.protobuf.Timestamp
-	78,  // 58: lark.admin.v1.SettleReportRequest.silence_until:type_name -> google.protobuf.Timestamp
-	34,  // 59: lark.admin.v1.User.user:type_name -> lark.admin.v1.Person
-	35,  // 60: lark.admin.v1.User.groups:type_name -> lark.admin.v1.Count
-	35,  // 61: lark.admin.v1.User.direct_conversations:type_name -> lark.admin.v1.Count
-	65,  // 62: lark.admin.v1.User.silences:type_name -> lark.admin.v1.Silence
-	35,  // 63: lark.admin.v1.User.reports_against:type_name -> lark.admin.v1.Count
-	35,  // 64: lark.admin.v1.User.open_reports_against:type_name -> lark.admin.v1.Count
-	35,  // 65: lark.admin.v1.User.reports_made:type_name -> lark.admin.v1.Count
-	78,  // 66: lark.admin.v1.Silence.until:type_name -> google.protobuf.Timestamp
-	68,  // 67: lark.admin.v1.ListUserGroupsResponse.groups:type_name -> lark.admin.v1.UserGroup
-	41,  // 68: lark.admin.v1.UserGroup.group:type_name -> lark.admin.v1.Group
-	79,  // 69: lark.admin.v1.UserGroup.role:type_name -> lark.chat.v1.Role
-	78,  // 70: lark.admin.v1.UserGroup.join_time:type_name -> google.protobuf.Timestamp
-	78,  // 71: lark.admin.v1.UserGroup.silence_until:type_name -> google.protobuf.Timestamp
-	78,  // 72: lark.admin.v1.ListAuditEventsRequest.since:type_name -> google.protobuf.Timestamp
-	78,  // 73: lark.admin.v1.ListAuditEventsRequest.until:type_name -> google.protobuf.Timestamp
-	71,  // 74: lark.admin.v1.ListAuditEventsResponse.events:type_name -> lark.admin.v1.AuditEvent
-	78,  // 75: lark.admin.v1.AuditEvent.time:type_name -> google.protobuf.Timestamp
-	77,  // 76: lark.admin.v1.AuditEvent.attributes:type_name -> lark.admin.v1.AuditEvent.AttributesEntry
-	5,   // 77: lark.admin.v1.AdminService.GetOperator:input_type -> lark.admin.v1.GetOperatorRequest
-	7,   // 78: lark.admin.v1.AdminService.ListApps:input_type -> lark.admin.v1.ListAppsRequest
-	13,  // 79: lark.admin.v1.AdminService.GetApp:input_type -> lark.admin.v1.GetAppRequest
-	14,  // 80: lark.admin.v1.AdminService.CreateApp:input_type -> lark.admin.v1.CreateAppRequest
-	15,  // 81: lark.admin.v1.AdminService.UpdateApp:input_type -> lark.admin.v1.UpdateAppRequest
-	16,  // 82: lark.admin.v1.AdminService.SetWardKey:input_type -> lark.admin.v1.SetWardKeyRequest
-	17,  // 83: lark.admin.v1.AdminService.DeleteApp:input_type -> lark.admin.v1.DeleteAppRequest
-	19,  // 84: lark.admin.v1.AdminService.ListAppKeys:input_type -> lark.admin.v1.ListAppKeysRequest
-	22,  // 85: lark.admin.v1.AdminService.CreateAppKey:input_type -> lark.admin.v1.CreateAppKeyRequest
-	24,  // 86: lark.admin.v1.AdminService.RevokeAppKey:input_type -> lark.admin.v1.RevokeAppKeyRequest
-	26,  // 87: lark.admin.v1.AdminService.GetPush:input_type -> lark.admin.v1.GetPushRequest
-	28,  // 88: lark.admin.v1.AdminService.SavePush:input_type -> lark.admin.v1.SavePushRequest
-	29,  // 89: lark.admin.v1.AdminService.DeletePush:input_type -> lark.admin.v1.DeletePushRequest
-	31,  // 90: lark.admin.v1.AdminService.GetWordList:input_type -> lark.admin.v1.GetWordListRequest
-	33,  // 91: lark.admin.v1.AdminService.SaveWordList:input_type -> lark.admin.v1.SaveWordListRequest
-	36,  // 92: lark.admin.v1.AdminService.GetOverview:input_type -> lark.admin.v1.GetOverviewRequest
-	39,  // 93: lark.admin.v1.AdminService.ListGroups:input_type -> lark.admin.v1.ListGroupsRequest
-	42,  // 94: lark.admin.v1.AdminService.GetGroup:input_type -> lark.admin.v1.GetGroupRequest
-	44,  // 95: lark.admin.v1.AdminService.ListGroupMembers:input_type -> lark.admin.v1.ListGroupMembersRequest
-	47,  // 96: lark.admin.v1.AdminService.SetGroupSilence:input_type -> lark.admin.v1.SetGroupSilenceRequest
-	48,  // 97: lark.admin.v1.AdminService.DisbandGroup:input_type -> lark.admin.v1.DisbandGroupRequest
-	50,  // 98: lark.admin.v1.AdminService.SetMemberSilence:input_type -> lark.admin.v1.SetMemberSilenceRequest
-	51,  // 99: lark.admin.v1.AdminService.RemoveGroupMember:input_type -> lark.admin.v1.RemoveGroupMemberRequest
-	53,  // 100: lark.admin.v1.AdminService.ListReports:input_type -> lark.admin.v1.ListReportsRequest
-	55,  // 101: lark.admin.v1.AdminService.GetReport:input_type -> lark.admin.v1.GetReportRequest
-	58,  // 102: lark.admin.v1.AdminService.OpenReportMessages:input_type -> lark.admin.v1.OpenReportMessagesRequest
-	61,  // 103: lark.admin.v1.AdminService.RecallReportedMessage:input_type -> lark.admin.v1.RecallReportedMessageRequest
-	62,  // 104: lark.admin.v1.AdminService.SettleReport:input_type -> lark.admin.v1.SettleReportRequest
-	63,  // 105: lark.admin.v1.AdminService.GetUser:input_type -> lark.admin.v1.GetUserRequest
-	66,  // 106: lark.admin.v1.AdminService.ListUserGroups:input_type -> lark.admin.v1.ListUserGroupsRequest
-	69,  // 107: lark.admin.v1.AdminService.ListAuditEvents:input_type -> lark.admin.v1.ListAuditEventsRequest
-	6,   // 108: lark.admin.v1.AdminService.GetOperator:output_type -> lark.admin.v1.Operator
-	8,   // 109: lark.admin.v1.AdminService.ListApps:output_type -> lark.admin.v1.ListAppsResponse
-	10,  // 110: lark.admin.v1.AdminService.GetApp:output_type -> lark.admin.v1.AppSettings
-	10,  // 111: lark.admin.v1.AdminService.CreateApp:output_type -> lark.admin.v1.AppSettings
-	10,  // 112: lark.admin.v1.AdminService.UpdateApp:output_type -> lark.admin.v1.AppSettings
-	10,  // 113: lark.admin.v1.AdminService.SetWardKey:output_type -> lark.admin.v1.AppSettings
-	18,  // 114: lark.admin.v1.AdminService.DeleteApp:output_type -> lark.admin.v1.DeleteAppResponse
-	20,  // 115: lark.admin.v1.AdminService.ListAppKeys:output_type -> lark.admin.v1.ListAppKeysResponse
-	23,  // 116: lark.admin.v1.AdminService.CreateAppKey:output_type -> lark.admin.v1.CreateAppKeyResponse
-	25,  // 117: lark.admin.v1.AdminService.RevokeAppKey:output_type -> lark.admin.v1.RevokeAppKeyResponse
-	27,  // 118: lark.admin.v1.AdminService.GetPush:output_type -> lark.admin.v1.PushSettings
-	27,  // 119: lark.admin.v1.AdminService.SavePush:output_type -> lark.admin.v1.PushSettings
-	30,  // 120: lark.admin.v1.AdminService.DeletePush:output_type -> lark.admin.v1.DeletePushResponse
-	32,  // 121: lark.admin.v1.AdminService.GetWordList:output_type -> lark.admin.v1.WordList
-	32,  // 122: lark.admin.v1.AdminService.SaveWordList:output_type -> lark.admin.v1.WordList
-	37,  // 123: lark.admin.v1.AdminService.GetOverview:output_type -> lark.admin.v1.Overview
-	40,  // 124: lark.admin.v1.AdminService.ListGroups:output_type -> lark.admin.v1.ListGroupsResponse
-	43,  // 125: lark.admin.v1.AdminService.GetGroup:output_type -> lark.admin.v1.GroupDetail
-	45,  // 126: lark.admin.v1.AdminService.ListGroupMembers:output_type -> lark.admin.v1.ListGroupMembersResponse
-	43,  // 127: lark.admin.v1.AdminService.SetGroupSilence:output_type -> lark.admin.v1.GroupDetail
-	49,  // 128: lark.admin.v1.AdminService.DisbandGroup:output_type -> lark.admin.v1.DisbandGroupResponse
-	46,  // 129: lark.admin.v1.AdminService.SetMemberSilence:output_type -> lark.admin.v1.GroupMember
-	52,  // 130: lark.admin.v1.AdminService.RemoveGroupMember:output_type -> lark.admin.v1.RemoveGroupMemberResponse
-	54,  // 131: lark.admin.v1.AdminService.ListReports:output_type -> lark.admin.v1.ListReportsResponse
-	56,  // 132: lark.admin.v1.AdminService.GetReport:output_type -> lark.admin.v1.Report
-	59,  // 133: lark.admin.v1.AdminService.OpenReportMessages:output_type -> lark.admin.v1.OpenReportMessagesResponse
-	56,  // 134: lark.admin.v1.AdminService.RecallReportedMessage:output_type -> lark.admin.v1.Report
-	56,  // 135: lark.admin.v1.AdminService.SettleReport:output_type -> lark.admin.v1.Report
-	64,  // 136: lark.admin.v1.AdminService.GetUser:output_type -> lark.admin.v1.User
-	67,  // 137: lark.admin.v1.AdminService.ListUserGroups:output_type -> lark.admin.v1.ListUserGroupsResponse
-	70,  // 138: lark.admin.v1.AdminService.ListAuditEvents:output_type -> lark.admin.v1.ListAuditEventsResponse
-	108, // [108:139] is the sub-list for method output_type
-	77,  // [77:108] is the sub-list for method input_type
-	77,  // [77:77] is the sub-list for extension type_name
-	77,  // [77:77] is the sub-list for extension extendee
-	0,   // [0:77] is the sub-list for field type_name
+	13,  // 6: lark.admin.v1.AppRules.reactions:type_name -> lark.admin.v1.ReactionRules
+	12,  // 7: lark.admin.v1.AppRules.group_rates:type_name -> lark.admin.v1.GroupRates
+	11,  // 8: lark.admin.v1.UpdateAppRequest.rules:type_name -> lark.admin.v1.AppRules
+	22,  // 9: lark.admin.v1.ListAppKeysResponse.keys:type_name -> lark.admin.v1.AppKey
+	79,  // 10: lark.admin.v1.AppKey.create_time:type_name -> google.protobuf.Timestamp
+	22,  // 11: lark.admin.v1.CreateAppKeyResponse.key:type_name -> lark.admin.v1.AppKey
+	73,  // 12: lark.admin.v1.PushSettings.settings:type_name -> lark.admin.v1.PushSettings.SettingsEntry
+	74,  // 13: lark.admin.v1.PushSettings.secret_hints:type_name -> lark.admin.v1.PushSettings.SecretHintsEntry
+	79,  // 14: lark.admin.v1.PushSettings.update_time:type_name -> google.protobuf.Timestamp
+	75,  // 15: lark.admin.v1.SavePushRequest.settings:type_name -> lark.admin.v1.SavePushRequest.SettingsEntry
+	76,  // 16: lark.admin.v1.SavePushRequest.secrets:type_name -> lark.admin.v1.SavePushRequest.SecretsEntry
+	1,   // 17: lark.admin.v1.WordList.mode:type_name -> lark.admin.v1.WordListMode
+	79,  // 18: lark.admin.v1.WordList.update_time:type_name -> google.protobuf.Timestamp
+	1,   // 19: lark.admin.v1.SaveWordListRequest.mode:type_name -> lark.admin.v1.WordListMode
+	36,  // 20: lark.admin.v1.Overview.groups:type_name -> lark.admin.v1.Count
+	36,  // 21: lark.admin.v1.Overview.open_reports:type_name -> lark.admin.v1.Count
+	39,  // 22: lark.admin.v1.Overview.messages:type_name -> lark.admin.v1.DayCount
+	79,  // 23: lark.admin.v1.Overview.messages_counted_until:type_name -> google.protobuf.Timestamp
+	2,   // 24: lark.admin.v1.ListGroupsRequest.state:type_name -> lark.admin.v1.GroupState
+	42,  // 25: lark.admin.v1.ListGroupsResponse.groups:type_name -> lark.admin.v1.Group
+	35,  // 26: lark.admin.v1.Group.owner:type_name -> lark.admin.v1.Person
+	2,   // 27: lark.admin.v1.Group.state:type_name -> lark.admin.v1.GroupState
+	79,  // 28: lark.admin.v1.Group.create_time:type_name -> google.protobuf.Timestamp
+	79,  // 29: lark.admin.v1.Group.update_time:type_name -> google.protobuf.Timestamp
+	42,  // 30: lark.admin.v1.GroupDetail.group:type_name -> lark.admin.v1.Group
+	77,  // 31: lark.admin.v1.GroupDetail.attributes:type_name -> lark.admin.v1.GroupDetail.AttributesEntry
+	36,  // 32: lark.admin.v1.GroupDetail.open_reports:type_name -> lark.admin.v1.Count
+	47,  // 33: lark.admin.v1.ListGroupMembersResponse.members:type_name -> lark.admin.v1.GroupMember
+	35,  // 34: lark.admin.v1.GroupMember.user:type_name -> lark.admin.v1.Person
+	80,  // 35: lark.admin.v1.GroupMember.role:type_name -> lark.chat.v1.Role
+	79,  // 36: lark.admin.v1.GroupMember.join_time:type_name -> google.protobuf.Timestamp
+	79,  // 37: lark.admin.v1.GroupMember.silence_until:type_name -> google.protobuf.Timestamp
+	79,  // 38: lark.admin.v1.SetMemberSilenceRequest.until:type_name -> google.protobuf.Timestamp
+	3,   // 39: lark.admin.v1.ListReportsRequest.state:type_name -> lark.admin.v1.ReportState
+	4,   // 40: lark.admin.v1.ListReportsRequest.order:type_name -> lark.admin.v1.ReportOrder
+	57,  // 41: lark.admin.v1.ListReportsResponse.reports:type_name -> lark.admin.v1.Report
+	81,  // 42: lark.admin.v1.Report.conversation_type:type_name -> lark.chat.v1.ConversationType
+	35,  // 43: lark.admin.v1.Report.reporter:type_name -> lark.admin.v1.Person
+	58,  // 44: lark.admin.v1.Report.reported_users:type_name -> lark.admin.v1.ReportedUser
+	3,   // 45: lark.admin.v1.Report.state:type_name -> lark.admin.v1.ReportState
+	79,  // 46: lark.admin.v1.Report.create_time:type_name -> google.protobuf.Timestamp
+	79,  // 47: lark.admin.v1.Report.settle_time:type_name -> google.protobuf.Timestamp
+	79,  // 48: lark.admin.v1.Report.messages_expire_time:type_name -> google.protobuf.Timestamp
+	35,  // 49: lark.admin.v1.ReportedUser.user:type_name -> lark.admin.v1.Person
+	79,  // 50: lark.admin.v1.ReportedUser.silence_until:type_name -> google.protobuf.Timestamp
+	61,  // 51: lark.admin.v1.OpenReportMessagesResponse.messages:type_name -> lark.admin.v1.ReportedMessage
+	35,  // 52: lark.admin.v1.ReportedMessage.sender:type_name -> lark.admin.v1.Person
+	82,  // 53: lark.admin.v1.ReportedMessage.kind:type_name -> lark.chat.v1.MessageKind
+	83,  // 54: lark.admin.v1.ReportedMessage.attachment:type_name -> lark.chat.v1.Attachment
+	79,  // 55: lark.admin.v1.ReportedMessage.url_expire_time:type_name -> google.protobuf.Timestamp
+	84,  // 56: lark.admin.v1.ReportedMessage.custom:type_name -> lark.chat.v1.Custom
+	79,  // 57: lark.admin.v1.ReportedMessage.create_time:type_name -> google.protobuf.Timestamp
+	79,  // 58: lark.admin.v1.ReportedMessage.edit_time:type_name -> google.protobuf.Timestamp
+	79,  // 59: lark.admin.v1.SettleReportRequest.silence_until:type_name -> google.protobuf.Timestamp
+	35,  // 60: lark.admin.v1.User.user:type_name -> lark.admin.v1.Person
+	36,  // 61: lark.admin.v1.User.groups:type_name -> lark.admin.v1.Count
+	36,  // 62: lark.admin.v1.User.direct_conversations:type_name -> lark.admin.v1.Count
+	66,  // 63: lark.admin.v1.User.silences:type_name -> lark.admin.v1.Silence
+	36,  // 64: lark.admin.v1.User.reports_against:type_name -> lark.admin.v1.Count
+	36,  // 65: lark.admin.v1.User.open_reports_against:type_name -> lark.admin.v1.Count
+	36,  // 66: lark.admin.v1.User.reports_made:type_name -> lark.admin.v1.Count
+	79,  // 67: lark.admin.v1.Silence.until:type_name -> google.protobuf.Timestamp
+	69,  // 68: lark.admin.v1.ListUserGroupsResponse.groups:type_name -> lark.admin.v1.UserGroup
+	42,  // 69: lark.admin.v1.UserGroup.group:type_name -> lark.admin.v1.Group
+	80,  // 70: lark.admin.v1.UserGroup.role:type_name -> lark.chat.v1.Role
+	79,  // 71: lark.admin.v1.UserGroup.join_time:type_name -> google.protobuf.Timestamp
+	79,  // 72: lark.admin.v1.UserGroup.silence_until:type_name -> google.protobuf.Timestamp
+	79,  // 73: lark.admin.v1.ListAuditEventsRequest.since:type_name -> google.protobuf.Timestamp
+	79,  // 74: lark.admin.v1.ListAuditEventsRequest.until:type_name -> google.protobuf.Timestamp
+	72,  // 75: lark.admin.v1.ListAuditEventsResponse.events:type_name -> lark.admin.v1.AuditEvent
+	79,  // 76: lark.admin.v1.AuditEvent.time:type_name -> google.protobuf.Timestamp
+	78,  // 77: lark.admin.v1.AuditEvent.attributes:type_name -> lark.admin.v1.AuditEvent.AttributesEntry
+	5,   // 78: lark.admin.v1.AdminService.GetOperator:input_type -> lark.admin.v1.GetOperatorRequest
+	7,   // 79: lark.admin.v1.AdminService.ListApps:input_type -> lark.admin.v1.ListAppsRequest
+	14,  // 80: lark.admin.v1.AdminService.GetApp:input_type -> lark.admin.v1.GetAppRequest
+	15,  // 81: lark.admin.v1.AdminService.CreateApp:input_type -> lark.admin.v1.CreateAppRequest
+	16,  // 82: lark.admin.v1.AdminService.UpdateApp:input_type -> lark.admin.v1.UpdateAppRequest
+	17,  // 83: lark.admin.v1.AdminService.SetWardKey:input_type -> lark.admin.v1.SetWardKeyRequest
+	18,  // 84: lark.admin.v1.AdminService.DeleteApp:input_type -> lark.admin.v1.DeleteAppRequest
+	20,  // 85: lark.admin.v1.AdminService.ListAppKeys:input_type -> lark.admin.v1.ListAppKeysRequest
+	23,  // 86: lark.admin.v1.AdminService.CreateAppKey:input_type -> lark.admin.v1.CreateAppKeyRequest
+	25,  // 87: lark.admin.v1.AdminService.RevokeAppKey:input_type -> lark.admin.v1.RevokeAppKeyRequest
+	27,  // 88: lark.admin.v1.AdminService.GetPush:input_type -> lark.admin.v1.GetPushRequest
+	29,  // 89: lark.admin.v1.AdminService.SavePush:input_type -> lark.admin.v1.SavePushRequest
+	30,  // 90: lark.admin.v1.AdminService.DeletePush:input_type -> lark.admin.v1.DeletePushRequest
+	32,  // 91: lark.admin.v1.AdminService.GetWordList:input_type -> lark.admin.v1.GetWordListRequest
+	34,  // 92: lark.admin.v1.AdminService.SaveWordList:input_type -> lark.admin.v1.SaveWordListRequest
+	37,  // 93: lark.admin.v1.AdminService.GetOverview:input_type -> lark.admin.v1.GetOverviewRequest
+	40,  // 94: lark.admin.v1.AdminService.ListGroups:input_type -> lark.admin.v1.ListGroupsRequest
+	43,  // 95: lark.admin.v1.AdminService.GetGroup:input_type -> lark.admin.v1.GetGroupRequest
+	45,  // 96: lark.admin.v1.AdminService.ListGroupMembers:input_type -> lark.admin.v1.ListGroupMembersRequest
+	48,  // 97: lark.admin.v1.AdminService.SetGroupSilence:input_type -> lark.admin.v1.SetGroupSilenceRequest
+	49,  // 98: lark.admin.v1.AdminService.DisbandGroup:input_type -> lark.admin.v1.DisbandGroupRequest
+	51,  // 99: lark.admin.v1.AdminService.SetMemberSilence:input_type -> lark.admin.v1.SetMemberSilenceRequest
+	52,  // 100: lark.admin.v1.AdminService.RemoveGroupMember:input_type -> lark.admin.v1.RemoveGroupMemberRequest
+	54,  // 101: lark.admin.v1.AdminService.ListReports:input_type -> lark.admin.v1.ListReportsRequest
+	56,  // 102: lark.admin.v1.AdminService.GetReport:input_type -> lark.admin.v1.GetReportRequest
+	59,  // 103: lark.admin.v1.AdminService.OpenReportMessages:input_type -> lark.admin.v1.OpenReportMessagesRequest
+	62,  // 104: lark.admin.v1.AdminService.RecallReportedMessage:input_type -> lark.admin.v1.RecallReportedMessageRequest
+	63,  // 105: lark.admin.v1.AdminService.SettleReport:input_type -> lark.admin.v1.SettleReportRequest
+	64,  // 106: lark.admin.v1.AdminService.GetUser:input_type -> lark.admin.v1.GetUserRequest
+	67,  // 107: lark.admin.v1.AdminService.ListUserGroups:input_type -> lark.admin.v1.ListUserGroupsRequest
+	70,  // 108: lark.admin.v1.AdminService.ListAuditEvents:input_type -> lark.admin.v1.ListAuditEventsRequest
+	6,   // 109: lark.admin.v1.AdminService.GetOperator:output_type -> lark.admin.v1.Operator
+	8,   // 110: lark.admin.v1.AdminService.ListApps:output_type -> lark.admin.v1.ListAppsResponse
+	10,  // 111: lark.admin.v1.AdminService.GetApp:output_type -> lark.admin.v1.AppSettings
+	10,  // 112: lark.admin.v1.AdminService.CreateApp:output_type -> lark.admin.v1.AppSettings
+	10,  // 113: lark.admin.v1.AdminService.UpdateApp:output_type -> lark.admin.v1.AppSettings
+	10,  // 114: lark.admin.v1.AdminService.SetWardKey:output_type -> lark.admin.v1.AppSettings
+	19,  // 115: lark.admin.v1.AdminService.DeleteApp:output_type -> lark.admin.v1.DeleteAppResponse
+	21,  // 116: lark.admin.v1.AdminService.ListAppKeys:output_type -> lark.admin.v1.ListAppKeysResponse
+	24,  // 117: lark.admin.v1.AdminService.CreateAppKey:output_type -> lark.admin.v1.CreateAppKeyResponse
+	26,  // 118: lark.admin.v1.AdminService.RevokeAppKey:output_type -> lark.admin.v1.RevokeAppKeyResponse
+	28,  // 119: lark.admin.v1.AdminService.GetPush:output_type -> lark.admin.v1.PushSettings
+	28,  // 120: lark.admin.v1.AdminService.SavePush:output_type -> lark.admin.v1.PushSettings
+	31,  // 121: lark.admin.v1.AdminService.DeletePush:output_type -> lark.admin.v1.DeletePushResponse
+	33,  // 122: lark.admin.v1.AdminService.GetWordList:output_type -> lark.admin.v1.WordList
+	33,  // 123: lark.admin.v1.AdminService.SaveWordList:output_type -> lark.admin.v1.WordList
+	38,  // 124: lark.admin.v1.AdminService.GetOverview:output_type -> lark.admin.v1.Overview
+	41,  // 125: lark.admin.v1.AdminService.ListGroups:output_type -> lark.admin.v1.ListGroupsResponse
+	44,  // 126: lark.admin.v1.AdminService.GetGroup:output_type -> lark.admin.v1.GroupDetail
+	46,  // 127: lark.admin.v1.AdminService.ListGroupMembers:output_type -> lark.admin.v1.ListGroupMembersResponse
+	44,  // 128: lark.admin.v1.AdminService.SetGroupSilence:output_type -> lark.admin.v1.GroupDetail
+	50,  // 129: lark.admin.v1.AdminService.DisbandGroup:output_type -> lark.admin.v1.DisbandGroupResponse
+	47,  // 130: lark.admin.v1.AdminService.SetMemberSilence:output_type -> lark.admin.v1.GroupMember
+	53,  // 131: lark.admin.v1.AdminService.RemoveGroupMember:output_type -> lark.admin.v1.RemoveGroupMemberResponse
+	55,  // 132: lark.admin.v1.AdminService.ListReports:output_type -> lark.admin.v1.ListReportsResponse
+	57,  // 133: lark.admin.v1.AdminService.GetReport:output_type -> lark.admin.v1.Report
+	60,  // 134: lark.admin.v1.AdminService.OpenReportMessages:output_type -> lark.admin.v1.OpenReportMessagesResponse
+	57,  // 135: lark.admin.v1.AdminService.RecallReportedMessage:output_type -> lark.admin.v1.Report
+	57,  // 136: lark.admin.v1.AdminService.SettleReport:output_type -> lark.admin.v1.Report
+	65,  // 137: lark.admin.v1.AdminService.GetUser:output_type -> lark.admin.v1.User
+	68,  // 138: lark.admin.v1.AdminService.ListUserGroups:output_type -> lark.admin.v1.ListUserGroupsResponse
+	71,  // 139: lark.admin.v1.AdminService.ListAuditEvents:output_type -> lark.admin.v1.ListAuditEventsResponse
+	109, // [109:140] is the sub-list for method output_type
+	78,  // [78:109] is the sub-list for method input_type
+	78,  // [78:78] is the sub-list for extension type_name
+	78,  // [78:78] is the sub-list for extension extendee
+	0,   // [0:78] is the sub-list for field type_name
 }
 
 func init() { file_lark_admin_v1_admin_proto_init() }
@@ -5632,7 +5707,7 @@ func file_lark_admin_v1_admin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lark_admin_v1_admin_proto_rawDesc), len(file_lark_admin_v1_admin_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   73,
+			NumMessages:   74,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
