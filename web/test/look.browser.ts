@@ -2,8 +2,8 @@
  * Builds the console and opens it on the made-up data of look/, under the
  * policy it is served with: every page in both languages and schemes, at three
  * widths, through axe; its other states; what is said and kept to itself about
- * messages; how reports are settled and groups changed; and a walk by the
- * keyboard.
+ * messages; how reports are settled and groups changed; how the settings of
+ * apps are, and what is sent; and a walk by the keyboard.
  *
  *   pnpm exec playwright install chromium && pnpm test:browser
  */
@@ -22,10 +22,13 @@ const axe = await readFile(createRequire(import.meta.url).resolve("axe-core/axe.
 const shop = "01a2a202-8d43-7a49-bd6d-8588e016ad4d";
 const notes = "01a2a202-8d51-76f5-a2d8-edf9261bb394";
 const reader = "01a2a202-8db2-72e1-b280-002527dc3780";
+const lab = "01a2a202-8d65-7045-88f4-0e773daed076";
+const harbor = "01a2a202-8d60-7a76-a67e-cdc8c056fd12";
+const spare = "01a2a202-8d6a-7c18-9be1-52d07f6a3c90";
 const at = `apps/${shop}`;
 // The pages of a report and a group are named by what they are of, as the mock
 // gives them their IDs.
-const pages = ["", at, `apps/${notes}`, `${at}/reports`, `${at}/reports?state=upheld`, `${at}/reports?state=all&reported=${reader}`, "report spam", "report harassment", "settled", `${at}/reports/1`, `${at}/groups`, `${at}/groups?state=silenced`, "group 闲置", "group 深夜", `${at}/users/${reader}`, `${at}/users/nobody`, "audit", "audit?action=report.open", "nowhere"];
+const pages = ["", at, `apps/${notes}`, `${at}/reports`, `${at}/reports?state=upheld`, `${at}/reports?state=all&reported=${reader}`, "report spam", "report harassment", "settled", `${at}/reports/1`, `${at}/groups`, `${at}/groups?state=silenced`, "group 闲置", "group 深夜", `${at}/users/${reader}`, `${at}/users/nobody`, `${at}/settings`, `${at}/settings/words`, `${at}/settings/push`, `apps/${notes}/settings`, `apps/${notes}/settings/push`, `apps/${harbor}`, `apps/${lab}/settings`, "apps/none/settings", "audit", "audit?action=report.open", "nowhere"];
 const looks = [
   { locale: "en-US", colorScheme: "light", viewport: { width: 1440, height: 900 } },
   { locale: "zh-CN", colorScheme: "light", viewport: { width: 1024, height: 768 } },
@@ -115,9 +118,10 @@ for (const look of looks) {
         await opened.close();
       });
     }
-    for (const state of ["empty", "error", "slow", "denied", "viewer", "calm", "counting"]) {
+    for (const state of ["empty", "error", "slow", "denied", "viewer", "calm", "counting", "broken", "fresh"]) {
       test(`when the API is ${state}`, async () => {
-        const some = state === "denied" ? [at] : ["empty", "calm", "counting"].includes(state) ? [at, `${at}/reports`] : [at, `${at}/reports`, "report spam", "group 闲置", `${at}/users/${reader}`, "audit"];
+        const settings = [`${at}/settings`, `${at}/settings/words`, `${at}/settings/push`];
+        const some = state === "denied" ? [at] : state === "fresh" ? [""] : state === "broken" ? settings : ["empty", "calm", "counting"].includes(state) ? [at, `${at}/reports`] : [at, `${at}/reports`, "report spam", "group 闲置", `${at}/users/${reader}`, "audit", ...settings];
         for (const where of some) {
           const opened = await open(where, look, state);
           if (state !== "slow") await opened.page.waitForLoadState("networkidle");
@@ -328,6 +332,411 @@ describe("what an admin does", () => {
   });
 });
 
+// What the settings of an app send, one test after the other: they change what
+// the mock answers.
+describe("the settings of an app", () => {
+  const settings = `${at}/settings`;
+  const row = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+  // sent is the body of the save that act brings about.
+  async function sent(page: Page, act: () => Promise<unknown>, method = "PUT") {
+    const [request] = await Promise.all([page.waitForRequest((r) => r.method() === method), act()]);
+    return request.postDataJSON();
+  }
+  const saves = (page: Page) => {
+    const out: string[] = [];
+    page.on("request", (r) => r.method() !== "GET" && r.url().includes("/v1/admin/") && out.push(`${r.method()} ${r.url()}`));
+    return out;
+  };
+  const kept = async (path = "") => (await fetch(`${base}/v1/admin/${at}${path}`)).json();
+  const pick = async (page: Page, label: string | RegExp, option: string) => {
+    await page.getByRole("combobox", { name: label }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+
+  test("are read without the role, and nothing is offered", async () => {
+    for (const state of ["viewer", "admin"]) {
+      for (const where of [settings, `${settings}/words`, `${settings}/push`]) {
+        const { page, close } = await open(where, {}, state);
+        await page.getByText("To change them you need another role").waitFor();
+        await page.waitForLoadState("networkidle");
+        const main = page.locator("main");
+        assert.equal(await main.getByRole("button", { name: /save|turn|set|replace|remove|revoke|new key|delete|load|choose/i }).count(), 0, where);
+        assert.equal(await main.getByRole("switch").or(main.getByRole("combobox")).or(main.getByRole("checkbox")).count(), 0, where);
+        if (where === settings) await row(page, "Messages").getByText("15 minutes").waitFor();
+        await close();
+      }
+    }
+  });
+
+  test("are open to someone with that role alone", async () => {
+    const { page, close } = await open(settings, {}, "settings");
+    await row(page, "Status").getByRole("button", { name: "Turn off" }).waitFor();
+    await page.goto(`${base}/#/${address("report spam")}`);
+    await page.getByText("Only administrators can open reported messages").waitFor();
+    await close();
+  });
+
+  test("a group is saved by itself, with all that lark has besides", async () => {
+    const before = await kept();
+    const { page, close } = await open(settings);
+    // What is typed elsewhere stays, and is not sent.
+    await page.getByLabel("Members of a group at most").fill("500");
+    const messages = row(page, "Messages");
+    await messages.getByLabel("Senders can recall a message for", { exact: true }).fill("0");
+    await messages.getByRole("button", { name: "Save" }).click();
+    await messages.getByText("Give a whole number from 1 on").waitFor();
+    assert.deepEqual(await audit(page), []);
+    await pick(page, "Senders can recall a message for: unit", "Always");
+    await messages.getByRole("switch", { name: "Mention only people" }).click();
+    const body = await sent(page, () => messages.getByRole("button", { name: "Save" }).click());
+    assert.deepEqual(body, { revision: before.revision, enabled: true, rules: { ...before.rules, recallWindowSeconds: "0", strictMentions: true } });
+    await messages.getByRole("button", { name: "Save" }).waitFor({ state: "detached" });
+    assert.equal(await page.getByLabel("Members of a group at most").inputValue(), "500");
+    await pick(page, "New groups per person in 10 minutes: limit", "No limit");
+    const next = await sent(page, () => row(page, "Groups").getByRole("button", { name: "Save" }).click());
+    assert.deepEqual([next.rules.maxGroupMembers, next.rules.groupRates, next.rules.strictMentions], [500, { created: 0, added: 200 }, true]);
+    await close();
+  });
+
+  test("a rule that shuts people out or deletes something is confirmed", async () => {
+    const { page, close } = await open(settings);
+    const calls = saves(page);
+    const dialog = page.getByRole("alertdialog");
+    const direct = row(page, "Direct messages");
+    await direct.getByRole("switch", { name: "Only pairs" }).click();
+    await direct.getByRole("button", { name: "Save" }).click();
+    await dialog.getByText("cannot write to each other, also where they already talk").waitFor();
+    assert.deepEqual(await audit(page), []);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await direct.getByRole("button", { name: "Discard" }).click();
+    const reports = row(page, "Reports");
+    await reports.getByLabel("Keep copies of reported messages for", { exact: true }).fill("30");
+    await reports.getByRole("button", { name: "Save" }).click();
+    await dialog.getByText("settled longer than 30 days ago are deleted now").waitFor();
+    assert.deepEqual(calls, []);
+    const body = await sent(page, () => dialog.getByRole("button", { name: "Shorten and delete" }).click());
+    assert.equal(body.rules.reportCopyRetentionSeconds, "2592000");
+    // Longer, and other kinds, delete nothing.
+    await dialog.waitFor({ state: "hidden" });
+    await reports.getByLabel("Keep copies of reported messages for", { exact: true }).fill("90");
+    await reports.getByRole("button", { name: "× hate" }).click();
+    await reports.getByLabel("Kinds of report").fill("Off topic,");
+    await reports.getByRole("button", { name: "Save" }).click();
+    await reports.getByText('"Off topic" does not work').waitFor();
+    await reports.getByRole("button", { name: "× Off topic" }).click();
+    const longer = await sent(page, () => reports.getByRole("button", { name: "Save" }).click());
+    assert.deepEqual([longer.rules.reportCopyRetentionSeconds, longer.rules.reportKinds.includes("hate")], ["7776000", false]);
+    await close();
+  });
+
+  test("reactions and previews are changed", async () => {
+    const { page, close } = await open(settings);
+    await page.getByLabel("Emoji per person on a message at most").fill("5");
+    const one = await sent(page, () => row(page, "Reactions").getByRole("button", { name: "Save" }).click());
+    assert.deepEqual(one.rules.reactions, { enabled: true, maxPerUser: 5, maxEmojis: 50 });
+    await page.getByRole("switch", { name: "Hide names and texts" }).click();
+    const two = await sent(page, () => row(page, "Notification previews").getByRole("button", { name: "Save" }).click());
+    assert.deepEqual([two.rules.hidePreviews, two.rules.reactions.maxPerUser], [true, 5]);
+    await close();
+  });
+
+  test("somebody who was faster is not written over, and what was typed stays until the newest is loaded", async () => {
+    const { page, close } = await open(settings, {}, "raced");
+    const groups = row(page, "Groups");
+    await page.getByLabel("Members of a group at most").fill("77");
+    await groups.getByRole("button", { name: "Save" }).click();
+    await groups.getByText("Somebody changed these settings").waitFor();
+    assert.equal(await page.getByLabel("Members of a group at most").inputValue(), "77");
+    assert.deepEqual(await audit(page), []);
+    await groups.getByRole("button", { name: "Load the newest" }).click();
+    await page.waitForFunction(() => ![...document.querySelectorAll("input")].some((i) => i.value === "77"));
+    await page.getByLabel("Members of a group at most").fill("78");
+    const now = await kept();
+    const body = await sent(page, () => groups.getByRole("button", { name: "Save" }).click());
+    assert.deepEqual([body.revision, body.rules.maxGroupMembers], [now.revision, 78]);
+    await groups.getByRole("button", { name: "Save" }).waitFor({ state: "detached" });
+    await close();
+  });
+
+  test("nobody leaves what they typed without being asked", async () => {
+    const { page, close } = await open(settings);
+    await page.getByLabel("Members of a group at most").fill("9");
+    await page.getByRole("link", { name: "Edit the word list" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await dialog.getByText("Leave without saving?").waitFor();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    assert.equal(await page.getByLabel("Members of a group at most").inputValue(), "9");
+    await page.getByRole("link", { name: "Edit the word list" }).click();
+    await dialog.getByRole("button", { name: "Leave" }).click();
+    await page.getByRole("heading", { level: 1, name: "Word list" }).waitFor();
+    await close();
+  });
+
+  test("an app is turned off once that is confirmed, and on again", async () => {
+    const { page, close } = await open(settings);
+    await row(page, "Status").getByRole("button", { name: "Turn off" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await dialog.getByText("can no longer read or write messages").waitFor();
+    assert.deepEqual(await audit(page), []);
+    const off = await sent(page, () => dialog.getByRole("button", { name: "Turn off" }).click());
+    assert.equal(off.enabled, false);
+    assert.equal(off.rules.reportsEnabled, true);
+    await row(page, "Status").getByRole("button", { name: "Turn on" }).waitFor();
+    await page.getByRole("link", { name: "Overview" }).click();
+    await page.getByText("This app is turned off.").waitFor();
+    await page.getByRole("link", { name: "Go to its settings" }).click();
+    assert.equal((await sent(page, () => row(page, "Status").getByRole("button", { name: "Turn on" }).click())).enabled, true);
+    await row(page, "Status").getByRole("button", { name: "Turn off" }).waitFor();
+    await close();
+  });
+
+  test("rules that cannot be read are saved again, from those of a new app and with a warning", async () => {
+    const { page, close } = await open(`apps/${lab}/settings`);
+    await page.getByText("Nobody can use the app until they are saved again").waitFor();
+    assert.equal(await row(page, "Key at ward").getByRole("button").count(), 0);
+    // The first thing to set is the time that copies are kept.
+    await page.getByLabel("Keep copies of reported messages for", { exact: true }).fill("400");
+    await row(page, "Reports").getByRole("button", { name: "Save" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await dialog.getByText("settled longer than 400 days ago are deleted for good").waitFor();
+    const body = await sent(page, () => dialog.getByRole("button", { name: "Save" }).click());
+    assert.deepEqual([body.enabled, body.rules.maxGroupMembers, body.rules.groupAdditions, body.rules.reportCopyRetentionSeconds], [true, 1000, "GROUP_ADDITIONS_MEMBERS", "34560000"]);
+    await page.getByText("Nobody can use the app until they are saved again").waitFor({ state: "detached" });
+    await close();
+  });
+
+  test("a key is shown once, kept nowhere, and revoked once that is confirmed", async () => {
+    const { page, close } = await open(settings);
+    const keys = row(page, "Keys for backends");
+    await keys.getByRole("button", { name: "New key" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Create" }).click();
+    await dialog.getByText("Fill this in.").waitFor();
+    await dialog.getByLabel("Name").fill("night-shift");
+    assert.deepEqual(await sent(page, () => dialog.getByRole("button", { name: "Create" }).click(), "POST"), { name: "night-shift" });
+    await page.getByText("lark_look_").waitFor();
+    assert.deepEqual(await audit(page), []);
+    await page.getByRole("button", { name: "I've saved it" }).click();
+    await page.getByText("lark_look_").waitFor({ state: "detached" });
+    const stored = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]));
+    assert.ok(!stored.includes("lark_look_"));
+    await keys.getByRole("button", { name: "Revoke night-shift" }).click();
+    await page.getByRole("alertdialog").getByText("can no longer call lark").waitFor();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Revoke" }).click();
+    await keys.getByText("night-shift").waitFor({ state: "detached" });
+    await close();
+  });
+
+  test("the key at ward says what one that only reads cannot do, and is not taken from another app", async () => {
+    const { page, close } = await open(settings);
+    const ward = row(page, "Key at ward");
+    await ward.getByRole("button", { name: "Replace" }).click();
+    const dialog = page.getByRole("dialog");
+    const field = dialog.getByLabel("Secret key");
+    assert.deepEqual([await field.getAttribute("type"), await field.getAttribute("autocomplete")], ["password", "new-password"]);
+    await field.fill("rk_of_another_other");
+    await dialog.getByText("lark cannot tell ward which devices are gone, and goes on trying").waitFor();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await dialog.getByText("ward says that this is not a secret key of this app.").waitFor();
+    assert.deepEqual(await audit(page), []);
+    await field.fill("sk_abcdefghijklmnop7777");
+    assert.deepEqual(await sent(page, () => dialog.getByRole("button", { name: "Save" }).click(), "POST"), { key: "sk_abcdefghijklmnop7777" });
+    await ward.getByText("••••7777").waitFor();
+    await ward.getByRole("button", { name: "Remove" }).click();
+    await page.getByRole("alertdialog").getByText("Nobody in the app gets push notifications any more").waitFor();
+    assert.deepEqual(await sent(page, () => page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click(), "POST"), { key: "" });
+    await ward.getByText("Not set").waitFor();
+    await page.goto(`${base}/#/${settings}/push`);
+    await page.getByText("Nobody gets notifications yet.").waitFor();
+    await close();
+  });
+
+  test("the word list leads to the line that is wrong, lark's word for it too", async () => {
+    const before = await kept("/wordList");
+    const { page, close } = await open(`${settings}/words`);
+    const box = page.getByLabel("Words", { exact: true });
+    await page.getByText("9 words, 1 exception").waitFor();
+    await box.fill(`${before.words}[open\nlast`);
+    await page.getByText("starts with [ and has no ]").waitFor();
+    await page.getByRole("button", { name: /^Go to line/ }).click();
+    assert.equal(await box.evaluate((e: HTMLTextAreaElement) => e.value.slice(e.selectionStart, e.selectionEnd)), "[open");
+    // Of a word of signs alone lark says which, and not where.
+    await box.fill("one\n...\ntwo");
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText("Line 2 has only signs").waitFor();
+    assert.deepEqual(await audit(page), []);
+    await box.fill("");
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText("Without a word there is nothing to check").waitFor();
+    await box.fill("one\ntwo");
+    await pick(page, "When a text has one of the words", "Refuse the text");
+    const body = await sent(page, () => page.getByRole("button", { name: "Save" }).click());
+    assert.deepEqual(body, { revision: before.revision, mode: "WORD_LIST_MODE_REJECT", words: "one\ntwo" });
+    await page.getByRole("button", { name: "Save" }).waitFor({ state: "detached" });
+    await page.getByText("2 words").waitFor();
+    await close();
+  });
+
+  test("the word list stays usable at 1 MiB, from a file, and takes no more", async () => {
+    const { page, close } = await open(`${settings}/words`);
+    const box = page.getByLabel("Words", { exact: true });
+    let words = "";
+    for (let i = 0; words.length < 1_048_000; i++) words += `word${i.toString(36)}\n`;
+    const n = words.split("\n").length - 1;
+    const file = (text: string) => page.locator("input[type=file]").setInputFiles({ name: "words.txt", mimeType: "text/plain", buffer: Buffer.from(text) });
+    await file(words);
+    await page.getByText(`${n.toLocaleString("en-US")} words`).waitFor();
+    await box.evaluate((e: HTMLTextAreaElement) => { e.focus(); e.setSelectionRange(5, 5); });
+    const start = Date.now();
+    for (const key of "typing") await page.keyboard.press(key);
+    assert.ok(Date.now() - start < 6000, `six keys took ${Date.now() - start} ms`);
+    const body = await sent(page, () => page.getByRole("button", { name: "Save" }).click());
+    assert.equal(body.words, `word0typing${words.slice(5)}`);
+    await page.getByRole("button", { name: "Save" }).waitFor({ state: "detached" });
+    await file("x".repeat(1_048_577));
+    await page.getByText("This file is too large").waitFor();
+    await box.fill(`${"一".repeat(99)}\n`.repeat(3600));
+    await page.getByText("and 1 MB is the most").waitFor();
+    await close();
+  });
+
+  test("the word list of somebody who was faster is loaded on demand, and emptying it is confirmed", async () => {
+    const { page, close } = await open(`${settings}/words`, {}, "raced");
+    const box = page.getByLabel("Words", { exact: true });
+    await box.fill("mine");
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText("Somebody changed these settings").waitFor();
+    assert.equal(await box.inputValue(), "mine");
+    await page.getByRole("button", { name: "Load the newest" }).click();
+    await page.waitForFunction(() => document.querySelector("textarea")!.value.endsWith("代写\n"));
+    await box.fill("");
+    await pick(page, "When a text has one of the words", "Do not check");
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("alertdialog").getByText("nothing is checked any more").waitFor();
+    const body = await sent(page, () => page.getByRole("alertdialog").getByRole("button", { name: "Remove all" }).click());
+    assert.deepEqual([body.mode, body.words], ["WORD_LIST_MODE_OFF", ""]);
+    await close();
+  });
+
+  const p8 = "-----BEGIN PRIVATE KEY-----\nMIGTlook\n-----END PRIVATE KEY-----\n";
+  const account = JSON.stringify({ type: "service_account", project_id: "look", client_email: "push@look.test", private_key: "look" });
+
+  test("push keeps its keys, unless they would go to another server or their service is removed", async () => {
+    const before = await kept("/push");
+    const { page, close } = await open(`${settings}/push`);
+    const apple = row(page, "Apple");
+    await apple.getByLabel("Bundle ID").fill("com.example.new");
+    const body = await sent(page, () => page.getByRole("button", { name: "Save" }).click());
+    assert.deepEqual(body, { revision: before.revision, enabled: true, settings: { ...before.settings, "apns.topic": "com.example.new" }, secrets: {}, keepSecrets: ["apns.key", "fcm.credentials"] });
+    await page.getByRole("button", { name: "Save" }).waitFor({ state: "detached" });
+    await apple.getByText("More settings").click();
+    await apple.getByLabel("Another server").fill("https://10.0.0.1");
+    await apple.getByText("The server changed. Enter this again.").waitFor();
+    assert.deepEqual(await audit(page), []);
+    await apple.locator("input[type=file]").setInputFiles({ name: "AuthKey.p8", mimeType: "", buffer: Buffer.from(p8) });
+    const again = await sent(page, () => page.getByRole("button", { name: "Save" }).click());
+    assert.deepEqual([again.secrets, again.keepSecrets], [{ "apns.key": p8.trim() }, ["fcm.credentials"]]);
+    // lark's refusal stands beside the address, and what was typed stays.
+    await apple.getByText("in an internal network, which lark does not call").waitFor();
+    await apple.getByLabel("Another server").fill("");
+    await apple.getByRole("button", { name: "Keep the saved one" }).click();
+    await page.getByRole("checkbox", { name: "Android" }).click();
+    await page.getByRole("button", { name: "Save" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await dialog.getByText("Remove Android?").waitFor();
+    const gone = await sent(page, () => dialog.getByRole("button", { name: "Remove and save" }).click());
+    assert.deepEqual([gone.keepSecrets, Object.keys(gone.settings).some((k) => k.startsWith("fcm."))], [["apns.key"], false]);
+    await close();
+  });
+
+  test("push that cannot open its keys says that people wait, and is repaired by entering them", async () => {
+    const { page, close } = await open(`${settings}/push`, {}, "broken");
+    await page.getByText("at most 1 hour after its message").waitFor();
+    await page.getByText("Enter them again below").waitFor();
+    assert.equal(await page.getByRole("button", { name: "Turn off" }).count(), 0);
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText("Fill this in.").first().waitFor();
+    await row(page, "Apple").getByLabel("Key", { exact: true }).fill(p8);
+    const body = await sent(page, () => page.getByRole("button", { name: "Save" }).click());
+    assert.deepEqual([body.secrets, body.keepSecrets], [{ "apns.key": p8.trim() }, []]);
+    await close();
+  });
+
+  test("push is turned off, deleted and set up anew, each hurt confirmed", async () => {
+    const { page, close } = await open(`${settings}/push`);
+    const dialog = page.getByRole("alertdialog");
+    await page.getByRole("button", { name: "Turn off" }).click();
+    await dialog.getByText("do not come later").waitFor();
+    const off = await sent(page, () => dialog.getByRole("button", { name: "Turn off" }).click());
+    assert.deepEqual([off.enabled, off.keepSecrets], [false, ["apns.key"]]);
+    await dialog.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Delete push" }).click();
+    await dialog.getByText("lark deletes the keys").waitFor();
+    await dialog.getByRole("button", { name: "Delete" }).click();
+    const first = page.getByRole("button", { name: "Set up and turn on" });
+    await first.click();
+    await page.getByText("Pick at least one.").waitFor();
+    await page.getByRole("checkbox", { name: "Android" }).click();
+    const key = page.getByLabel("Service account key");
+    await key.fill('{"project_info":{}}');
+    await first.click();
+    await page.getByText("google-services.json is another file").waitFor();
+    assert.deepEqual(await audit(page), []);
+    await key.fill(account);
+    const body = await sent(page, () => first.click());
+    assert.deepEqual(body, { revision: "0", enabled: true, settings: {}, secrets: { "fcm.credentials": account }, keepSecrets: [] });
+    await page.getByText("Saved, ••••").waitFor();
+    assert.ok(!(await page.content()).includes("push@look.test"));
+    await close();
+  });
+
+  test("an app is added by its ID, opens its settings, and is deleted once the ID is typed", async () => {
+    const { page, close } = await open("", {}, "fresh");
+    await page.getByText("lark serves no app yet.").waitFor();
+    await page.getByRole("button", { name: "Add app" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("App ID").fill("nobody");
+    await dialog.getByRole("button", { name: "Add" }).click();
+    await dialog.getByText("ward has no app with this ID.").waitFor();
+    assert.deepEqual(await audit(page), []);
+    await dialog.getByLabel("App ID").fill(spare);
+    assert.deepEqual(await sent(page, () => dialog.getByRole("button", { name: "Add" }).click(), "POST"), { appId: spare });
+    await page.waitForURL(new RegExp(`apps/${spare}/settings$`));
+    await page.getByRole("button", { name: "Delete app" }).click();
+    await dialog.getByLabel("Type the app ID").fill("not this");
+    await dialog.getByRole("button", { name: "Delete app" }).click();
+    await dialog.getByText("This is not the ID of this app.").waitFor();
+    assert.deepEqual(await audit(page), []);
+    await dialog.getByLabel("Type the app ID").fill(spare);
+    await dialog.getByRole("button", { name: "Delete app" }).click();
+    await page.getByText("lark serves no app yet.").waitFor();
+    await close();
+  });
+
+  test("an app that was used is not deleted, and says what to do instead", async () => {
+    const { page, close } = await open(settings);
+    await page.getByRole("button", { name: "Delete app" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Type the app ID").fill(shop);
+    await dialog.getByRole("button", { name: "Delete app" }).click();
+    await dialog.getByText("so it cannot be deleted").waitFor();
+    await close();
+  });
+
+  test("on a phone, a form with what is wrong and its dialog fit", async () => {
+    const { page, close } = await open(settings, { viewport: { width: 390, height: 844 }, colorScheme: "dark", locale: "zh-CN" });
+    await page.getByLabel("被举报消息的副本保留多久", { exact: true }).fill("0");
+    await row(page, "举报").getByRole("button", { name: "保存" }).click();
+    await page.getByText("请填写不小于 1 的整数").waitFor();
+    await page.getByLabel("被举报消息的副本保留多久", { exact: true }).fill("1");
+    await row(page, "举报").getByRole("button", { name: "保存" }).click();
+    await page.getByRole("alertdialog").getByText("处理完成超过1天的举报").waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.deepEqual(await audit(page), []);
+    await close();
+  });
+});
+
 describe("by the keyboard", { concurrency: 3 }, () => {
   test("every control of the overview is reached in turn, and shows that it has the focus", async () => {
     const { page, close } = await open(at);
@@ -346,7 +755,7 @@ describe("by the keyboard", { concurrency: 3 }, () => {
       assert.ok(here.seen, `${here.name} shows the focus`);
       reached.push(here.name);
     }
-    for (const name of [/^App: 山隅书店/, /^Overview$/, /^Reports$/, /^Groups$/, /^Audit log$/, /^Look at the report/]) assert.ok(reached.some((r) => name.test(r)), `${name} is reached, of ${reached}`);
+    for (const name of [/^App: 山隅书店/, /^Overview$/, /^Reports$/, /^Groups$/, /^Settings$/, /^Audit log$/, /^Look at the report/]) assert.ok(reached.some((r) => name.test(r)), `${name} is reached, of ${reached}`);
     await close();
   });
 

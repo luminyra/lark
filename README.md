@@ -21,7 +21,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 - **Push notifications.** lark sends APNs, FCM and WNS notifications to the tokens your users' devices register with ward. It skips devices that have the app open and members who muted the conversation. Notifications of one conversation replace each other, and the badge is the total unread count.
 - **Word filter.** lark checks texts against the word list of their app. Matches are masked or the message is refused, and a change of the list holds at once.
 - **Reports and a console's API.** With `reports` on in an app, members report messages of others to the people who operate lark. These work through the API of a [web console](#the-console): they look through groups, silence, remove and disband, and settle reports. They cannot read messages, except those that were reported. Every change is in an audit log.
-- **A console for operators.** [`web/`](web) is a static site where people who sign in at ward deal with reports, look after groups and see how much goes on, with an audit log. It never shows a message that nobody reported.
+- **A console for operators.** [`web/`](web) is a static site where people who sign in at ward deal with reports, look after groups, see how much goes on and change the settings of apps, with an audit log. It never shows a message that nobody reported.
 - **Limits.** lark limits each user's send rate across replicas, and also the size of messages, groups and attachments. Only members send.
 - **Replicas.** lark is stateless apart from PostgreSQL and NATS. Run as many replicas as you like.
 - **Events for other backends.** With `events.enabled`, lark publishes what happens in conversations to NATS JetStream, committed with the change, at least once and in order per conversation, so that a backend such as a bot or an agent platform hears of new messages without connecting to pier. The event types are in the dependency-free module [`github.com/luminyra/lark/event`](event).
@@ -54,7 +54,7 @@ $EDITOR deploy/lark.local.toml  # console.app and ward's address
 make dev                        # lark on :8080 (HTTP), :9090 (gRPC) and :9100 (metrics, probes)
 ```
 
-Which apps lark serves is not in that file but in its database. Give yourself the role `lark.settings` in the console's app at ward, and add yours with a token of it:
+Which apps lark serves is not in that file but in its database. Give yourself the role `lark.settings` in the console's app at ward, and add yours in the [console](#the-console), or with a token of it:
 
 ```sh
 operator=…  # your access token of the console's app
@@ -621,7 +621,7 @@ viewer_roles = ["lark.viewer"]                 # roles in it that may look
 cors_origins = ["https://console.example.com"]  # where the console is served from
 ```
 
-[`web/`](web) is that console, in English and Simplified Chinese: a static site, built and deployed apart from lark, as [web/README.md](web/README.md) says. [bridge](https://github.com/luminyra/bridge) shows its pages among those of the other services. It has reports, groups, users, the overview and the audit log; the settings of [apps](#apps) are changed over the API.
+[`web/`](web) is that console, in English and Simplified Chinese: a static site, built and deployed apart from lark, as [web/README.md](web/README.md) says. [bridge](https://github.com/luminyra/bridge) shows its pages among those of the other services. It has reports, groups, users, the overview, the audit log and the settings of [apps](#apps).
 
 Operators call it with their access token of that app, which every call checks with its roles. Nothing else opens it: no token of the apps' users or of a machine, no key of an app's backend and no gateway's signed identity. It is apart from [`lark.chat.v1.AdminService`](#adminservice), which is for the apps' backends.
 
@@ -715,7 +715,7 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 
 ## Apps
 
-Which apps of ward lark serves, and how, is in the database. Operators change it with [`lark.admin.v1.AdminService`](#the-console) while lark runs, and a change holds for every replica within about a second.
+Which apps of ward lark serves, and how, is in the database. Operators change it in [the console](#the-console), or with its `lark.admin.v1.AdminService`, while lark runs, and a change holds for every replica within about a second.
 
 | Of an app | Calls | What it is |
 | --- | --- | --- |
