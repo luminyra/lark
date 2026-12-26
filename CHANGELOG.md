@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-27
+
+Released as `v0.18.0`.
+
 This version needs a new database: `0001_init.sql` changed in place, and a database of an earlier version fails cask's checksum check. `lark import` moves the apps of the old configuration file into it.
 
 ### Changed
