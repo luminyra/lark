@@ -95,11 +95,16 @@ async function audit(page: Page): Promise<string[]> {
       runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"],
       rules: { "target-size": { enabled: false }, region: { enabled: !document.querySelector("[role=menu],[role=listbox],[data-sonner-toast]") } },
     });
-    return violations.flatMap((v: { id: string; nodes: { target: string[]; failureSummary: string }[] }) => v.nodes.map((n) => `${v.id} ${n.target}: ${n.failureSummary.split("\n")[1]}`));
+    // Scrolled out of sight in a dialog, a link to a page, whose address begins
+    // with a hash, is taken for a skip link.
+    const route = (v: { id: string }, n: { html: string }) => v.id === "skip-link" && /href="[^"]*#\//.test(n.html);
+    return violations.flatMap((v: { id: string; nodes: { target: string[]; html: string; failureSummary: string }[] }) => v.nodes.filter((n) => !route(v, n)).map((n) => `${v.id} ${n.target}: ${n.failureSummary.split("\n")[1]}`));
   });
 }
 
 async function sound({ page, problems }: { page: Page; problems: string[] }) {
+  // An address of a record opens it over its list.
+  if (/#\/(?:apps\/[^/]+\/)?(users|reports|groups|settings)\/[^/?]/.test(page.url())) await page.locator("[data-slot=record]").waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing runs off the side");
   assert.equal(await page.locator("h1").count(), 1, "one h1");
   const said = await page.locator("body").innerText();
@@ -168,7 +173,7 @@ describe("what the pages say", { concurrency: 3 }, () => {
       const { page, close } = await open(where, {}, "viewer");
       await page.getByText("What operators did").waitFor();
       await page.waitForLoadState("networkidle");
-      assert.equal(await page.locator("main").getByRole("button", { name: /Open and record|Take action|Dismiss|Silence|Disband|Actions for/ }).count(), 0);
+      assert.equal(await page.locator("[data-slot=record]").getByRole("button", { name: /Open and record|Take action|Dismiss|Silence|Disband|Actions for/ }).count(), 0);
       if (where.startsWith("report")) await page.getByText("Only administrators can open reported messages").waitFor();
       await close();
     }
@@ -211,7 +216,7 @@ describe("what an admin does", () => {
     const { page, close } = await open("report spam");
     await page.getByRole("button", { name: "Open and record" }).click();
     await page.getByRole("button", { name: "Recall", exact: true }).first().click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.locator("[role=dialog][data-nested]");
     await dialog.getByText("This cannot be undone.").waitFor();
     assert.deepEqual(await audit(page), []);
     await dialog.getByRole("button", { name: "Recall" }).click();
@@ -285,7 +290,7 @@ describe("what an admin does", () => {
 
   test("a member is silenced until a time of one's own, let speak and removed", async () => {
     const { page, close } = await open("group 闲置");
-    const row = page.locator("tr", { hasText: "赵阿福" });
+    const row = page.locator("[data-slot=record] tr", { hasText: "赵阿福" });
     const act = async (item: string | RegExp) => {
       await row.getByRole("button", { name: "Actions for 赵阿福" }).click();
       await page.getByRole("menuitem", { name: item }).click();
@@ -357,9 +362,10 @@ describe("the settings of an app", () => {
     for (const state of ["viewer", "admin"]) {
       for (const where of [settings, `${settings}/words`, `${settings}/push`]) {
         const { page, close } = await open(where, {}, state);
-        await page.getByText("To change them you need another role").waitFor();
+        // A record covers the page under it.
+        const main = page.locator(where === settings ? "main" : "[data-slot=record]");
+        await main.getByText("To change them you need another role").waitFor();
         await page.waitForLoadState("networkidle");
-        const main = page.locator("main");
         assert.equal(await main.getByRole("button", { name: /save|turn|set|replace|remove|revoke|new key|delete|load|choose/i }).count(), 0, where);
         assert.equal(await main.getByRole("switch").or(main.getByRole("combobox")).or(main.getByRole("checkbox")).count(), 0, where);
         if (where === settings) await row(page, "Messages").getByText("15 minutes").waitFor();
@@ -461,14 +467,21 @@ describe("the settings of an app", () => {
   test("nobody leaves what they typed without being asked", async () => {
     const { page, close } = await open(settings);
     await page.getByLabel("Members of a group at most").fill("9");
+    // The word list opens over the page, which keeps what was typed.
     await page.getByRole("link", { name: "Edit the word list" }).click();
+    const record = page.locator("[data-slot=record]");
+    await record.getByRole("heading", { name: "Word list" }).waitFor();
+    await page.keyboard.press("Escape");
+    await record.waitFor({ state: "detached" });
+    assert.equal(await page.getByLabel("Members of a group at most").inputValue(), "9");
+    await page.getByRole("navigation").getByRole("link", { name: "Groups" }).click();
     const dialog = page.getByRole("alertdialog");
     await dialog.getByText("Leave without saving?").waitFor();
     await dialog.getByRole("button", { name: "Cancel" }).click();
     assert.equal(await page.getByLabel("Members of a group at most").inputValue(), "9");
-    await page.getByRole("link", { name: "Edit the word list" }).click();
+    await page.getByRole("navigation").getByRole("link", { name: "Groups" }).click();
     await dialog.getByRole("button", { name: "Leave" }).click();
-    await page.getByRole("heading", { level: 1, name: "Word list" }).waitFor();
+    await page.getByRole("heading", { level: 1, name: "Groups" }).waitFor();
     await close();
   });
 
@@ -573,7 +586,7 @@ describe("the settings of an app", () => {
     const body = await sent(page, () => page.getByRole("button", { name: "Save" }).click());
     assert.deepEqual(body, { revision: before.revision, mode: "WORD_LIST_MODE_REJECT", words: "one\ntwo" });
     await page.getByRole("button", { name: "Save" }).waitFor({ state: "detached" });
-    await page.getByText("2 words").waitFor();
+    await page.locator("[data-slot=record]").getByText("2 words").waitFor();
     await close();
   });
 
@@ -764,9 +777,9 @@ describe("by the keyboard", { concurrency: 3 }, () => {
     const dismiss = page.getByRole("button", { name: "Dismiss" });
     await dismiss.focus();
     await page.keyboard.press("Enter");
-    await page.getByRole("dialog").getByLabel("Reason").waitFor();
+    await page.locator("[role=dialog][data-nested]").getByLabel("Reason").waitFor();
     await page.keyboard.press("Escape");
-    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await page.locator("[role=dialog][data-nested]").waitFor({ state: "hidden" });
     await page.waitForFunction(() => document.activeElement?.textContent === "Dismiss");
     await close();
   });

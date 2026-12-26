@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Web console: a report, a group, a user, the word list and push open in a dialog over the list, each with an address of its own. The list keeps its filters and its place. What was typed there and not saved is asked about before it is lost.
+
 ## [0.18.0] - 2026-12-27
 
 Released as `v0.18.0`.

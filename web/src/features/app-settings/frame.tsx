@@ -1,5 +1,4 @@
-import { ConfirmDialog } from "@luminyra/console/confirm-dialog";
-import { useBlocker } from "@tanstack/react-router";
+import { Unsaved } from "@luminyra/console/unsaved";
 import { Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,7 +11,6 @@ import { useMaySet } from "@/context/session";
 export function Frame({ open, unsaved, round, children }: { open: OpenSettings; unsaved: boolean; round: number; children: ReactNode }) {
   const { t } = useTranslation();
   const maySet = useMaySet();
-  const leaving = useBlocker({ shouldBlockFn: ({ current, next }) => unsaved && current.pathname !== next.pathname, enableBeforeUnload: () => unsaved, withResolver: true });
   return (
     <OpenSettingsContext value={open}>
       <div key={round} className="flex flex-col gap-5">
@@ -24,15 +22,7 @@ export function Frame({ open, unsaved, round, children }: { open: OpenSettings; 
         )}
         {children}
       </div>
-      <ConfirmDialog
-        open={leaving.status === "blocked"}
-        onOpenChange={(next) => !next && leaving.reset?.()}
-        title={t("settings.leaveTitle")}
-        description={t("settings.leaveHint")}
-        confirmLabel={t("settings.leave")}
-        done={null}
-        onConfirm={async () => leaving.proceed?.()}
-      />
+      <Unsaved dirty={unsaved} />
     </OpenSettingsContext>
   );
 }
