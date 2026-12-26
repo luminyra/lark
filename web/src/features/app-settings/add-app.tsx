@@ -38,7 +38,7 @@ export function AddApp({ appId = "", primary, className, onOpenChange }: { appId
       onOpenChange={(next) => { if (next) { added.current = false; form.reset({ appId }); } setOpen(next); if (!added.current) onOpenChange?.(next); }}
       title={t("settings.add.title")}
       description={t("settings.add.hint")}
-      submitLabel={t("common.add")}
+      submitLabel={t("settings.add.title")}
       done={t("settings.add.done")}
       refuse={refuse}
       onSubmit={async (v) => {

@@ -3,8 +3,8 @@
     "tagline": "聊天",
     "apps": "应用",
     "switchApp": "当前应用：{{name}}，点击切换",
-    "groups": { "app": "应用", "records": "记录" },
-    "pages": { "overview": "概览", "reports": "举报", "groups": "群组", "settings": "设置", "audit": "审计日志" }
+    "groups": { "app": "当前应用", "records": "记录" },
+    "pages": { "overview": "概览", "reports": "举报", "groups": "群组", "settings": "应用设置", "audit": "审计日志" }
   },
   "roles": {
     "admin": "管理员",
@@ -633,8 +633,8 @@
       "revoked": "密钥已吊销"
     },
     "add": {
-      "title": "添加应用",
-      "hint": "添加后 lark 开始为 ward 中的这个应用服务，使用默认规则。名称和图标来自 ward。",
+      "title": "开通应用",
+      "hint": "开通后 lark 开始为 ward 中的这个应用服务，使用默认规则。名称和图标来自 ward。",
       "idHint": "在 ward 的应用页面复制。",
       "done": "应用已添加",
       "none": "添加第一个需要聊天功能的 ward 应用。",
@@ -663,7 +663,7 @@
       "group_silence": "全员禁言",
       "group_unsilence": "解除全员禁言",
       "group_disband": "解散群组",
-      "app_create": "添加应用",
+      "app_create": "开通应用",
       "app_update": "更改应用规则",
       "app_ward_key": "更改应用在 ward 的密钥",
       "app_delete": "删除应用",

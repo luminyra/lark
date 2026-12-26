@@ -706,14 +706,14 @@ describe("the settings of an app", () => {
   test("an app is added by its ID, opens its settings, and is deleted once the ID is typed", async () => {
     const { page, close } = await open("", {}, "fresh");
     await page.getByText("lark serves no app yet.").waitFor();
-    await page.getByRole("button", { name: "Add app" }).click();
+    await page.getByRole("button", { name: "Set up app" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("App ID").fill("nobody");
-    await dialog.getByRole("button", { name: "Add" }).click();
+    await dialog.getByRole("button", { name: "Set up app" }).click();
     await dialog.getByText("ward has no app with this ID.").waitFor();
     assert.deepEqual(await audit(page), []);
     await dialog.getByLabel("App ID").fill(spare);
-    assert.deepEqual(await sent(page, () => dialog.getByRole("button", { name: "Add" }).click(), "POST"), { appId: spare });
+    assert.deepEqual(await sent(page, () => dialog.getByRole("button", { name: "Set up app" }).click(), "POST"), { appId: spare });
     await page.waitForURL(new RegExp(`apps/${spare}/settings$`));
     await page.getByRole("button", { name: "Delete app" }).click();
     await dialog.getByLabel("Type the app ID").fill("not this");
@@ -768,7 +768,7 @@ describe("by the keyboard", { concurrency: 3 }, () => {
       assert.ok(here.seen, `${here.name} shows the focus`);
       reached.push(here.name);
     }
-    for (const name of [/^App: 山隅书店/, /^Overview$/, /^Reports$/, /^Groups$/, /^Settings$/, /^Audit log$/, /^Look at the report/]) assert.ok(reached.some((r) => name.test(r)), `${name} is reached, of ${reached}`);
+    for (const name of [/^App: 山隅书店/, /^Overview$/, /^Reports$/, /^Groups$/, /^App settings$/, /^Audit log$/, /^Look at the report/]) assert.ok(reached.some((r) => name.test(r)), `${name} is reached, of ${reached}`);
     await close();
   });
 

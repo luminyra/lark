@@ -3,8 +3,8 @@
     "tagline": "Chat",
     "apps": "Apps",
     "switchApp": "App: {{name}}. Switch to another",
-    "groups": { "app": "App", "records": "Records" },
-    "pages": { "overview": "Overview", "reports": "Reports", "groups": "Groups", "settings": "Settings", "audit": "Audit log" }
+    "groups": { "app": "Current app", "records": "Records" },
+    "pages": { "overview": "Overview", "reports": "Reports", "groups": "Groups", "settings": "App settings", "audit": "Audit log" }
   },
   "roles": {
     "admin": "Administrator",
@@ -676,10 +676,10 @@
       "revoked": "The key was revoked"
     },
     "add": {
-      "title": "Add app",
+      "title": "Set up app",
       "hint": "lark then serves this app of ward, with the usual rules. Its name and icon come from ward.",
       "idHint": "Copy it from the app's page at ward.",
-      "done": "The app was added",
+      "done": "The app was set up",
       "none": "Add the first app of ward whose users should chat.",
       "noneRole": "Somebody with the role lark.settings can add the first one."
     },
@@ -706,7 +706,7 @@
       "group_silence": "Silenced a whole group",
       "group_unsilence": "Let a group write again",
       "group_disband": "Disbanded a group",
-      "app_create": "Added an app",
+      "app_create": "Set up an app",
       "app_update": "Changed an app's rules",
       "app_ward_key": "Changed an app's key at ward",
       "app_delete": "Deleted an app",

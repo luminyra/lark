@@ -79,9 +79,11 @@ function Shown({ latest }: { latest: AppSettings }) {
       <Settings>
         <WordListRow app={id} />
         <PushRow app={id} />
-        <WardKey settings={s} take={follow} />
       </Settings>
       <Keys app={id} />
+      <Settings>
+        <WardKey settings={s} take={follow} />
+      </Settings>
       {maySet && <DeleteApp id={id} />}
     </Frame>
   );
