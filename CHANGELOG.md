@@ -6,9 +6,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-28
+
+Released as `v0.20.0`.
+
 ### Added
 
+- A [one-time database upgrade](scripts/upgrade-v0.17.0.sql) keeps conversations and messages from v0.17.0. [Run it before importing the apps](README.md#moving-apps-out-of-the-file).
 - **When ward deletes an app, lark deletes everything of it**: its settings and keys at once, and then its conversations, messages, reports and change logs, but not its attachments in the bucket. It hears of it over NATS, through a new durable consumer, `<ward.events.group>-apps` on `ward.events.*.app.>`, or by a webhook of ward's configuration, and needs a ward that sends `app.deleted`. NATS permissions that name lark's consumers need the new one. No configuration or database change is needed; apps deleted before are not found by it.
+
+### Changed
+
+- The standalone `web/` directory has been removed. Use the [lark management pages in Deck](https://github.com/luminyra/deck/tree/main/modules/lark).
 
 ## [0.19.0] - 2026-12-27
 
