@@ -227,6 +227,28 @@ func (s Settings) AppUsed(ctx context.Context, id string) (bool, error) {
 		OR EXISTS (SELECT 1 FROM user_changes WHERE app_id = $1) OR EXISTS (SELECT 1 FROM user_logs WHERE app_id = $1)`, id)
 }
 
+// EmptyApp implements settings.Store. The messages go before their conversations,
+// which would take all of theirs along at once, and the reactions and copies
+// with what they are about. A stream goes with its conversation, and there are
+// few of a conversation at a time.
+func (s Settings) EmptyApp(ctx context.Context, id string, limit int) (int, error) {
+	n, err := s.exec(ctx, `DELETE FROM messages WHERE ctid = ANY (ARRAY(SELECT m.ctid FROM conversations c JOIN messages m ON m.conversation_id = c.id
+		WHERE c.app_id = $1 LIMIT $2))`, id, limit)
+	if err != nil || n > 0 {
+		return int(n), err
+	}
+	for _, table := range []string{
+		"members", "conversations", "client_groups", "direct_access", "reports", "report_users", "user_changes", "user_logs", "users", "message_days",
+	} {
+		//nolint:gosec // table is one of the constants above
+		n, err := s.exec(ctx, "DELETE FROM "+table+" WHERE ctid = ANY (ARRAY(SELECT ctid FROM "+table+" WHERE app_id = $1 LIMIT $2))", id, limit)
+		if err != nil || n > 0 {
+			return int(n), err
+		}
+	}
+	return 0, nil
+}
+
 const keyColumns = "id, app_id, name, digest, hint, created_at, created_by"
 
 func scanKey(r *sql.Rows) (settings.Key, error) {

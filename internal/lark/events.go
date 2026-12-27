@@ -12,11 +12,14 @@ import (
 
 	"github.com/luminyra/dove"
 	dovenats "github.com/luminyra/dove/nats"
+	"github.com/luminyra/ioc"
 	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/lark/internal/application/settings"
 	"github.com/luminyra/resil"
 	"github.com/luminyra/srv"
 	"github.com/luminyra/ward/event"
 	ward "github.com/luminyra/ward/sdk"
+	"github.com/luminyra/ward/sdk/apps"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
@@ -60,9 +63,22 @@ func sessionEvents(service *chats.Service) ward.Events {
 	}
 }
 
+// appGone handles ward's event of a deleted app.
+type appGone func(ctx context.Context, m event.Message[event.AppData]) error
+
+// emptyBatch is how many rows of a deleted app go at a time.
+const emptyBatch = 500
+
+// newAppGone deletes an app, once ward says itself that it is gone.
+func newAppGone(c *ioc.Container) appGone {
+	set := c.Need[*settings.Service]()
+	return c.Need[*apps.Directory]().WhenDeleted(func(ctx context.Context, app string) error { return set.AppGone(ctx, app, emptyBatch) }, c.Need[*slog.Logger]())
+}
+
 // allEvents are what a webhook, which reaches one replica, acts on.
-func allEvents(service *chats.Service) ward.Events {
+func allEvents(service *chats.Service, gone appGone) ward.Events {
 	e := sessionEvents(service)
+	e.App = gone
 	recorded := userEvents(service)
 	e.User, e.Machine = recorded.User, recorded.Machine
 	return e
@@ -73,6 +89,7 @@ func allEvents(service *chats.Service) ward.Events {
 func noted(ended *ward.Ended, e ward.Events) ward.Events {
 	note := ended.Events()
 	e.User, e.Machine, e.SessionEnded = both(note.User, e.User), both(note.Machine, e.Machine), both(note.SessionEnded, e.SessionEnded)
+	e.App = both(note.App, e.App)
 	return e
 }
 
@@ -85,10 +102,10 @@ func both[M any](first, second func(context.Context, M) error) func(context.Cont
 	}
 }
 
-// eventConsumers consume ward's user, machine and session events, each through one
-// durable that all replicas share. While ward's stream is missing, lark serves
+// eventConsumers consume ward's user, machine, session and app events, each through
+// one durable that all replicas share. While ward's stream is missing, lark serves
 // on without them.
-func eventConsumers(cfg WardEvents, js jetstream.JetStream, service *chats.Service, logger *slog.Logger) (srv.Component, error) {
+func eventConsumers(cfg WardEvents, js jetstream.JetStream, service *chats.Service, gone appGone, logger *slog.Logger) (srv.Component, error) {
 	users, err := eventConsumer(cfg, js, dovenats.Subscription{Topic: event.Filter(cfg.SubjectPrefix, "", "user.>"), Group: cfg.Group},
 		jetstream.DeliverAllPolicy, userEvents(service), time.Second, logger)
 	if err != nil {
@@ -99,13 +116,18 @@ func eventConsumers(cfg WardEvents, js jetstream.JetStream, service *chats.Servi
 	if err != nil {
 		return srv.Component{}, err
 	}
+	deleted, err := eventConsumer(cfg, js, dovenats.Subscription{Topic: event.Filter(cfg.SubjectPrefix, "", "app.>"), Group: cfg.Group + "-apps"},
+		jetstream.DeliverAllPolicy, ward.Events{App: gone}, time.Second, logger)
+	if err != nil {
+		return srv.Component{}, err
+	}
 	// A session that ended before the durable was made is moot.
 	sessions, err := eventConsumer(cfg, js, dovenats.Subscription{Topic: event.Filter(cfg.SubjectPrefix, "", "session.>"), Group: cfg.Group + "-sessions-v2"},
 		jetstream.DeliverNewPolicy, sessionEvents(service), time.Second, logger)
 	if err != nil {
 		return srv.Component{}, err
 	}
-	return srv.Together(srv.Serve("ward-user-events", users), srv.Serve("ward-machine-events", machines), srv.Serve("ward-session-events", sessions)), nil
+	return srv.Together(srv.Serve("ward-user-events", users), srv.Serve("ward-machine-events", machines), srv.Serve("ward-app-events", deleted), srv.Serve("ward-session-events", sessions)), nil
 }
 
 // eventConsumer gives the events of sub to events, and those that fail again
@@ -120,6 +142,9 @@ func eventConsumer(cfg WardEvents, js jetstream.JetStream, sub dovenats.Subscrip
 	}
 	return ward.NewConsumer(src, events, dove.ConsumerConfig{
 		Concurrency: 4, Logger: logger,
+		// What a large app has takes a while; what a timeout cuts short goes on
+		// with the next delivery.
+		HandlerTimeout: 5 * time.Minute,
 		// An event is never given up while its handling fails, such as
 		// through an outage of the database: a lost one would keep a deleted
 		// user in their conversations. One that is not JSON is dropped.

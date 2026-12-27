@@ -67,7 +67,7 @@ func TestEventConsumersDurables(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		consumers, err := eventConsumers(wardEvents, js, nil, slog.New(slog.DiscardHandler))
+		consumers, err := eventConsumers(wardEvents, js, nil, nil, slog.New(slog.DiscardHandler))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,11 +97,12 @@ func TestEventConsumersDurables(t *testing.T) {
 		for c := range stream.ListConsumers(t.Context()).Info() {
 			got[c.Name+" "+c.Config.FilterSubject] = c.Config.DeliverPolicy
 		}
-		return len(got) == 3
+		return len(got) == 4
 	})
 	want := map[string]jetstream.DeliverPolicy{
 		"lark_ward-events-any-user-all_f14da130 ward.events.*.user.>":                   jetstream.DeliverAllPolicy,
 		"lark-machines_ward-events-any-machine-all_0a851e94 ward.events.*.machine.>":    jetstream.DeliverAllPolicy,
+		"lark-apps_ward-events-any-app-all_606e11c1 ward.events.*.app.>":                jetstream.DeliverAllPolicy,
 		"lark-sessions-v2_ward-events-any-session-all_fa749521 ward.events.*.session.>": jetstream.DeliverNewPolicy,
 	}
 	if !maps.Equal(got, want) {

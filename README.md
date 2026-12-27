@@ -335,14 +335,15 @@ When ward deletes a machine, lark removes it from its conversations as it does a
 
 ## Hearing from ward
 
-ward publishes every change to an app's users and sessions to the JetStream stream `WARD_EVENTS`, on `ward.events.<app>.<type>`, when its `nats.url` is set. Point it at the NATS that lark and pier use. lark reads the events with ward's SDK through three consumers:
+ward publishes every change to an app's users and sessions to the JetStream stream `WARD_EVENTS`, on `ward.events.<app>.<type>`, when its `nats.url` is set. Point it at the NATS that lark and pier use. lark reads the events with ward's SDK through these consumers:
 
 | Consumer | Subjects | Shared by | lark |
 | --- | --- | --- | --- |
 | `ward.events.group`, `lark` | `ward.events.*.user.>` | All replicas, durable | `user.created`, `user.updated`: keeps the user's display name, for notifications. `user.deleted`: removes the user from their conversations and from [reports](#reporting-messages), and with `users.on_delete: anonymize` also clears their ID from their messages |
 | `<group>-machines`, `lark-machines` | `ward.events.*.machine.>` | All replicas, durable | `machine.created`, `machine.updated` and `machine.deleted`: the same for ward's [machines](#agents-as-members) |
+| `<group>-apps`, `lark-apps` | `ward.events.*.app.>` | All replicas, durable | `app.deleted`: deletes everything of the app |
 | `<group>-sessions-v2`, `lark-sessions-v2` | `ward.events.*.session.>` | All replicas, durable | `session.ended`, `session.push_tokens_changed` invalidate cached targets on all replicas |
-| `<group>-ended-<replica>`, `lark-ended-…` | `ward.events.>` | Each replica alone; made anew at each start, from `ward.token_ttl` back | `session.ended`, and users and machines disabled or deleted: refuses their [access tokens](#hearing-from-ward) until those expire |
+| `<group>-ended-<replica>`, `lark-ended-…` | `ward.events.>` | Each replica alone; made anew at each start, from `ward.token_ttl` back | `session.ended`, users and machines disabled or deleted, and apps deleted: refuses their [access tokens](#hearing-from-ward) until those expire |
 
 New session durables use DeliverNew to skip retained events on first deployment. Existing durables resume acknowledged progress. User and machine events keep their history. If invalidation fails after user deletion, retries safely repeat deletion and anonymization. One replica handles each session event and broadcasts the app and user key through Core NATS. Allow publishing and subscribing on `memo.invalidate.<ward.events.subject_prefix>.lark.push_targets`. Webhooks use the same invalidation path. Token values stay local. Delivery is best effort, so `ward.targets_ttl` bounds reuse after message loss and reconnect clears local targets.
 
@@ -351,6 +352,8 @@ New session durables use DeliverNew to skip retained events on first deployment.
 An event that fails is redelivered until it is handled, up to five minutes apart, for as long as the stream keeps it. ward creates the stream; until it exists, or when it is deleted, lark retries the consumers in the background and serves as usual. Set `ward.events.disabled` to read no events.
 
 A ward that does not share lark's NATS can send webhooks instead. Add a webhook for the app in ward that points at lark's internal listener, `POST /hooks/ward` on `internal.addr` (`ward.webhook.path`), through whatever route your network gives ward to it, and put its secret in `ward.webhook.secrets`, or in `ward.webhook.app_secrets.<app>` for one app. lark verifies each with [hail](https://github.com/luminyra/hail) and handles every event type above. The secrets reload without a restart. Without any, the path answers 404. The public `http.addr` serves no webhook.
+
+**When ward deletes an app**, lark asks ward whether the app is gone, and then deletes everything of it: first the app with its keys, push services, word list and settings, so that from then on nothing of it is served, and then its conversations, messages, reports and change logs. No event and no frame tells of them. The audit log has it as `app.delete` by `ward`. As with everything else, lark deletes no attachments from the bucket: those of an app are under `<app>/`, for you to delete. By webhook, the event comes from a webhook of ward's own configuration alone, whose secret goes in `ward.webhook.secrets`; the app's own webhook at ward cannot hear of it.
 
 **Deletions that lark missed**, as in an outage longer than ward keeps its events or because lark is newer than the deletion, `lark user delete` finds, also while lark runs:
 
@@ -742,7 +745,7 @@ Which apps of ward lark serves, and how, is in the database. Operators change it
 
 - **Who may change it.** An operator with one of `console.settings_roles`. Every operator may read it, without secrets. Give the role with care: who has it can make a key for an app's backend, and do with it all that `AdminService` allows.
 - **Two at a time.** What was read has a `revision`, which a save gives back. When somebody saved meanwhile, it fails with `LARK_SETTINGS_CHANGED`: read it again. A revision never comes back, not even when something was deleted and set up anew.
-- **Turned off,** an app's backends and users are refused with `LARK_UNKNOWN_APP`, and its notifications are dropped. What there is of it stays, and goes with its users. Only an app that was never used can be deleted.
+- **Turned off,** an app's backends and users are refused with `LARK_UNKNOWN_APP`, and its notifications are dropped. What there is of it stays, and goes with its users, or with the app [when ward deletes it](#hearing-from-ward). Here, only an app that was never used can be deleted.
 - **What cannot be used,** as after a change of the database by hand, holds back nothing else. An app, its push services or a word list go on as they were, and the answers say so in `problem`. A lark that starts with it has nothing from before: it refuses an app without usable rules, and the texts of one without a usable word list, with `LARK_APP_UNUSABLE` (503), and has the notifications of one without usable push services [wait](#push-services). Saving again repairs it.
 - **The audit log** has each change with the names of what was changed, and no value: `app.create`, `app.update`, `app.ward_key`, `app.delete`, `key.create`, `key.revoke`, `push.save`, `push.delete` and `filter.save`.
 

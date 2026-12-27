@@ -117,7 +117,7 @@ func registerService(c *ioc.Container) {
 			return nil, srv.UsageError(fmt.Errorf("lifecycle: %w", err))
 		}
 		lifecycle.Check("postgres", db.Ping)
-		s := &Service{verifiesGateway: len(cfg.Auth.GatewaySecrets) > 0, lifecycle: lifecycle, webhook: &webhook{events: noted(c.Need[*wardsdk.Ended](), allEvents(service)), logger: logger}, logger: logger}
+		s := &Service{verifiesGateway: len(cfg.Auth.GatewaySecrets) > 0, lifecycle: lifecycle, webhook: &webhook{events: noted(c.Need[*wardsdk.Ended](), allEvents(service, newAppGone(c))), logger: logger}, logger: logger}
 		if err := s.webhook.apply(cfg.Ward.Webhook); err != nil {
 			return nil, srv.UsageError(err)
 		}
@@ -183,7 +183,7 @@ func registerService(c *ioc.Container) {
 			lifecycle.Add(srv.Serve("events", newEventRelay(c)))
 		}
 		if !cfg.Ward.Events.Disabled {
-			consumers, err := eventConsumers(cfg.Ward.Events, c.Need[jetstream.JetStream](), service, logger)
+			consumers, err := eventConsumers(cfg.Ward.Events, c.Need[jetstream.JetStream](), service, newAppGone(c), logger)
 			if err != nil {
 				return nil, fmt.Errorf("ward.events: %w", err)
 			}

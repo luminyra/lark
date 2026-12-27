@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **When ward deletes an app, lark deletes everything of it**: its settings and keys at once, and then its conversations, messages, reports and change logs, but not its attachments in the bucket. It hears of it over NATS, through a new durable consumer, `<ward.events.group>-apps` on `ward.events.*.app.>`, or by a webhook of ward's configuration, and needs a ward that sends `app.deleted`. NATS permissions that name lark's consumers need the new one. No configuration or database change is needed; apps deleted before are not found by it.
+
 ## [0.19.0] - 2026-12-27
 
 Released as `v0.19.0`.

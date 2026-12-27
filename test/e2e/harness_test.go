@@ -108,6 +108,7 @@ type ward struct {
 	server *httptest.Server
 	grpc   *wardtest.Server
 	down   atomic.Bool // answers nothing about apps.
+	gone   atomic.Bool // has the app appID no longer.
 }
 
 // apps are the names of ward's apps, by ID. sk_<app> is a secret key of each.
@@ -123,7 +124,7 @@ func (w *ward) serveApps(mux *http.ServeMux) {
 		}
 		found := []map[string]string{}
 		for _, id := range r.URL.Query()["app_id"] {
-			if name, ok := apps[id]; ok {
+			if name, ok := apps[id]; ok && (id != appID || !w.gone.Load()) {
 				found = append(found, map[string]string{"app_id": id, "name": name, "icon_url": "https://ward.test/" + id + "/128.png"})
 			}
 		}
@@ -577,7 +578,7 @@ func (e *env) run() map[string]net.Addr {
 	return addrs
 }
 
-// hearsWard reports whether lark consumes ward's user, machine and session
+// hearsWard reports whether lark consumes ward's user, machine, session and app
 // events, and what ended for itself.
 func (e *env) hearsWard() bool {
 	stream, err := e.js.Stream(e.t.Context(), "WARD_EVENTS")
@@ -588,7 +589,7 @@ func (e *env) hearsWard() bool {
 	for range stream.ConsumerNames(e.t.Context()).Name() {
 		n++
 	}
-	return n == 4
+	return n == 5
 }
 
 // startNode runs a moor node, as pier would, that clients connect to with
