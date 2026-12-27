@@ -842,7 +842,17 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 
 ### Moving apps out of the file
 
-Up to v0.17.0 the apps and their rules were in the configuration file, which lark no longer takes. Write the new file: add `[secrets]`, and leave out `[[apps]]`, `[reactions]`, `[reports]`, `[filter]`, `push.hide_previews`, and of `[groups]` and `[messages]` what the [rules](#apps) have now. Then move them once, into a new database:
+Up to v0.17.0 the apps and their rules were in the configuration file, which lark no longer takes. Write the new file: add `[secrets]`, and leave out `[[apps]]`, `[reactions]`, `[reports]`, `[filter]`, `push.hide_previews`, and of `[groups]` and `[messages]` what the [rules](#apps) have now. Keep a copy of the old file.
+
+To keep the messages in a **v0.17.0** database, stop all replicas and back up the database and configuration. Point `psql` at lark's database and schema. Run the [one-time upgrade](scripts/upgrade-v0.17.0.sql) from the repository root before importing settings.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -f scripts/upgrade-v0.17.0.sql
+```
+
+The script checks the exact old migration and applies all changes in one transaction. Skip it for a new database or a database already upgraded. If you need to go back, stop lark and restore the backup and the old configuration together. Writes after the backup will be lost.
+
+Import the apps and their rules once, into the new or upgraded database:
 
 ```sh
 lark import old.toml -config lark.toml        # Says what it would move, and changes nothing
@@ -877,7 +887,9 @@ The admin keys of backends go on working; of these the list shows the ID in plac
 
 The backlog of 500,000 messages took a minute to index without the rests: between batches, the background indexer rests as long as the last one took, up to `search.interval`, so it uses at most about half of one connection for each replica. A search reads every match in the caller's conversations to find the newest, so a frequent word in many long conversations is the slow case. The index `messages_terms` is written directly, without GIN's pending list, whose flushes would stall single sends.
 
-**Database.** lark creates its tables at start from one migration, `0001_init`. Until 1.0 that migration changes in place instead of gaining new ones, so drop and recreate the database when you upgrade. A send takes one connection for its transaction, and each relay up to `delivery.concurrency`, `push.concurrency` or, with events on, `events.concurrency` more, so set `database.max_open_conns`, 20 by default, above them together plus the sends and reads a replica serves at once; lark refuses a pool no larger than the relays' share.
+**Database.** lark applies migrations at startup. Keep `0001_init.sql` as shipped in v0.19.0 and add later changes in new files. From v0.17.0, [upgrade the database and import the apps](#moving-apps-out-of-the-file) before startup.
+
+**Connections.** A send takes one connection for its transaction, and each relay up to `delivery.concurrency`, `push.concurrency` or, with events on, `events.concurrency` more, so set `database.max_open_conns`, 20 by default, above them together plus the sends and reads a replica serves at once; lark refuses a pool no larger than the relays' share.
 
 | Table | Holds |
 | --- | --- |
