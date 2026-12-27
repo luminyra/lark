@@ -378,8 +378,7 @@ type Search struct {
 	BatchSize int           `toml:"batch_size" env:"BATCH_SIZE" default:"200"`
 }
 
-// Console says who may use lark's web console, a static site of its own that
-// calls lark.admin.v1.AdminService from the browser.
+// Console says who may call lark.admin.v1.AdminService through Deck.
 type Console struct {
 	// App is the ward app that operators sign in to, whose access tokens
 	// the service takes. Empty, lark does not serve it.
@@ -393,7 +392,7 @@ type Console struct {
 	SettingsRoles []string `toml:"settings_roles" env:"SETTINGS_ROLES" default:"lark.settings"`
 	ViewerRoles   []string `toml:"viewer_roles" env:"VIEWER_ROLES" default:"lark.viewer"`
 	// CORSOrigins are the origins that the console is served from, such as
-	// https://lark-console.example.com. Pages of others cannot call the
+	// https://console.example.com. Pages of others cannot call the
 	// service.
 	CORSOrigins []string `toml:"cors_origins" env:"CORS_ORIGINS"`
 	// AuditRetention is how long the audit log is kept.

@@ -21,7 +21,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 - **Push notifications.** lark sends APNs, FCM and WNS notifications to the tokens your users' devices register with ward. It skips devices that have the app open and members who muted the conversation. Notifications of one conversation replace each other, and the badge is the total unread count.
 - **Word filter.** lark checks texts against the word list of their app. Matches are masked or the message is refused, and a change of the list holds at once.
 - **Reports and a console's API.** With `reports` on in an app, members report messages of others to the people who operate lark. These work through the API of a [web console](#the-console): they look through groups, silence, remove and disband, and settle reports. They cannot read messages, except those that were reported. Every change is in an audit log.
-- **A console for operators.** [`web/`](web) is a static site where people who sign in at ward deal with reports, look after groups, see how much goes on and change the settings of apps, with an audit log. It never shows a message that nobody reported.
+- **A console for operators.** In [Deck](https://github.com/luminyra/deck), operators sign in at ward to deal with reports, look after groups, see how much goes on and change the settings of apps, with an audit log. It never shows a message that nobody reported.
 - **Limits.** lark limits each user's send rate across replicas, and also the size of messages, groups and attachments. Only members send.
 - **Replicas.** lark is stateless apart from PostgreSQL and NATS. Run as many replicas as you like.
 - **Events for other backends.** With `events.enabled`, lark publishes what happens in conversations to NATS JetStream, committed with the change, at least once and in order per conversation, so that a backend such as a bot or an agent platform hears of new messages without connecting to pier. The event types are in the dependency-free module [`github.com/luminyra/lark/event`](event).
@@ -624,7 +624,7 @@ viewer_roles = ["lark.viewer"]                 # roles in it that may look
 cors_origins = ["https://console.example.com"]  # where the console is served from
 ```
 
-[`web/`](web) is that console, in English and Simplified Chinese: a static site, built and deployed apart from lark, as [web/README.md](web/README.md) says. [deck](https://github.com/luminyra/deck) shows its pages among those of the other services. It has reports, groups, users, the overview, the audit log and the settings of [apps](#apps).
+[Deck](https://github.com/luminyra/deck#deploy) provides reports, groups, users, the overview, the audit log and the settings of [apps](#apps). Set `LARK_SERVER` in Deck to lark's HTTP service root and `LARK_FILES` to the space-separated origins serving attachments. Use Deck's ward app for `console.app`.
 
 Operators call it with their access token of that app, which every call checks with its roles. Nothing else opens it: no token of the apps' users or of a machine, no key of an app's backend and no gateway's signed identity. It is apart from [`lark.chat.v1.AdminService`](#adminservice), which is for the apps' backends.
 
@@ -980,8 +980,6 @@ make integration  # Integration and end-to-end tests against a disposable Postgr
 make lint         # golangci-lint with .golangci.yml; needs golangci-lint v2, and is not part of check
 make run          # Run lark with deploy/lark.local.toml, or CONFIG=<file>
 make build        # bin/lark
-make web          # Build the console into web/dist, with Node 24 and pnpm
-make web-check    # Lint, types, tests and build of the console
 make image        # The lark:dev image, built from the workspace root
 make help         # Every target
 ```
