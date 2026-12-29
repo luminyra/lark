@@ -6,6 +6,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.20.1, api 0.7.1, sdk 0.7.1] - 2026-12-29
+
+Released as `v0.20.1`, `api/v0.7.1`, `sdk/v0.7.1`.
+
+### Dependencies
+
+- [`lark`](https://github.com/luminyra/lark/compare/v0.20.0...v0.20.1) updates its Go module dependencies, including `beam v0.4.1`, `memo v0.9.4`, `mint v0.2.1`, `obs/otelcask v0.1.6`.
+- [`api`](https://github.com/luminyra/lark/compare/api/v0.7.0...api/v0.7.1) updates its Go module dependencies, including `trans/rest v0.7.1`.
+- [`sdk`](https://github.com/luminyra/lark/compare/sdk/v0.7.0...sdk/v0.7.1) updates its Go module dependencies, including `seal v0.11.0`.
+
 ## [0.20.0] - 2026-12-28
 
 Released as `v0.20.0`.
