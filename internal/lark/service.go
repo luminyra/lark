@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/luminyra/cask"
@@ -304,21 +303,11 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 
 // consoleCORS lets pages of origins call the console's service, and nothing
 // else of lark's.
-func consoleCORS(origins []string) func(http.Handler) http.Handler {
-	cors := trans.CORS(trans.CORSConfig{
+func consoleCORS(origins []string) trans.Middleware {
+	return trans.PathPrefix("/v1/admin/", trans.CORS(trans.CORSConfig{
 		AllowedOrigins: origins, AllowedMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete},
 		AllowedHeaders: []string{"Authorization", "Content-Type"}, MaxAge: time.Hour,
-	})
-	return func(next http.Handler) http.Handler {
-		admin := cors(next)
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, "/v1/admin/") {
-				admin.ServeHTTP(w, r)
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	}
+	}))
 }
 
 // newResponder answers the requests that pier forwards, in the queue group

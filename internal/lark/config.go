@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"syscall"
@@ -485,19 +484,8 @@ func Decode(data []byte, v any) error { return toml.Unmarshal(data, v) }
 // LARK_CONSUL_KEY is set, then the file that -config or LARK_CONFIG names,
 // then LARK_ variables; and the triggers that reload it besides SIGHUP.
 func Program(lookup func(string) (string, bool)) (conf.Program, []conf.Trigger) {
-	if lookup == nil {
-		lookup = os.LookupEnv
-	}
 	program := conf.Program{Name: "lark", Decode: Decode, Keys: "toml", Env: true, Lookup: lookup}
-	key, ok := lookup("LARK_CONSUL_KEY")
-	if !ok || key == "" {
-		return program, nil
-	}
-	kv := consul.KVConfig{Key: key}
-	kv.Addr, _ = lookup("LARK_CONSUL_ADDR")
-	kv.Token, _ = lookup("LARK_CONSUL_TOKEN")
-	program.Sources = []conf.Source{consul.KV(kv, Decode)}
-	return program, []conf.Trigger{consul.Changes(kv)}
+	return consul.WithKVFromEnv(program)
 }
 
 // Load reads and validates the configuration once, for lark check.
