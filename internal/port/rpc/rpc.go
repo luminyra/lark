@@ -198,7 +198,7 @@ func Middleware(auth Auth, operators *Operators, logger *slog.Logger) []mw.Serve
 	if operators == nil {
 		return calls
 	}
-	return []mw.Server{split(operators.middleware(logger), calls)}
+	return []mw.Server{mw.UnaryService(operatorPrefix, operators.middleware(logger), calls, errNotOperator)}
 }
 
 // Server serves ChatService with API, as the user that Auth finds.

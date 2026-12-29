@@ -3,7 +3,6 @@ package rpc
 import (
 	"context"
 	"log/slog"
-	"slices"
 	"strings"
 
 	"github.com/luminyra/trans"
@@ -68,14 +67,11 @@ func operatorOf(ctx context.Context) operator {
 // authorize lets an operator through to a method that their roles allow, and
 // gives the audit log their address. A machine is no operator.
 func (o *Operators) authorize(ctx context.Context, method string) (context.Context, error) {
-	id, ok := ward.FromContext(ctx)
-	if !ok || id.UserID == "" || id.IsMachine() {
+	id, ok := ward.UserFromContext(ctx)
+	if !ok {
 		return ctx, errNotOperator
 	}
-	op := operator{ID: id.UserID, Name: id.Username, Admin: id.HasRole(o.AdminRoles...), Settings: id.HasRole(o.SettingsRoles...)}
-	if op.Name == "" {
-		op.Name = id.Email
-	}
+	op := operator{ID: id.UserID, Name: id.DisplayName(), Admin: id.HasRole(o.AdminRoles...), Settings: id.HasRole(o.SettingsRoles...)}
 	method = strings.TrimPrefix(method, operatorPrefix)
 	switch {
 	case !op.Admin && !op.Settings && !id.HasRole(o.ViewerRoles...):
@@ -102,34 +98,4 @@ func (o *Operators) middleware(logger *slog.Logger) []mw.Server {
 		return next(ctx, req)
 	}}
 	return []mw.Server{mw.Authenticate(o.Verifier.Authenticate), mw.Log(logger, mw.LogConfig{}), roles, mw.MapErrors(toPublic)}
-}
-
-// split sends the operators' calls through operators, and all others through
-// apps. A streaming call of an operator, of which there is none, is refused.
-func split(operators, apps []mw.Server) mw.Server {
-	operatorUnary, _ := mw.ServerChain(operators...)
-	unary, stream := mw.ServerChain(apps...)
-	return mw.Server{
-		Unary: func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
-			chain := unary
-			if strings.HasPrefix(info.FullMethod, operatorPrefix) {
-				chain = operatorUnary
-			}
-			for _, step := range slices.Backward(chain) {
-				after := next
-				next = func(ctx context.Context, req any) (any, error) { return step(ctx, req, info, after) }
-			}
-			return next(ctx, req)
-		},
-		Stream: func(impl any, ss grpc.ServerStream, info *grpc.StreamServerInfo, next grpc.StreamHandler) error {
-			if strings.HasPrefix(info.FullMethod, operatorPrefix) {
-				return errNotOperator
-			}
-			for _, step := range slices.Backward(stream) {
-				after := next
-				next = func(impl any, ss grpc.ServerStream) error { return step(impl, ss, info, after) }
-			}
-			return next(impl, ss)
-		},
-	}
 }
