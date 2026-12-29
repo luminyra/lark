@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.20.2] - 2026-12-30
+
+Released as `v0.20.2`.
+
+### Changed
+
+- Use shared Consul configuration, operator identity checks, admin CORS and unary RPC middleware selection.
+
 ## [0.20.1, api 0.7.1, sdk 0.7.1] - 2026-12-29
 
 Released as `v0.20.1`, `api/v0.7.1`, `sdk/v0.7.1`.
