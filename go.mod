@@ -3,7 +3,7 @@ module github.com/luminyra/lark
 go 1.27.0
 
 require (
-	github.com/luminyra/beam v0.4.0
+	github.com/luminyra/beam v0.4.1
 	github.com/luminyra/cask v0.8.1
 	github.com/luminyra/cask/casktest v0.1.0
 	github.com/luminyra/cask/postgres v0.1.0
@@ -23,12 +23,12 @@ require (
 	github.com/luminyra/lark/api v0.7.0
 	github.com/luminyra/lark/event v0.5.0
 	github.com/luminyra/lore v0.3.0
-	github.com/luminyra/memo v0.9.2
+	github.com/luminyra/memo v0.9.4
 	github.com/luminyra/memo/nats v0.3.1
-	github.com/luminyra/mint v0.2.0
+	github.com/luminyra/mint v0.2.1
 	github.com/luminyra/moor v0.4.2
 	github.com/luminyra/moor/nats v0.3.1
-	github.com/luminyra/obs/otelcask v0.1.5
+	github.com/luminyra/obs/otelcask v0.1.6
 	github.com/luminyra/obs/oteldove v0.4.0
 	github.com/luminyra/obs/otelmemo v0.4.1
 	github.com/luminyra/obs/otelresil v0.3.1
@@ -38,7 +38,7 @@ require (
 	github.com/luminyra/pier/api v0.1.1
 	github.com/luminyra/pier/sdk v0.2.2
 	github.com/luminyra/resil v0.8.1
-	github.com/luminyra/resil/nats v0.1.1
+	github.com/luminyra/resil/nats v0.1.2
 	github.com/luminyra/seal v0.11.0
 	github.com/luminyra/silo v0.2.1
 	github.com/luminyra/sl v0.7.1
@@ -47,9 +47,9 @@ require (
 	github.com/luminyra/trans v0.8.1
 	github.com/luminyra/trans/rest v0.7.1
 	github.com/luminyra/trans/rpc v0.8.1
-	github.com/luminyra/veto v0.4.0
-	github.com/luminyra/wake v0.3.0
-	github.com/luminyra/ward/api v0.9.0
+	github.com/luminyra/veto v0.4.1
+	github.com/luminyra/wake v0.4.0
+	github.com/luminyra/ward/api v0.10.0
 	github.com/luminyra/ward/event v0.6.0
 	github.com/luminyra/ward/sdk v0.12.0
 	github.com/luminyra/writ v0.5.0
@@ -79,12 +79,12 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/klauspost/compress v1.21.0 // indirect
-	github.com/luminyra/cask/caskvet v0.2.1 // indirect
+	github.com/luminyra/cask/caskvet v0.2.2 // indirect
 	github.com/luminyra/coll v0.1.2 // indirect
 	github.com/luminyra/conc v0.6.0 // indirect
 	github.com/luminyra/fp v0.3.0 // indirect
 	github.com/luminyra/obs v0.1.3 // indirect
-	github.com/luminyra/rx v0.3.2 // indirect
+	github.com/luminyra/rx v0.3.3 // indirect
 	github.com/luminyra/trans/proto v0.3.4 // indirect
 	github.com/luminyra/trans/ws v0.5.1 // indirect
 	github.com/minio/highwayhash v1.0.4 // indirect
@@ -105,13 +105,13 @@ require (
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
-	golang.org/x/mod v0.43.0 // indirect
-	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/mod v0.44.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
-	golang.org/x/tools v0.53.0 // indirect
+	golang.org/x/tools v0.54.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261214173527-5f09e1c32006 // indirect
 )
 
