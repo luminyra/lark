@@ -2,6 +2,7 @@ package chat
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +151,22 @@ func TestGroupRules(t *testing.T) {
 	users, err := Users("member_ids", []string{"b", "a", "b", "self"}, "self")
 	if err != nil || len(users) != 2 {
 		t.Errorf("Users() = %v, %v", users, err)
+	}
+	// As many as a request can carry are refused at once, and as many as a
+	// group can have take no time.
+	many := make([]string, MaxMembers+1)
+	for i := range many {
+		many[i] = strconv.Itoa(i)
+	}
+	if _, err := Users("member_ids", many, "self"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("Users() of too many: %v", err)
+	}
+	start := time.Now()
+	if users, err := Users("member_ids", many[1:], "self"); err != nil || len(users) != MaxMembers {
+		t.Errorf("Users() = %d, %v", len(users), err)
+	}
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("Users() took %v", took)
 	}
 	if _, err := Users("member_ids", []string{""}, "self"); err == nil {
 		t.Error("empty user ID accepted")

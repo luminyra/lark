@@ -10,9 +10,6 @@ import (
 )
 
 const (
-	// maxMembers bounds the largest group that an app may allow, every member
-	// of which hears of each message.
-	maxMembers = 100_000
 	// maxReactions bounds the bounds of reactions, which come with each
 	// message.
 	maxReactions   = 1000
@@ -45,8 +42,8 @@ func Check(r chats.Rules) error {
 	if r.DirectAccess != chat.AccessOpen && r.DirectAccess != chat.AccessRestricted {
 		return invalid("direct_access", "must be open or restricted")
 	}
-	if r.Groups.MaxMembers < 2 || r.Groups.MaxMembers > maxMembers {
-		return invalid("max_group_members", fmt.Sprintf("must be 2 to %d", maxMembers))
+	if r.Groups.MaxMembers < 2 || r.Groups.MaxMembers > chat.MaxMembers {
+		return invalid("max_group_members", fmt.Sprintf("must be 2 to %d", chat.MaxMembers))
 	}
 	for field, n := range map[string]int{"group_rates.created": r.GroupRates.Created, "group_rates.added": r.GroupRates.Added} {
 		if n < 0 || n > maxRate {

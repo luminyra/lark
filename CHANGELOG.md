@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- A request that names more than 100,000 users, to create a group or add members, is refused with `LARK_INVALID_ARGUMENT`, and long lists of users no longer take time that grows with their square.
+
 ## [0.21.0] - 2026-12-31
 
 Released as `v0.21.0`.

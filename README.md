@@ -122,7 +122,7 @@ Every change to a group, such as a join, a removal, a rename or a new owner, is 
 
 ### How many groups a user makes
 
-The rule `group_rates` of an [app](#apps) bounds what one user does in ten minutes, across replicas: `created` groups, 10 by default, and `added` people, 200, in making groups and with `AddMembers`. Beyond that both fail with `LARK_RATE_LIMITED`. What is refused for another reason counts for nothing, and zero is no limit. The app's backends, with an admin key, have none.
+The rule `group_rates` of an [app](#apps) bounds what one user does in ten minutes, across replicas: `created` groups, 10 by default, and `added` people, 200, in making groups and with `AddMembers`. Beyond that both fail with `LARK_RATE_LIMITED`. What is refused for another reason counts for nothing, and zero is no limit. One request names at most 100,000 users. The app's backends, with an admin key, have none.
 
 ### Creating a group once
 

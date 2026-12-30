@@ -2,6 +2,7 @@ package chat
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -77,14 +78,23 @@ func CheckUser(field, id string) error {
 	return nil
 }
 
-// Users validates and deduplicates user IDs, leaving out self.
+// MaxMembers bounds the largest group that an app may allow, every member of
+// which hears of each message, and the users that one request names.
+const MaxMembers = 100_000
+
+// Users validates and deduplicates user IDs, leaving out self. More than
+// MaxMembers are refused, whatever the app allows.
 func Users(field string, ids []string, self string) ([]string, error) {
-	out := make([]string, 0, len(ids))
+	if len(ids) > MaxMembers {
+		return nil, Invalid(field, field+" must name at most "+strconv.Itoa(MaxMembers)+" users")
+	}
+	out, seen := make([]string, 0, len(ids)), make(map[string]struct{}, len(ids))
 	for _, id := range ids {
 		if err := CheckUser(field, id); err != nil {
 			return nil, err
 		}
-		if id != self && !slices.Contains(out, id) {
+		if _, ok := seen[id]; !ok && id != self {
+			seen[id] = struct{}{}
 			out = append(out, id)
 		}
 	}

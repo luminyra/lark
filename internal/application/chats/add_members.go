@@ -68,9 +68,14 @@ func (s *Service) add(ctx context.Context, actor Caller, c chat.Conversation, us
 	if err != nil {
 		return nil, err
 	}
+	there := make(map[string]struct{}, len(members))
+	for _, m := range members {
+		there[m.UserID] = struct{}{}
+	}
 	// A copy: the transaction may run again with the same input.
 	added := slices.DeleteFunc(slices.Clone(users), func(user string) bool {
-		return slices.ContainsFunc(members, func(m chat.Membership) bool { return m.UserID == user })
+		_, ok := there[user]
+		return ok
 	})
 	if len(added) == 0 {
 		return nil, nil
