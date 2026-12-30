@@ -18,25 +18,27 @@ type UploadRule struct {
 	// MaxSize bounds the size in bytes.
 	MaxSize int64
 	// ContentTypes are the media types accepted, such as image/png, or
-	// image/* for any image. Empty accepts any.
+	// image/* for any image. Empty accepts any. Files that can run script in
+	// a browser are never accepted.
 	ContentTypes []string
 }
 
-// allows reports whether the rule accepts a file of the size and type.
-func (r UploadRule) allows(size int64, contentType string) bool {
-	if size <= 0 || size > r.MaxSize || contentType == "" || len(contentType) > 255 {
-		return false
+// allows reports whether the rule accepts a file of the size and type, and
+// returns the canonical form of the type.
+func (r UploadRule) allows(size int64, contentType string) (string, bool) {
+	contentType, ok := chat.ContentType(contentType)
+	if !ok || size <= 0 || size > r.MaxSize {
+		return "", false
 	}
 	if len(r.ContentTypes) == 0 {
-		return true
+		return contentType, true
 	}
-	contentType = strings.ToLower(contentType)
 	for _, pattern := range r.ContentTypes {
 		if ok, _ := path.Match(strings.ToLower(pattern), contentType); ok {
-			return true
+			return contentType, true
 		}
 	}
-	return false
+	return "", false
 }
 
 // UploadInput describes a file a client wants to upload: to a conversation,
@@ -60,8 +62,9 @@ func (s *Service) CreateUpload(ctx context.Context, caller Caller, in UploadInpu
 	if !in.Kind.HasAttachment() {
 		return Upload{}, chat.Invalid("kind", "kind must be image, file, audio or video")
 	}
-	rule, ok := s.o.Uploads[in.Kind]
-	if !ok || !rule.allows(in.Size, in.ContentType) {
+	// A kind without a rule has no size that it allows.
+	contentType, ok := s.o.Uploads[in.Kind].allows(in.Size, in.ContentType)
+	if !ok {
 		return Upload{}, chat.ErrUploadRefused
 	}
 	prefix := avatarPrefix(caller.App)
@@ -82,9 +85,9 @@ func (s *Service) CreateUpload(ctx context.Context, caller Caller, in UploadInpu
 	}
 	key := prefix + uuid.NewV7().String()
 	if in.Post {
-		return s.o.Storage.PresignPost(key, in.Size, in.ContentType)
+		return s.o.Storage.PresignPost(key, in.Size, contentType)
 	}
-	return s.o.Storage.PresignPut(key, in.Size, in.ContentType)
+	return s.o.Storage.PresignPut(key, in.Size, contentType)
 }
 
 // DownloadURL presigns the download of an attachment of a conversation of
@@ -103,14 +106,11 @@ func (s *Service) DownloadURL(ctx context.Context, caller Caller, id int64, key 
 	if !chat.ValidObjectKey(key) || !strings.HasPrefix(key, attachmentPrefix(c.App, c.ID)) && key != c.AvatarKey {
 		return "", time.Time{}, chat.Invalid("key", "key must be an attachment of this conversation")
 	}
+	contentType := ""
 	if key != c.AvatarKey {
-		ok, err := s.o.Store.HasAttachment(ctx, id, member.Floor(), key)
-		if err != nil {
+		if contentType, err = s.o.Store.AttachmentType(ctx, id, member.Floor(), key); err != nil {
 			return "", time.Time{}, err
 		}
-		if !ok {
-			return "", time.Time{}, chat.ErrNotFound
-		}
 	}
-	return s.o.Storage.PresignGet(key)
+	return s.o.Storage.PresignGet(key, contentType)
 }

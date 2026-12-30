@@ -81,13 +81,13 @@ func (s *Service) OpenReport(ctx context.Context, op Operator, report int64) (Op
 		if a == nil {
 			continue
 		}
-		if m.AttachmentURL, m.URLExpires, err = s.o.Storage.PresignGet(a.Key); err != nil {
+		if m.AttachmentURL, m.URLExpires, err = s.o.Storage.PresignGet(a.Key, a.ContentType); err != nil {
 			return OpenedReport{}, err
 		}
 		if a.ThumbnailKey == "" {
 			continue
 		}
-		if m.ThumbnailURL, _, err = s.o.Storage.PresignGet(a.ThumbnailKey); err != nil {
+		if m.ThumbnailURL, _, err = s.o.Storage.PresignGet(a.ThumbnailKey, ""); err != nil {
 			return OpenedReport{}, err
 		}
 	}

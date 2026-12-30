@@ -115,7 +115,10 @@ type Store interface {
 	// UpdateMessage also erases all edits of a recalled message, and the
 	// reactions to it.
 	UpdateMessage(ctx context.Context, m chat.Message) error
-	HasAttachment(ctx context.Context, conversation, floor int64, key string) (bool, error)
+	// AttachmentType returns what its sender says is the type of the attachment
+	// key of a message from seq floor that nobody recalled, "" for a preview,
+	// or fails with chat.ErrNotFound.
+	AttachmentType(ctx context.Context, conversation, floor int64, key string) (string, error)
 	// Messages reads up to limit messages from seq from, inclusive, up, or
 	// down when backward, never below floor.
 	Messages(ctx context.Context, conversation, from, floor int64, limit int, backward bool) ([]chat.Message, error)
@@ -334,7 +337,10 @@ type Limiter interface {
 type Storage interface {
 	PresignPut(key string, size int64, contentType string) (Upload, error)
 	PresignPost(key string, size int64, contentType string) (Upload, error)
-	PresignGet(key string) (string, time.Time, error)
+	// PresignGet signs a download, which a browser shows if contentType, that
+	// may be wrong or empty, is of an image, a sound or a video, and otherwise
+	// saves.
+	PresignGet(key, contentType string) (string, time.Time, error)
 }
 
 // Upload is a presigned upload.

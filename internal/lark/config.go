@@ -439,6 +439,7 @@ type Upload struct {
 	MaxSize int64 `toml:"max_size" env:"MAX_SIZE"`
 	// ContentTypes are media type patterns, such as image/*. Empty takes
 	// the kind's default: image/*, audio/* or video/*, and any for files.
+	// Types that can run script in a browser are refused in any case.
 	ContentTypes []string `toml:"content_types" env:"CONTENT_TYPES"`
 }
 

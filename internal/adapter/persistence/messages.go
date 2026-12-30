@@ -105,11 +105,17 @@ func (s *Store) UpdateMessage(ctx context.Context, m chat.Message) error {
 	return err
 }
 
-func (s *Store) HasAttachment(ctx context.Context, conversation, floor int64, key string) (bool, error) {
-	return s.db.Get[bool](ctx, `SELECT EXISTS(SELECT FROM messages
- WHERE conversation_id = @c AND seq >= @floor AND NOT recalled AND
- (content->'attachment'->>'key' = @key OR content->'attachment'->>'thumbnail_key' = @key))`,
+func (s *Store) AttachmentType(ctx context.Context, conversation, floor int64, key string) (string, error) {
+	contentType, err := s.db.Get[string](ctx, `
+		SELECT CASE WHEN content->'attachment'->>'key' = @key THEN coalesce(content->'attachment'->>'content_type', '') ELSE '' END AS type FROM messages
+		WHERE conversation_id = @c AND seq >= @floor AND NOT recalled AND
+			(content->'attachment'->>'key' = @key OR content->'attachment'->>'thumbnail_key' = @key)
+		ORDER BY type DESC LIMIT 1`,
 		cask.Args{"c": conversation, "floor": floor, "key": key})
+	if errors.Is(err, cask.ErrNotFound) {
+		return "", chat.ErrNotFound
+	}
+	return contentType, err
 }
 
 func (s *Store) Messages(ctx context.Context, conversation, from, floor int64, limit int, backward bool) ([]chat.Message, error) {

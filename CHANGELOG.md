@@ -6,8 +6,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- `CreateUpload` refuses content types with parameters, such as `audio/webm;codecs=opus`: send `audio/webm`.
+
 ### Fixed
 
+- `CreateUpload` refuses files that can run script in a browser, such as HTML and SVG, whatever the configuration. Downloads name the type of the response and have a browser save everything but images, sounds and videos.
 - A request that names more than 100,000 users, to create a group or add members, is refused with `LARK_INVALID_ARGUMENT`, and long lists of users no longer take time that grows with their square.
 
 ## [0.21.0] - 2026-12-31

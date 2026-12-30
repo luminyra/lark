@@ -186,6 +186,8 @@ Attributes are for routing and display, not secrets: every member reads them.
 
 Attachments are uploaded in three steps. `CreateUpload` checks the size and type against `uploads.<kind>`, then returns a key under the conversation and a presigned `PUT` URL. The client uploads the file and sends a message that names the key. A message may only name keys of its own conversation. `GetDownloadURL` presigns a download for members.
 
+The content type is a media type without parameters, such as `audio/webm` for what a browser records as `audio/webm;codecs=opus`. Types whose files can run script in a browser are refused whatever `uploads.<kind>.content_types` says: HTML, SVG and all other XML, JavaScript, `multipart/*` and `message/*`. A download opens in the browser only as the image, audio or video type that its message names, except those types. Any other file, previews and group pictures come as `application/octet-stream` to be saved, which an `<img>` still shows, and so do files that were uploaded before.
+
 ### Mentions and replies
 
 Any message that a member sends, text, attachment or custom, may carry:

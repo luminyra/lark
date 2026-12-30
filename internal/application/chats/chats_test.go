@@ -208,9 +208,12 @@ func (b bucket) PresignPost(key string, size int64, contentType string) (chats.U
 	return chats.Upload{Key: key, Method: "POST", URL: "https://bucket/", Fields: map[string]string{"key": key}}, nil
 }
 
-func (b bucket) PresignGet(key string) (string, time.Time, error) {
+func (b bucket) PresignGet(key, contentType string) (string, time.Time, error) {
 	if err := b.f.fail(); err != nil {
 		return "", time.Time{}, err
+	}
+	if contentType != "" {
+		key += "?type=" + contentType
 	}
 	return "https://bucket/" + key, time.Now(), nil
 }
@@ -624,6 +627,10 @@ func TestRefusals(t *testing.T) {
 	wantErr(t, "upload text", err, chat.ErrInvalid)
 	_, err = fx.svc.CreateUpload(ctx, alice, chats.UploadInput{ConversationID: id, Kind: chat.Image, ContentType: "image/png", Size: 101})
 	wantErr(t, "upload too large", err, chat.ErrUploadRefused)
+	for kind, contentType := range map[chat.Kind]string{chat.File: "text/html", chat.Image: "image/svg+xml"} {
+		_, err = fx.svc.CreateUpload(ctx, alice, chats.UploadInput{ConversationID: id, Kind: kind, ContentType: contentType, Size: 1})
+		wantErr(t, contentType, err, chat.ErrUploadRefused)
+	}
 	_, err = fx.svc.CreateUpload(ctx, alice, chats.UploadInput{ConversationID: id, Kind: chat.Video, ContentType: "video/mp4", Size: 1})
 	wantErr(t, "upload without a rule", err, chat.ErrUploadRefused)
 	_, err = fx.svc.CreateUpload(ctx, alice, chats.UploadInput{ConversationID: -1, Kind: chat.Image, ContentType: "image/png", Size: 1})
@@ -764,13 +771,13 @@ func TestRecallErasesHistoryAndDownloads(t *testing.T) {
 		}
 	}
 	key := fmt.Sprintf("app/%d/photo", id)
-	image, _, err := s.Send(ctx, a, chats.SendInput{ConversationID: id, ClientMsgID: "photo", Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: key, ThumbnailKey: key + "-thumb"}}})
+	image, _, err := s.Send(ctx, a, chats.SendInput{ConversationID: id, ClientMsgID: "photo", Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: key, ContentType: "image/png", ThumbnailKey: key + "-thumb"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{key, key + "-thumb"} {
-		if _, _, err := s.DownloadURL(ctx, b, id, k); err != nil {
-			t.Fatal(err)
+	for k, want := range map[string]string{key: "?type=image/png", key + "-thumb": ""} {
+		if url, _, err := s.DownloadURL(ctx, b, id, k); err != nil || url != "https://bucket/"+k+want {
+			t.Fatal(url, err)
 		}
 	}
 	if _, err = s.Recall(ctx, a, id, image.Seq); err != nil {

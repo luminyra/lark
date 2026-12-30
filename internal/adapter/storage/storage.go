@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/luminyra/lark/internal/application/chats"
+	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/silo"
 )
 
@@ -53,9 +54,14 @@ func (s Storage) PresignPost(key string, size int64, contentType string) (chats.
 	return chats.Upload{Key: key, Method: http.MethodPost, URL: f.URL, Fields: f.Fields, Expires: f.Expires}, nil
 }
 
-// PresignGet signs a download.
-func (s Storage) PresignGet(key string) (string, time.Time, error) {
-	p, err := s.Client.PresignGet(key, ttl(s.DownloadTTL), silo.ResponseHeaders{})
+// PresignGet signs a download whose response has contentType, whatever the
+// bucket recorded, when a browser may show it, and otherwise has it saved.
+func (s Storage) PresignGet(key, contentType string) (string, time.Time, error) {
+	headers := silo.ResponseHeaders{ContentType: "application/octet-stream", ContentDisposition: "attachment"}
+	if t, ok := chat.Shown(contentType); ok {
+		headers = silo.ResponseHeaders{ContentType: t, ContentDisposition: "inline"}
+	}
+	p, err := s.Client.PresignGet(key, ttl(s.DownloadTTL), headers)
 	if err != nil {
 		return "", time.Time{}, err
 	}
