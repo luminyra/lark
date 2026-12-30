@@ -60,6 +60,7 @@ var toPublic = ErrorDomain.MapCodes(map[string]trans.Code{
 	"LARK_CURSOR_EXPIRED":         trans.FailedPrecondition,
 	"LARK_UPLOADS_UNAVAILABLE":    trans.FailedPrecondition,
 	"LARK_UPLOAD_REFUSED":         trans.InvalidArgument,
+	"LARK_UPLOAD_LIMIT":           trans.ResourceExhausted,
 	"LARK_CONTACT_DENIED":         trans.PermissionDenied,
 	"LARK_ACCESS_CONFLICT":        trans.Aborted,
 	"LARK_MEMBER_SILENCED":        trans.PermissionDenied,

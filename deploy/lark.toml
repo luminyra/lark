@@ -144,6 +144,12 @@ search_window = "10s"
 report_rate = 10  # reports of messages per user per report_window, across replicas; 0 is off
 report_window = "1m"
 
+[uploads]
+daily_count = 300  # uploads per user and day, in UTC, across replicas; 0 is off
+daily_bytes = 1073741824  # and their bytes; 0 is off
+
+# lark copies attachments in the bucket and deletes unused uploads, so it needs
+# to reach the endpoint itself, with credentials to read, write, delete and list.
 # [storage]
 # endpoint = "http://minio:9000"
 # bucket = "lark"

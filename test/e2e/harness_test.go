@@ -38,6 +38,7 @@ import (
 	"github.com/luminyra/hail"
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/lark/internal/adapter/delivery"
+	"github.com/luminyra/lark/internal/adapter/storage/storagetest"
 	"github.com/luminyra/lark/internal/adapter/ward/wardtest"
 	"github.com/luminyra/lark/internal/lark"
 	"github.com/luminyra/moor"
@@ -287,6 +288,7 @@ type env struct {
 	log        *logBuffer
 	words      string
 	config     string // the path of the configuration
+	bucket     *storagetest.Bucket
 	// realPush sends with the push services of the settings, and not to push.
 	realPush bool
 	// adminKeys are the admin keys of app-1 and app-2, by app.
@@ -350,7 +352,7 @@ func start(t testing.TB, s settings) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, ward: startWard(t, s.ward), push: newPusher(), secret: hail.NewSecret(), gateway: gateway, log: &logBuffer{}, realPush: s.realPush}
+	e := &env{t: t, ward: startWard(t, s.ward), push: newPusher(), secret: hail.NewSecret(), gateway: gateway, log: &logBuffer{}, realPush: s.realPush, bucket: storagetest.New(t)}
 	nc, err := natsgo.Connect(natsURL)
 	if err != nil {
 		t.Fatal(err)
@@ -459,7 +461,7 @@ send_window = "1s"
 %[21]s
 
 [storage]
-endpoint = "http://127.0.0.1:9000"
+endpoint = "%[25]s"
 bucket = "lark"
 access_key_id = "test"
 secret_access_key = "test-secret"
@@ -474,7 +476,7 @@ level = "debug"
 [lifecycle]
 shutdown_timeout = "10s"
 `, appID, secretKey, e.secret.Encode(), issuer, e.ward.server.URL, databaseURL, larkNATS, s.fullPushLimit, s.filterMode, e.words, s.sendRate, s.onDelete,
-		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers, s.messages, s.users, s.limits, s.ward == nil, cmp.Or(s.deliveryInterval, "1m"), s.pushNetworks) + strings.ReplaceAll(s.extra, "{ward}", e.ward.server.URL)
+		base64.StdEncoding.EncodeToString(gatewaySecret), e.ward.grpc.Addr, records[appID], s.app, records["app-2"], s.maxMembers, s.messages, s.users, s.limits, s.ward == nil, cmp.Or(s.deliveryInterval, "1m"), s.pushNetworks, e.bucket.URL) + strings.ReplaceAll(s.extra, "{ward}", e.ward.server.URL)
 	// The apps go into the database as an operator with a lark from before
 	// would move them, and the rest is its configuration.
 	path := filepath.Join(dir, "old.toml")
@@ -528,6 +530,24 @@ func withoutApps(t testing.TB, old string) []byte {
 		t.Fatal(err)
 	}
 	return config
+}
+
+// upload sends body to where up says.
+func (e *env) upload(up *chatv1.CreateUploadResponse, contentType, body string) {
+	e.t.Helper()
+	req, err := http.NewRequestWithContext(e.t.Context(), up.GetMethod(), up.GetUrl(), strings.NewReader(body))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", contentType)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		e.t.Fatalf("upload: %s", resp.Status)
+	}
 }
 
 func (e *env) options() lark.Options {

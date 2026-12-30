@@ -235,6 +235,18 @@ type Store interface {
 	// settled before t, and returns of how many reports.
 	DeleteReportCopiesBefore(ctx context.Context, app string, t time.Time) (int64, error)
 
+	// AdmitUpload counts an upload of size bytes against what user may upload
+	// on the day of now, in UTC, or fails with chat.ErrUploadQuota.
+	AdmitUpload(ctx context.Context, app, user string, size int64, quota UploadQuota, now time.Time) error
+	// DeleteUploadQuotasBefore deletes the counts of the days before that of t.
+	DeleteUploadQuotasBefore(ctx context.Context, t time.Time) (int64, error)
+	// ClaimUpload claims the storing of an uploaded file for d, unless another
+	// claim of it lasts, and reports whether it did. ReleaseUpload ends a claim
+	// early, and DeleteUploadClaims deletes those that ended.
+	ClaimUpload(ctx context.Context, key string, d time.Duration) (bool, error)
+	ReleaseUpload(ctx context.Context, key string) error
+	DeleteUploadClaims(ctx context.Context) error
+
 	// PutUser records a user's display name, from ward, unless one is
 	// recorded that changed after at, or the user was deleted at that time
 	// or later.
@@ -333,8 +345,17 @@ type Limiter interface {
 	Allow(ctx context.Context, key string) bool
 }
 
-// Storage presigns uploads and downloads of attachments.
+// Storage keeps attachments, and presigns their uploads and downloads. What was
+// uploaded for a key is there only once Store was called, and stays the same.
 type Storage interface {
+	// Stored reports whether Store was called for key.
+	Stored(ctx context.Context, key string) (bool, error)
+	// Store keeps what was uploaded for key, so that no later upload changes
+	// it. It fails with chat.ErrNotFound when nothing was. It is called once.
+	Store(ctx context.Context, key string) error
+	// DeletePending deletes what was uploaded before t and never stored, and
+	// returns how many files that were.
+	DeletePending(ctx context.Context, before time.Time) (int, error)
 	PresignPut(key string, size int64, contentType string) (Upload, error)
 	PresignPost(key string, size int64, contentType string) (Upload, error)
 	// PresignGet signs a download, which a browser shows if contentType, that

@@ -24,6 +24,7 @@ var (
 	ErrCursorExpired   = sentinel("LARK_CURSOR_EXPIRED", "The sync cursor is too old. Reload the conversations.")
 	ErrUploadsOff      = sentinel("LARK_UPLOADS_UNAVAILABLE", "Uploads are not available.")
 	ErrUploadRefused   = sentinel("LARK_UPLOAD_REFUSED", "This file cannot be uploaded.")
+	ErrUploadQuota     = sentinel("LARK_UPLOAD_LIMIT", "You have uploaded too much today. Try again tomorrow.")
 	// ErrContactDenied refuses a direct conversation or a message in one
 	// without saying why: the app's backend decides who may talk.
 	ErrContactDenied  = sentinel("LARK_CONTACT_DENIED", "You cannot message this user.")

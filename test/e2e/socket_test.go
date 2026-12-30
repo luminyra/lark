@@ -71,6 +71,7 @@ func TestEveryMethodOverPier(t *testing.T) {
 	if put.GetKey() == "" || put.GetUrl() == "" {
 		t.Fatalf("upload %v", &put)
 	}
+	e.upload(&put, "application/pdf", "pdf")
 	e.must("alice", "a1", chatv1.Command_COMMAND_SEND_MESSAGE, &chatv1.SendMessageRequest{
 		ConversationId: direct.GetConversationId(), ClientMsgId: "pdf", Kind: chatv1.MessageKind_MESSAGE_KIND_FILE,
 		Attachment: &chatv1.Attachment{Key: put.GetKey(), ContentType: "application/pdf", Size: 3, Name: "a.pdf"},

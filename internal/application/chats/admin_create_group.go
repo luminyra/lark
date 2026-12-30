@@ -46,6 +46,11 @@ func (h adminCreateGroupHandler) prepare(c AdminCreateGroup) (AdminCreateGroup, 
 	return c, err
 }
 
+// uploads are the picture.
+func (adminCreateGroupHandler) uploads(c AdminCreateGroup) (string, []upload) {
+	return c.App, []upload{{"avatar_key", c.AvatarKey}}
+}
+
 func (h adminCreateGroupHandler) Handle(ctx context.Context, in AdminCreateGroup) (GroupCreated, error) {
 	view, duplicate, err := h.s.createGroup(ctx, Caller{App: in.App, User: in.OwnerID}, "", in.GroupInput, in.Attributes)
 	return GroupCreated{Conversation: view.Conversation, Duplicate: duplicate}, err

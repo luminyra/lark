@@ -427,6 +427,10 @@ type Uploads struct {
 	File  Upload `toml:"file" env:"FILE"`
 	Audio Upload `toml:"audio" env:"AUDIO"`
 	Video Upload `toml:"video" env:"VIDEO"`
+	// DailyCount and DailyBytes are how many uploads each user may announce a
+	// day, in UTC, and of how many bytes. Zero is no limit.
+	DailyCount int64 `toml:"daily_count" env:"DAILY_COUNT" default:"300"`
+	DailyBytes int64 `toml:"daily_bytes" env:"DAILY_BYTES" default:"1073741824"`
 	// UploadTTL and DownloadTTL are how long presigned URLs last.
 	UploadTTL   time.Duration `toml:"upload_ttl" env:"UPLOAD_TTL" default:"15m"`
 	DownloadTTL time.Duration `toml:"download_ttl" env:"DOWNLOAD_TTL" default:"1h"`
@@ -577,6 +581,9 @@ func (c *Config) Validate() error {
 	p.Check("search", c.Search.validate())
 	p.Check("console", c.Console.validate())
 	p.Check("limits", c.Limits.validate())
+	if c.Uploads.DailyCount < 0 || c.Uploads.DailyBytes < 0 {
+		p.Addf("uploads", "daily_count and daily_bytes must not be negative")
+	}
 	if c.Storage != nil {
 		p.Check("storage", c.Storage.Validate())
 	}

@@ -6,12 +6,24 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Upgrading
+
+- With `storage`, lark must reach the bucket itself, and its credentials must also allow it to delete and list. Presigning alone needed neither.
+- A migration adds the tables `upload_quotas` and `upload_claims`. Stop the replicas of an older version first: they would send messages whose files are not in place.
+
+### Added
+
+- `uploads.daily_count` and `uploads.daily_bytes` bound what a user uploads a day, 300 files and 1 GiB by default. Beyond that `CreateUpload` fails with `LARK_UPLOAD_LIMIT`.
+
 ### Changed
 
+- A message, or a group's picture, can only name a file that was uploaded, and fails with `LARK_INVALID_ARGUMENT` before.
 - `CreateUpload` refuses content types with parameters, such as `audio/webm;codecs=opus`: send `audio/webm`.
 
 ### Fixed
 
+- A file stays as it was when a message first named it, also while the address of its upload still works.
+- Uploads that nothing names are deleted after 7 days.
 - `CreateUpload` refuses files that can run script in a browser, such as HTML and SVG, whatever the configuration. Downloads name the type of the response and have a browser save everything but images, sounds and videos.
 - A request that names more than 100,000 users, to create a group or add members, is refused with `LARK_INVALID_ARGUMENT`, and long lists of users no longer take time that grows with their square.
 

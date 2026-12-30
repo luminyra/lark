@@ -170,6 +170,41 @@ func (s faultyStore) MessageByClientID(ctx context.Context, conversation int64, 
 	return s.next.MessageByClientID(ctx, conversation, sender, clientID)
 }
 
+func (s faultyStore) AdmitUpload(ctx context.Context, app, user string, size int64, quota chats.UploadQuota, now time.Time) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.AdmitUpload(ctx, app, user, size, quota, now)
+}
+
+func (s faultyStore) DeleteUploadQuotasBefore(ctx context.Context, t time.Time) (int64, error) {
+	if err := s.f.fail(); err != nil {
+		return 0, err
+	}
+	return s.next.DeleteUploadQuotasBefore(ctx, t)
+}
+
+func (s faultyStore) ClaimUpload(ctx context.Context, key string, d time.Duration) (bool, error) {
+	if err := s.f.fail(); err != nil {
+		return false, err
+	}
+	return s.next.ClaimUpload(ctx, key, d)
+}
+
+func (s faultyStore) ReleaseUpload(ctx context.Context, key string) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.ReleaseUpload(ctx, key)
+}
+
+func (s faultyStore) DeleteUploadClaims(ctx context.Context) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.DeleteUploadClaims(ctx)
+}
+
 func (s faultyStore) AttachmentType(ctx context.Context, conversation, floor int64, key string) (string, error) {
 	if err := s.f.fail(); err != nil {
 		return "", err

@@ -101,9 +101,9 @@ func (s *Service) build() {
 	setAttributes, startStream := setAttributesHandler{s}, startStreamHandler{s}
 	s.cmd = commands{
 		createDirect:      writ.NewCommand("chats.CreateDirect", createDirectHandler{s}, chain(valid)...),
-		createGroup:       writ.NewCommand("chats.CreateGroup", createGroup, chain(valid, before[CreateGroup, chat.View](createGroup.prepare))...),
-		adminCreateGroup:  writ.NewCommand("chats.AdminCreateGroup", adminCreateGroup, chain(valid, before[AdminCreateGroup, GroupCreated](adminCreateGroup.prepare))...),
-		updateGroup:       writ.NewCommand("chats.UpdateGroup", updateGroup, chain(valid, before[UpdateGroup, chat.View](updateGroup.prepare))...),
+		createGroup:       writ.NewCommand("chats.CreateGroup", createGroup, chain(valid, before[CreateGroup, chat.View](createGroup.prepare), stores[CreateGroup, chat.View](s, createGroup.uploads))...),
+		adminCreateGroup:  writ.NewCommand("chats.AdminCreateGroup", adminCreateGroup, chain(valid, before[AdminCreateGroup, GroupCreated](adminCreateGroup.prepare), stores[AdminCreateGroup, GroupCreated](s, adminCreateGroup.uploads))...),
+		updateGroup:       writ.NewCommand("chats.UpdateGroup", updateGroup, chain(valid, before[UpdateGroup, chat.View](updateGroup.prepare), stores[UpdateGroup, chat.View](s, updateGroup.uploads))...),
 		disband:           writ.NewCommand("chats.Disband", disbandHandler{s}, chain(valid)...),
 		hide:              writ.NewCommand("chats.Hide", hideHandler{s}, chain(valid)...),
 		unhide:            writ.NewCommand("chats.Unhide", unhideHandler{s}, chain(valid)...),
@@ -118,7 +118,7 @@ func (s *Service) build() {
 		transfer:          writ.NewCommand("chats.Transfer", transferHandler{s}, chain(valid)...),
 		setMemberSilence:  writ.NewCommand("chats.SetMemberSilence", silence, chain(valid, before[SetMemberSilence, struct{}](silence.prepare))...),
 		setGroupSilence:   writ.NewCommand("chats.SetGroupSilence", setGroupSilenceHandler{s}, chain(valid)...),
-		send:              writ.NewCommand("chats.Send", send, chain(valid, sends, before[SendMessage, Sent](send.prepare))...),
+		send:              writ.NewCommand("chats.Send", send, chain(valid, sends, before[SendMessage, Sent](send.prepare), stores[SendMessage, Sent](s, send.uploads))...),
 		markRead:          writ.NewCommand("chats.MarkRead", markReadHandler{s}, chain(valid)...),
 		recall:            writ.NewCommand("chats.Recall", recall, chain(valid, sends)...),
 		edit:              writ.NewCommand("chats.Edit", edit, chain(valid, sends, before[Edit, chat.Message](edit.prepare))...),

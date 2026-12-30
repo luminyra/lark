@@ -66,6 +66,19 @@ func (h sendHandler) prepare(c SendMessage) (SendMessage, error) {
 	return c, h.s.filter(c.App, &c.Content)
 }
 
+// uploads are the files of the message.
+func (sendHandler) uploads(c SendMessage) (string, []upload) {
+	a := c.Content.Attachment
+	if a == nil {
+		return "", nil
+	}
+	files := []upload{{"attachment.key", a.Key}}
+	if a.ThumbnailKey != "" {
+		files = append(files, upload{"attachment.thumbnail_key", a.ThumbnailKey})
+	}
+	return c.App, files
+}
+
 func (h sendHandler) Handle(ctx context.Context, in SendMessage) (Sent, error) {
 	s, caller, id := h.s, in.Caller, in.ConversationID
 	if in.byPeer() {

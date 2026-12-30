@@ -85,7 +85,8 @@ type Options struct {
 	// TypingTTL is how long a typing notice lasts.
 	TypingTTL time.Duration
 
-	Uploads UploadRules
+	Uploads     UploadRules
+	UploadQuota UploadQuota
 
 	// Now is the clock of message times. Nil means time.Now.
 	Now    func() time.Time

@@ -44,6 +44,14 @@ func (updateGroupHandler) prepare(c UpdateGroup) (UpdateGroup, error) {
 	return c, nil
 }
 
+// uploads are the picture.
+func (updateGroupHandler) uploads(c UpdateGroup) (string, []upload) {
+	if c.Avatar == nil {
+		return "", nil
+	}
+	return c.App, []upload{{"avatar_key", *c.Avatar}}
+}
+
 func (h updateGroupHandler) Handle(ctx context.Context, in UpdateGroup) (chat.View, error) {
 	s, name, avatar := h.s, in.Name, in.Avatar
 	c, m, err := s.group(ctx, in.Caller, in.ConversationID)

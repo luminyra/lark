@@ -149,6 +149,7 @@ func registerService(c *ioc.Container) {
 		jobs := &tick.Scheduler{Logger: logger}
 		jobs.Add(
 			tick.Job{Name: "housekeeping", Schedule: tick.Every(cfg.Sync.Housekeeping), Run: service.Housekeep},
+			tick.Job{Name: "unused uploads", Schedule: tick.Every(cfg.Sync.Housekeeping), Run: service.DeletePendingUploads},
 			tick.Job{Name: "deleted apps", Schedule: tick.Every(cmp.Or(c.Need[Options]().AppSweep, time.Hour)), Run: newSweep(c).Run},
 			tick.Job{Name: "streams", Schedule: tick.Every(cfg.Streams.Sweep), Run: func(ctx context.Context) error { return endIdleStreams(ctx, service) }},
 		)

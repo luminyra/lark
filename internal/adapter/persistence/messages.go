@@ -242,6 +242,9 @@ func (s *Store) DeleteUser(ctx context.Context, app, user string, at time.Time) 
 		if _, err := s.db.Exec(ctx, "DELETE FROM client_groups WHERE app_id = @app AND creator_id = @u", cask.Args{"app": app, "u": user}); err != nil {
 			return err
 		}
+		if _, err := s.db.Exec(ctx, "DELETE FROM upload_quotas WHERE app_id = @app AND user_id = @u", cask.Args{"app": app, "u": user}); err != nil {
+			return err
+		}
 		_, err := s.db.Exec(ctx, "DELETE FROM user_changes WHERE app_id = @app AND user_id = @u", cask.Args{"app": app, "u": user})
 		return err
 	})

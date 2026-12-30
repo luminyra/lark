@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -192,7 +194,46 @@ func (wordFilter) Check(text string) (string, error) {
 	return strings.ReplaceAll(text, "darn", "****"), nil
 }
 
-type bucket struct{ f *injector }
+type bucket struct {
+	f *injector
+	// lost are keys for which nothing was uploaded.
+	lost map[string]bool
+	// stored counts how often each key was stored.
+	stored *sync.Map
+	// slow is how long storing takes.
+	slow time.Duration
+}
+
+func (b bucket) Stored(_ context.Context, key string) (bool, error) {
+	if err := b.f.fail(); err != nil {
+		return false, err
+	}
+	_, ok := b.stored.Load(key)
+	return ok, nil
+}
+
+func (b bucket) Store(_ context.Context, key string) error {
+	if err := b.f.fail(); err != nil {
+		return err
+	}
+	if b.lost[key] {
+		return chat.ErrNotFound
+	}
+	time.Sleep(b.slow)
+	n, _ := b.stored.LoadOrStore(key, new(atomic.Int32))
+	n.(*atomic.Int32).Add(1)
+	return nil
+}
+
+func (b bucket) DeletePending(_ context.Context, before time.Time) (int, error) {
+	if err := b.f.fail(); err != nil {
+		return 0, err
+	}
+	if age := time.Since(before); age < 7*24*time.Hour || age > 8*24*time.Hour {
+		return 0, fmt.Errorf("deletes uploads after %v", age)
+	}
+	return 1, nil
+}
 
 func (b bucket) PresignPut(key string, size int64, contentType string) (chats.Upload, error) {
 	if err := b.f.fail(); err != nil {
@@ -296,9 +337,10 @@ func setup(t *testing.T, change func(*chats.Options)) *fixture {
 		Audit: audit, Apps: app,
 		Store: faultyStore{next: store, f: f},
 		IDs:   &ids{f: f}, Events: ev, Typing: ev, PushTargets: ev, SendLimit: limit, TypingLimit: limit,
-		Storage:    bucket{f: f},
-		Uploads:    chats.UploadRules{chat.Image: {MaxSize: 100, ContentTypes: []string{"image/*"}}, chat.File: {MaxSize: 100}},
-		LargeGroup: 4, AnonymizeDeleted: true,
+		Storage:     bucket{f: f, stored: new(sync.Map)},
+		Uploads:     chats.UploadRules{chat.Image: {MaxSize: 100, ContentTypes: []string{"image/*"}}, chat.File: {MaxSize: 100}},
+		UploadQuota: chats.UploadQuota{Uploads: 1000, Bytes: 100_000},
+		LargeGroup:  4, AnonymizeDeleted: true,
 	}
 	if change != nil {
 		change(&o)
@@ -428,6 +470,7 @@ func TestUseCasesSurviveFailures(t *testing.T) {
 	fx.faults(t, "Sync", func() error { _, err := fx.svc.Sync(ctx, bob, cursor, 1); return err })
 	fx.faults(t, "UserChanged", func() error { return fx.svc.UserChanged(ctx, "app", "bob", "Bob", time.Now()) })
 	fx.faults(t, "Housekeep", func() error { return fx.svc.Housekeep(ctx) })
+	fx.faults(t, "DeletePendingUploads", func() error { return fx.svc.DeletePendingUploads(ctx) })
 	fx.faults(t, "UserDeleted", func() error { return fx.svc.UserDeleted(ctx, "app", "alice", time.Now()) })
 	fx.faults(t, "Disband", func() error { return fx.svc.Disband(ctx, bob, id) })
 	if len(fx.events.forgot) == 0 {
@@ -649,6 +692,123 @@ func TestRefusals(t *testing.T) {
 	wantErr(t, "bad cursor", err, chat.ErrInvalidCursor)
 	_, err = fx.svc.Sync(ctx, alice, "", -1)
 	wantErr(t, "negative sync limit", err, chat.ErrInvalid)
+}
+
+// TestUploadQuota gives each user of each app so many uploads and bytes a day,
+// also when they ask for many at once.
+func TestUploadQuota(t *testing.T) {
+	clk := newClock()
+	fx := setup(t, func(o *chats.Options) {
+		o.Now, o.UploadQuota = clk.now, chats.UploadQuota{Uploads: 5, Bytes: 250}
+	})
+	ctx := t.Context()
+	ask := func(who chats.Caller, size int64) error {
+		_, err := fx.svc.CreateUpload(ctx, who, chats.UploadInput{Kind: chat.Image, ContentType: "image/png", Size: size})
+		return err
+	}
+	given := func(size int64, times int) (n int) {
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		for range times {
+			wg.Go(func() {
+				err := ask(caller("ada"), size)
+				if err != nil && !errors.Is(err, chat.ErrUploadQuota) {
+					t.Error(err)
+				}
+				if err == nil {
+					mu.Lock()
+					n++
+					mu.Unlock()
+				}
+			})
+		}
+		wg.Wait()
+		return n
+	}
+	if n := given(1, 20); n != 5 {
+		t.Fatalf("%d uploads, want 5", n)
+	}
+	other := caller("ada")
+	other.App = "other"
+	for _, who := range []chats.Caller{caller("bob"), other} {
+		if err := ask(who, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clk.advance(24 * time.Hour)
+	if n := given(100, 20); n != 2 {
+		t.Fatalf("%d uploads of 100 bytes, want 2", n)
+	}
+	// Refusals count for nothing.
+	if err := ask(caller("ada"), 50); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, "one byte more", ask(caller("ada"), 1), chat.ErrUploadQuota)
+}
+
+// TestLostUploads refuses to name files that nobody uploaded, and names them
+// once they are there.
+func TestLostUploads(t *testing.T) {
+	lost := map[string]bool{"app/avatars/lost": true}
+	fx := setup(t, func(o *chats.Options) { o.Storage = bucket{f: o.Storage.(bucket).f, lost: lost, stored: new(sync.Map)} })
+	ctx := t.Context()
+	alice := caller("alice")
+	group, err := fx.svc.CreateGroup(ctx, alice, chats.GroupInput{Name: "g", MemberIDs: []string{"bob"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := group.Conversation.ID
+	file, preview, picture := fmt.Sprintf("app/%d/lost", id), fmt.Sprintf("app/%d/preview", id), "app/avatars/lost"
+	lost[file], lost[preview] = true, true
+	send := func(a chat.Attachment) error {
+		_, _, err := fx.svc.Send(ctx, alice, chats.SendInput{ConversationID: id, ClientMsgID: a.Key + a.ThumbnailKey, Kind: chat.Image, Content: chat.Content{Attachment: &a}})
+		return err
+	}
+	name := func() map[string]error {
+		_, update := fx.svc.UpdateGroup(ctx, alice, id, nil, &picture)
+		_, create := fx.svc.CreateGroup(ctx, alice, chats.GroupInput{Name: "h", AvatarKey: picture})
+		_, _, admin := fx.svc.AdminCreateGroup(ctx, chats.Admin{App: "app"}, "alice", chats.GroupInput{Name: "i", AvatarKey: picture}, nil)
+		return map[string]error{
+			"send": send(chat.Attachment{Key: file}), "send a preview": send(chat.Attachment{Key: fmt.Sprintf("app/%d/there", id), ThumbnailKey: preview}),
+			"update a group": update, "create a group": create, "create a group as the backend": admin,
+		}
+	}
+	for what, err := range name() {
+		wantErr(t, what, err, chat.ErrInvalid)
+	}
+	clear(lost)
+	for what, err := range name() {
+		wantErr(t, what, err, nil)
+	}
+}
+
+// TestStoresOnce copies a file once for all the messages that name it at the
+// same time.
+func TestStoresOnce(t *testing.T) {
+	stored := new(sync.Map)
+	fx := setup(t, func(o *chats.Options) {
+		o.Storage = bucket{f: o.Storage.(bucket).f, stored: stored, slow: 300 * time.Millisecond}
+	})
+	ctx := t.Context()
+	group, err := fx.svc.CreateGroup(ctx, caller("alice"), chats.GroupInput{Name: "g"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := group.Conversation.ID
+	key := fmt.Sprintf("app/%d/file", id)
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			_, _, err := fx.svc.Send(ctx, caller("alice"), chats.SendInput{ConversationID: id, ClientMsgID: strconv.Itoa(i), Kind: chat.Image, Content: chat.Content{Attachment: &chat.Attachment{Key: key}}})
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if n, ok := stored.Load(key); !ok || n.(*atomic.Int32).Load() != 1 {
+		t.Fatal("stored other than once")
+	}
 }
 
 func TestWithoutOptionalAdapters(t *testing.T) {

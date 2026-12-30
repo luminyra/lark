@@ -73,6 +73,11 @@ func (h createGroupHandler) prepare(c CreateGroup) (CreateGroup, error) {
 	return c, nil
 }
 
+// uploads are the picture.
+func (createGroupHandler) uploads(c CreateGroup) (string, []upload) {
+	return c.App, []upload{{"avatar_key", c.AvatarKey}}
+}
+
 func (h createGroupHandler) Handle(ctx context.Context, in CreateGroup) (chat.View, error) {
 	view, duplicate, err := h.s.createGroup(ctx, in.Caller, in.User, in.GroupInput, nil)
 	if err != nil || !duplicate {

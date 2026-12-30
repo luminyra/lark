@@ -54,7 +54,8 @@ func registerUseCases(c *ioc.Container) {
 			LargeGroup:       cfg.Delivery.FullPushLimit,
 			AnonymizeDeleted: cfg.Users.OnDelete == "anonymize",
 			SyncMargin:       cfg.Sync.Margin, SyncRetention: cfg.Sync.Retention, TypingTTL: cfg.Messages.TypingTTL,
-			Uploads: uploadRules(cfg.Uploads), Logger: logger,
+			Uploads: uploadRules(cfg.Uploads), UploadQuota: chats.UploadQuota{Uploads: cfg.Uploads.DailyCount, Bytes: cfg.Uploads.DailyBytes},
+			Logger: logger,
 			Layers: layers(c),
 		}
 		// A command stages its frames in the delivery outbox and, with

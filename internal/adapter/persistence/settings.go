@@ -239,7 +239,7 @@ func (s Settings) EmptyApp(ctx context.Context, id string, limit int) (int, erro
 		return int(n), err
 	}
 	for _, table := range []string{
-		"members", "conversations", "client_groups", "direct_access", "reports", "report_users", "user_changes", "user_logs", "users", "message_days",
+		"members", "conversations", "client_groups", "direct_access", "reports", "report_users", "user_changes", "user_logs", "users", "message_days", "upload_quotas",
 	} {
 		//nolint:gosec // table is one of the constants above
 		n, err := s.exec(ctx, "DELETE FROM "+table+" WHERE ctid = ANY (ARRAY(SELECT ctid FROM "+table+" WHERE app_id = $1 LIMIT $2))", id, limit)

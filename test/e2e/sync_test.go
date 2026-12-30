@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -89,14 +90,14 @@ func TestUploads(t *testing.T) {
 		t.Fatalf("upload: %d %v", status, problem)
 	}
 	prefix := fmt.Sprintf("%s/%d/", appID, id)
-	if !strings.HasPrefix(put.GetKey(), prefix) || put.GetMethod() != http.MethodPut || !strings.HasPrefix(put.GetUrl(), "http://127.0.0.1:9000/lark/"+prefix) || put.GetExpireTime() == nil {
+	if !strings.HasPrefix(put.GetKey(), prefix) || put.GetMethod() != http.MethodPut || !strings.HasPrefix(put.GetUrl(), e.bucket.URL+"/lark/pending%20uploads/"+prefix) || put.GetExpireTime() == nil {
 		t.Fatalf("put %v", &put)
 	}
 	var post chatv1.CreateUploadResponse
 	e.api("bob", http.MethodPost, fmt.Sprintf("/v1/conversations/%d/uploads", id), &chatv1.CreateUploadRequest{
 		Kind: chatv1.MessageKind_MESSAGE_KIND_FILE, ContentType: "application/pdf", Size: 4096, Method: chatv1.UploadMethod_UPLOAD_METHOD_POST,
 	}, &post)
-	if post.GetMethod() != http.MethodPost || post.GetFields()["key"] != post.GetKey() {
+	if post.GetMethod() != http.MethodPost || post.GetFields()["key"] != "pending uploads/"+post.GetKey() {
 		t.Fatalf("post %v", &post)
 	}
 	if status, problem := e.api("bob", http.MethodPost, fmt.Sprintf("/v1/conversations/%d/uploads", id), &chatv1.CreateUploadRequest{
@@ -110,12 +111,19 @@ func TestUploads(t *testing.T) {
 		t.Fatalf("stranger uploads: %d", status)
 	}
 
-	// The uploaded file goes into a message.
+	// The uploaded file goes into a message, once it is there.
 	var sent chatv1.SendMessageResponse
-	e.must("bob", "b1", chatv1.Command_COMMAND_SEND_MESSAGE, &chatv1.SendMessageRequest{
+	image := &chatv1.SendMessageRequest{
 		ConversationId: id, ClientMsgId: "img", Kind: chatv1.MessageKind_MESSAGE_KIND_IMAGE,
 		Attachment: &chatv1.Attachment{Key: put.GetKey(), ContentType: "image/png", Size: 2048, Width: 10, Height: 10, Caption: "look"},
-	}, &sent)
+	}
+	if err := e.call("bob", "b1", chatv1.Command_COMMAND_SEND_MESSAGE, image, nil); code(err) != "LARK_INVALID_ARGUMENT" {
+		t.Fatalf("a file that nobody uploaded: %v", err)
+	}
+	e.upload(&put, "image/png", "picture")
+	e.must("bob", "b1", chatv1.Command_COMMAND_SEND_MESSAGE, image, &sent)
+	// The address still works, but no longer for what the members see.
+	e.upload(&put, "text/html", "another")
 	if sent.GetMessage().GetAttachment().GetKey() != put.GetKey() {
 		t.Fatalf("image message %v", &sent)
 	}
@@ -134,6 +142,19 @@ func TestUploads(t *testing.T) {
 	if !strings.Contains(down.GetUrl(), "X-Amz-Signature=") {
 		t.Fatalf("download %v", &down)
 	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, down.GetUrl(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil || string(body) != "picture" || resp.Header.Get("Content-Type") != "image/png" || resp.Header.Get("Content-Disposition") != "inline" {
+		t.Fatalf("downloaded %q as %v, %v", body, resp.Header, err)
+	}
 	if status, _ := e.api("alice", http.MethodGet, fmt.Sprintf("/v1/conversations/%d/downloads?key=%s", id, url.QueryEscape("app-1/1/x")), nil, nil); status != http.StatusBadRequest {
 		t.Fatalf("foreign download: %d", status)
 	}
@@ -145,6 +166,7 @@ func TestUploads(t *testing.T) {
 	}, &avatar); status != http.StatusOK {
 		t.Fatalf("avatar upload: %d %v", status, problem)
 	}
+	e.upload(&avatar, "image/jpeg", "face")
 	var withAvatar chatv1.Conversation
 	if status, problem := e.api("alice", http.MethodPost, "/v1/conversations:group", &chatv1.CreateGroupRequest{Name: "Pics", AvatarKey: avatar.GetKey(), MemberIds: []string{"bob"}}, &withAvatar); status != http.StatusOK {
 		t.Fatalf("group with avatar: %d %v", status, problem)
