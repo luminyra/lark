@@ -97,7 +97,7 @@ type Apps interface {
 	// Serve returns nil when lark serves an app now, chat.ErrAppUnusable when
 	// it cannot, and chat.ErrAppNotFound when it does not.
 	Serve(app string) error
-	// Key returns the app whose key has the digest that settings.Digest makes.
+	// Key returns the app whose key has the digest that apps.KeyDigest makes.
 	Key(digest string) (app string, ok bool)
 }
 
@@ -147,7 +147,7 @@ func (a Auth) Authenticate(ctx context.Context, authorization string) (context.C
 	_, key, _ := strings.Cut(authorization, " ")
 	// The digest of a random key tells nothing of the key, so that looking it up
 	// needs no constant time.
-	app, ok := a.Apps.Key(settings.Digest(key))
+	app, ok := a.Apps.Key(apps.KeyDigest(key))
 	if !ok {
 		return ctx, errUnknownKey
 	}

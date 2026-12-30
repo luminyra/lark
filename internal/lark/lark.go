@@ -34,6 +34,9 @@ type Options struct {
 	// Senders, when set, replace the push services of the apps, such as
 	// with fakes in tests.
 	Senders delivery.Senders
+	// AppSweep is how often to look for apps that ward deleted without lark
+	// hearing of it. Zero is an hour; a test has less time.
+	AppSweep time.Duration
 }
 
 // Run serves until ctx ends, reloading the configuration while it runs.

@@ -12,6 +12,7 @@ import (
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/wake"
 	ward "github.com/luminyra/ward/sdk"
+	"github.com/luminyra/ward/sdk/apps"
 )
 
 // ValidAppID reports whether id can be that of an app, which is a segment of
@@ -149,8 +150,7 @@ type SetWardKey struct{ App, Key string }
 
 // Validate checks that it looks like a key of ward's.
 func (c SetWardKey) Validate() error {
-	if c.Key != "" && (!strings.HasPrefix(c.Key, "sk_") && !strings.HasPrefix(c.Key, "rk_") || len(c.Key) > 256 ||
-		strings.ContainsFunc(c.Key, func(r rune) bool { return r <= ' ' || r > '~' })) {
+	if c.Key != "" && !apps.IsWardKey(c.Key) {
 		return invalid("key", "must be one of the app's secret keys at ward, which start with rk_ or sk_")
 	}
 	return nil
@@ -169,31 +169,15 @@ func (h setWardKey) Handle(ctx context.Context, c SetWardKey) (App, error) {
 	return h.s.saveApp(ctx, a, revision, actionWardKey, map[string]any{"set": c.Key != ""})
 }
 
-const wardKey = "ward_key"
-
-// WardKeyBinding is what the ward key of app is sealed with.
-func WardKeyBinding(app string) string { return stored.Binding("ward", app) }
-
 // SealWardKey sets the ward key of a, whose ID must be set.
-func (a *App) SealWardKey(sealer stored.Sealer, key string) error {
-	secrets := map[string]string{}
-	if key != "" {
-		secrets[wardKey] = key
-	}
-	v, err := stored.Seal(sealer, WardKeyBinding(a.ID), nil, secrets)
-	a.WardKey, a.WardKeyHint = v.Sealed, v.Hints[wardKey]
+func (a *App) SealWardKey(sealer stored.Sealer, key string) (err error) {
+	a.WardKey, a.WardKeyHint, err = apps.SealWardKey(sealer, a.ID, key)
 	return err
 }
 
-// SealedWardKey is the ward key as values that are stored. It goes to ward
-// alone, whose address is in lark's configuration, so that there is nothing
-// else to bind it to.
-func (a App) SealedWardKey() stored.Values { return stored.Values{Sealed: a.WardKey} }
-
 // OpenWardKey returns the ward key, empty without one, or stored.ErrSealed.
 func (a App) OpenWardKey(sealer stored.Sealer) (string, error) {
-	values, err := a.SealedWardKey().Secrets(sealer, WardKeyBinding(a.ID))
-	return values[wardKey], err
+	return apps.OpenWardKey(sealer, a.ID, a.WardKey)
 }
 
 // SetWardKey sets the ward key of an app, once ward says that it is one of the

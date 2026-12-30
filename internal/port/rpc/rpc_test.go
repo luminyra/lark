@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/luminyra/errs"
-	"github.com/luminyra/lark/internal/application/settings"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/trans"
+	"github.com/luminyra/ward/sdk/apps"
 )
 
 // The client reads an error's code and public message, never the text of its
@@ -56,7 +56,7 @@ func (served) Serve(app string) error {
 
 func (served) Key(digest string) (string, bool) {
 	for key, app := range map[string]string{"lark_1": "app", "lark_2": "off", "lark_3": "broken"} {
-		if digest == settings.Digest(key) {
+		if digest == apps.KeyDigest(key) {
 			return app, true
 		}
 	}

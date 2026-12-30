@@ -112,7 +112,7 @@ type ward struct {
 }
 
 // apps are the names of ward's apps, by ID. sk_<app> is a secret key of each.
-var apps = map[string]string{appID: "Chat", "app-2": "", "app-3": "Third", consoleApp: "Console"}
+var apps = map[string]string{appID: "Chat", "app-2": "", "app-3": "Third", consoleApp: "Console", keptApp: "Kept"}
 
 // serveApps serves what lark asks about apps over HTTP: their names, and whether
 // a secret key is one of an app's.
@@ -294,6 +294,8 @@ type env struct {
 	// as is the service whose certificate admin and api call with, nil for
 	// plain text.
 	as *workload.Identity
+	// sweep is the AppSweep of what run starts.
+	sweep time.Duration
 }
 
 // settings change the configuration of a test's lark.
@@ -543,7 +545,7 @@ func (e *env) run() map[string]net.Addr {
 	started := make(chan map[string]net.Addr, 1)
 	done := make(chan error, 1)
 	o := e.options()
-	o.Started = func(a map[string]net.Addr) { started <- a }
+	o.Started, o.AppSweep = func(a map[string]net.Addr) { started <- a }, e.sweep
 	if !e.realPush {
 		o.Senders = senders{appID: e.push}
 	}

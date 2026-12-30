@@ -13,6 +13,7 @@ import (
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/application/settings"
 	"github.com/luminyra/lark/internal/domain/chat"
+	"github.com/luminyra/ward/sdk/apps"
 )
 
 // Settings implements settings.Store.
@@ -361,12 +362,12 @@ func (s Settings) Reseal(ctx context.Context, keys stored.Resealer) (sealed, los
 		sealed += int(n)
 		return err
 	}
-	apps, err := s.Apps(ctx)
+	list, err := s.Apps(ctx)
 	if err != nil {
 		return 0, 0, err
 	}
-	for _, a := range apps {
-		if err := again(a.SealedWardKey(), settings.WardKeyBinding(a.ID), "UPDATE apps SET ward_key = $3 WHERE app_id = $1 AND ward_key = $2", a.ID); err != nil {
+	for _, a := range list {
+		if err := again(stored.Values{Sealed: a.WardKey}, apps.WardKeyBinding(a.ID), "UPDATE apps SET ward_key = $3 WHERE app_id = $1 AND ward_key = $2", a.ID); err != nil {
 			return sealed, lost, err
 		}
 	}

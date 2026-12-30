@@ -5,9 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"math"
-	"net/http"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/luminyra/dove"
@@ -150,37 +148,6 @@ func eventConsumer(cfg WardEvents, js jetstream.JetStream, sub dovenats.Subscrip
 		// user in their conversations. One that is not JSON is dropped.
 		MaxAttempts: math.MaxInt32, Backoff: resil.Retry{Delay: delay, MaxDelay: 5 * time.Minute, Jitter: 0.2},
 	}), nil
-}
-
-// webhook serves ward's webhooks with the secrets of the latest
-// configuration, and answers 404 without any.
-type webhook struct {
-	events  ward.Events
-	logger  *slog.Logger
-	handler atomic.Pointer[http.Handler]
-}
-
-// apply switches to the secrets of cfg.
-func (h *webhook) apply(cfg Webhook) error {
-	if !cfg.Configured() {
-		h.handler.Store(nil)
-		return nil
-	}
-	next, err := ward.Webhook{Events: h.events, Secrets: cfg.Secrets, AppSecrets: cfg.AppSecrets, Logger: h.logger}.Handler()
-	if err != nil {
-		return err
-	}
-	h.handler.Store(&next)
-	return nil
-}
-
-func (h *webhook) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	next := h.handler.Load()
-	if next == nil {
-		http.NotFound(w, r)
-		return
-	}
-	(*next).ServeHTTP(w, r)
 }
 
 // endedConsumer returns the consumer that tells ended what ward ended, for

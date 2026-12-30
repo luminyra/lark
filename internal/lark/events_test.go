@@ -18,6 +18,7 @@ import (
 	"github.com/luminyra/srv"
 	"github.com/luminyra/ward/event"
 	ward "github.com/luminyra/ward/sdk"
+	"github.com/luminyra/ward/sdk/apps"
 	"github.com/nats-io/nats-server/v2/server"
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -111,8 +112,8 @@ func TestEventConsumersDurables(t *testing.T) {
 }
 
 func TestWebhookSecretsReload(t *testing.T) {
-	h := &webhook{}
-	if err := h.apply(Webhook{}); err != nil {
+	h := &apps.Webhook{}
+	if err := h.Apply(nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
@@ -120,7 +121,7 @@ func TestWebhookSecretsReload(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("without secrets: %d", rec.Code)
 	}
-	if err := h.apply(Webhook{Secrets: []string{hail.NewSecret().Encode()}}); err != nil {
+	if err := h.Apply([]string{hail.NewSecret().Encode()}, nil); err != nil {
 		t.Fatal(err)
 	}
 	rec = httptest.NewRecorder()
@@ -128,7 +129,7 @@ func TestWebhookSecretsReload(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("unsigned: %d", rec.Code)
 	}
-	if err := h.apply(Webhook{Secrets: []string{"nope"}}); err == nil {
+	if err := h.Apply([]string{"nope"}, nil); err == nil {
 		t.Fatal("a bad secret applied")
 	}
 }

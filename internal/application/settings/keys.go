@@ -2,15 +2,13 @@ package settings
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"strings"
-	"unicode/utf8"
 	"uuid"
 
 	"github.com/luminyra/conf/stored"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/wake"
+	"github.com/luminyra/ward/sdk/apps"
 )
 
 const (
@@ -19,13 +17,6 @@ const (
 	// MaxKeys bounds the keys of an app.
 	MaxKeys = 20
 )
-
-// Digest returns what is kept of a key: its SHA-256, in hex. A key is random
-// and long, so that nobody finds it from that.
-func Digest(key string) string {
-	sum := sha256.Sum256([]byte(key))
-	return hex.EncodeToString(sum[:])
-}
 
 // CreateKey makes a key for the backends of an app. The key itself is in the
 // answer, and nowhere after.
@@ -39,7 +30,7 @@ type NewKey struct {
 
 // Validate checks the name.
 func (c CreateKey) Validate() error {
-	if strings.TrimSpace(c.Name) == "" || utf8.RuneCountInString(c.Name) > 64 || !utf8.ValidString(c.Name) || strings.ContainsFunc(c.Name, func(r rune) bool { return r < ' ' }) {
+	if !apps.IsKeyName(c.Name) {
 		return invalid("name", "must be 1 to 64 characters, such as what uses the key")
 	}
 	return nil
@@ -55,7 +46,7 @@ func (h createKey) Handle(ctx context.Context, c CreateKey) (NewKey, error) {
 	if err != nil {
 		return NewKey{}, err
 	}
-	k, err := h.s.AddKey(ctx, c.App, strings.TrimSpace(c.Name), Digest(secret), stored.Hint(secret))
+	k, err := h.s.AddKey(ctx, c.App, strings.TrimSpace(c.Name), apps.KeyDigest(secret), stored.Hint(secret))
 	return NewKey{Key: k, Secret: secret}, err
 }
 

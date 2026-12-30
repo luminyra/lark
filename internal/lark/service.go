@@ -58,7 +58,7 @@ import (
 // The container closes the resources after Run returns.
 type Service struct {
 	lifecycle       *srv.App
-	webhook         *webhook
+	webhook         *apps.Webhook
 	logger          *slog.Logger
 	verifiesGateway bool
 }
@@ -69,7 +69,7 @@ type Service struct {
 // applied. Call Watch before Run.
 func (s *Service) Watch(live *conf.Live[Config]) {
 	live.OnChange(func(_, next *Config) {
-		if err := s.webhook.apply(next.Ward.Webhook); err != nil {
+		if err := s.webhook.Apply(next.Ward.Webhook.Secrets, next.Ward.Webhook.AppSecrets); err != nil {
 			s.logger.Error("configuration not applied", slog.Any("error", err))
 			return
 		}
@@ -116,8 +116,8 @@ func registerService(c *ioc.Container) {
 			return nil, srv.UsageError(fmt.Errorf("lifecycle: %w", err))
 		}
 		lifecycle.Check("postgres", db.Ping)
-		s := &Service{verifiesGateway: len(cfg.Auth.GatewaySecrets) > 0, lifecycle: lifecycle, webhook: &webhook{events: noted(c.Need[*wardsdk.Ended](), allEvents(service, newAppGone(c))), logger: logger}, logger: logger}
-		if err := s.webhook.apply(cfg.Ward.Webhook); err != nil {
+		s := &Service{verifiesGateway: len(cfg.Auth.GatewaySecrets) > 0, lifecycle: lifecycle, webhook: &apps.Webhook{Events: noted(c.Need[*wardsdk.Ended](), allEvents(service, newAppGone(c))), Logger: logger}, logger: logger}
+		if err := s.webhook.Apply(cfg.Ward.Webhook.Secrets, cfg.Ward.Webhook.AppSecrets); err != nil {
 			return nil, srv.UsageError(err)
 		}
 
@@ -149,6 +149,7 @@ func registerService(c *ioc.Container) {
 		jobs := &tick.Scheduler{Logger: logger}
 		jobs.Add(
 			tick.Job{Name: "housekeeping", Schedule: tick.Every(cfg.Sync.Housekeeping), Run: service.Housekeep},
+			tick.Job{Name: "deleted apps", Schedule: tick.Every(cmp.Or(c.Need[Options]().AppSweep, time.Hour)), Run: newSweep(c).Run},
 			tick.Job{Name: "streams", Schedule: tick.Every(cfg.Streams.Sweep), Run: func(ctx context.Context) error { return endIdleStreams(ctx, service) }},
 		)
 		if cfg.Console.App != "" {
