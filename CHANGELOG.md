@@ -19,6 +19,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - clients: A response with an enum value newer than the client no longer fails in Swift or loses the value in Kotlin. Swift has `.unknown(String)`, so a `switch` needs a `default`. Kotlin enums are value classes with the same constants, whose `name` is what the server sent: `entries` and `valueOf` are gone, and a `when` needs an `else`.
 - clients: Kotlin refuses an enrollment key with a service prefix, such as `berth_enroll_`, as TypeScript and Swift do.
 
+## [sdk 0.8.0] - 2026-12-31
+
+Released as `sdk/v0.8.0`.
+
+### Added
+
+- sdk: `sdk/admin` calls lark's operator API from a trusted backend, with the operator's Ward access token on each call through `AsOperator`.
+
 ## [0.20.2] - 2026-12-30
 
 Released as `v0.20.2`.

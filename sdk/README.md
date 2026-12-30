@@ -1,6 +1,6 @@
 # Lark Go SDK
 
-Install with `go get github.com/luminyra/lark/sdk@v0.7.1` using Go 1.27+.
+Install with `go get github.com/luminyra/lark/sdk@latest` using Go 1.27+.
 Create a shared gRPC client at startup and close it on shutdown. `Dial`
 connects lazily over TLS. Use `Connect` with `rpc.ClientOptions` for custom
 trust, interceptors or a discoverer resolving `disc:///lark`.
