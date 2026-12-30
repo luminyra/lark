@@ -13,7 +13,7 @@ import (
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/application/settings"
 	"github.com/luminyra/lark/internal/domain/chat"
-	"github.com/luminyra/ward/sdk/apps"
+	"github.com/luminyra/ward/sdk/go/apps"
 )
 
 // Settings implements settings.Store.

@@ -10,7 +10,7 @@ import (
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/seal"
 	"github.com/luminyra/trans"
-	"github.com/luminyra/ward/sdk/apps"
+	"github.com/luminyra/ward/sdk/go/apps"
 )
 
 // The client reads an error's code and public message, never the text of its

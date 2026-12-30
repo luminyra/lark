@@ -8,7 +8,7 @@ import (
 	"github.com/luminyra/trans"
 	"github.com/luminyra/trans/rpc/mw"
 	"github.com/luminyra/wake"
-	ward "github.com/luminyra/ward/sdk"
+	ward "github.com/luminyra/ward/sdk/go"
 	"google.golang.org/grpc"
 )
 

@@ -16,7 +16,7 @@ import (
 
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/lark/internal/lark"
-	"github.com/luminyra/ward/sdk/leavers"
+	"github.com/luminyra/ward/sdk/go/leavers"
 )
 
 // wardOf answers as ward's HTTP side does: key is of app, and only here is

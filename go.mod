@@ -36,7 +36,7 @@ require (
 	github.com/luminyra/obs/telemetry v0.11.0
 	github.com/luminyra/ordo v0.2.0
 	github.com/luminyra/pier/api v0.1.2
-	github.com/luminyra/pier/sdk/go v0.3.0
+	github.com/luminyra/pier/sdk/go v0.1.0
 	github.com/luminyra/resil v0.8.1
 	github.com/luminyra/resil/nats v0.1.2
 	github.com/luminyra/seal v0.11.0
@@ -51,7 +51,7 @@ require (
 	github.com/luminyra/wake v0.4.0
 	github.com/luminyra/ward/api v0.11.1
 	github.com/luminyra/ward/event v0.6.0
-	github.com/luminyra/ward/sdk/go v0.15.0
+	github.com/luminyra/ward/sdk/go v0.1.0
 	github.com/luminyra/writ v0.5.0
 	github.com/luminyra/writ/otelwrit v0.3.0
 	github.com/luminyra/writ/writsql v0.7.0

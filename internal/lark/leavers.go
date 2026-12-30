@@ -21,7 +21,7 @@ import (
 	"github.com/luminyra/seal/safe"
 	"github.com/luminyra/sl"
 	"github.com/luminyra/srv"
-	"github.com/luminyra/ward/sdk/leavers"
+	"github.com/luminyra/ward/sdk/go/leavers"
 )
 
 // DeleteUsers looks for the users and machines of an app whom ward deleted

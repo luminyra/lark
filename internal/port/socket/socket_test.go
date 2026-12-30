@@ -10,8 +10,8 @@ import (
 	"github.com/luminyra/errs"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/seal/pass"
-	ward "github.com/luminyra/ward/sdk"
-	"github.com/luminyra/ward/sdk/apps"
+	ward "github.com/luminyra/ward/sdk/go"
+	"github.com/luminyra/ward/sdk/go/apps"
 )
 
 // served serves one app, and has another whose settings cannot be used.

@@ -28,16 +28,16 @@ tidy: ## Verify module metadata against the selected dependencies
 	GOWORK=off $(GO) mod tidy -diff
 	cd api && GOWORK=off $(GO) mod tidy -diff
 	cd event && GOWORK=off $(GO) mod tidy -diff
-	cd sdk && GOWORK=off $(GO) mod tidy -diff
+	cd sdk/go && GOWORK=off $(GO) mod tidy -diff
 
 vet: ## Run Go static analysis, the integration tests included
 	$(GO) vet -tags=integration ./...
 	cd api && $(GO) vet ./...
 	cd event && $(GO) vet ./...
-	cd sdk && $(GO) vet ./...
+	cd sdk/go && $(GO) vet ./...
 
 fix: ## Fail if go fix would change a file in any module (the CI gate)
-	@status=0; for dir in . api event sdk; do \
+	@status=0; for dir in . api event sdk/go; do \
 		out=$$(cd "$$dir" && $(GO) fix -diff ./...) || status=1; \
 		if [ -n "$$out" ]; then printf '%s\n' "$$out"; status=1; fi; \
 	done; exit $$status
@@ -57,7 +57,7 @@ test: ## Run unit tests, the event module's with the race detector and full cove
 
 sdk-cover: ## Test the SDK module with the race detector and check its coverage
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -r "$$tmp"' EXIT; \
-	cd sdk; $(GO) test -race -shuffle=on -count=1 -coverprofile="$$tmp/cover" ./...; \
+	cd sdk/go; $(GO) test -race -shuffle=on -count=1 -coverprofile="$$tmp/cover" ./...; \
 	$(GO) tool cover -func="$$tmp/cover" > "$$tmp/report"; \
 	awk -v min="$(COVER_MIN)" '/^total:/ { print "sdk coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }' "$$tmp/report"
 

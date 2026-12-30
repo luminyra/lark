@@ -16,7 +16,7 @@ import (
 	"github.com/luminyra/seal/safe"
 	"github.com/luminyra/srv"
 	"github.com/luminyra/wake"
-	"github.com/luminyra/ward/sdk/apps"
+	"github.com/luminyra/ward/sdk/go/apps"
 	"github.com/luminyra/writ"
 	"github.com/luminyra/writ/otelwrit"
 )

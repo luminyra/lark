@@ -21,8 +21,8 @@ import (
 	"github.com/luminyra/lark/internal/port/api"
 	pier "github.com/luminyra/pier/api"
 	"github.com/luminyra/seal/pass"
-	ward "github.com/luminyra/ward/sdk"
-	"github.com/luminyra/ward/sdk/apps"
+	ward "github.com/luminyra/ward/sdk/go"
+	"github.com/luminyra/ward/sdk/go/apps"
 	"google.golang.org/protobuf/proto"
 )
 

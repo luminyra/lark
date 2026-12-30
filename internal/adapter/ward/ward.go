@@ -12,7 +12,7 @@ import (
 	"github.com/luminyra/trans/rpc"
 	accessv1 "github.com/luminyra/ward/api/gen/go/ward/access/v1"
 	userv1 "github.com/luminyra/ward/api/gen/go/ward/user/v1"
-	wardsdk "github.com/luminyra/ward/sdk"
+	wardsdk "github.com/luminyra/ward/sdk/go"
 	"google.golang.org/grpc"
 )
 
