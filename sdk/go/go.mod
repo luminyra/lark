@@ -1,4 +1,4 @@
-module github.com/luminyra/lark/sdk
+module github.com/luminyra/lark/sdk/go
 
 go 1.27
 

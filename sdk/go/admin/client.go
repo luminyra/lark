@@ -1,5 +1,5 @@
 // Package admin calls lark's operator API from a trusted Go backend.
-// For app-scoped operations use github.com/luminyra/lark/sdk.
+// For app-scoped operations use github.com/luminyra/lark/sdk/go.
 package admin
 
 import (

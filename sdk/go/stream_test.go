@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
-	lark "github.com/luminyra/lark/sdk"
+	lark "github.com/luminyra/lark/sdk/go"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

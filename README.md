@@ -25,7 +25,7 @@ lark is the message service of an instant messaging platform. It keeps the conve
 - **Limits.** lark limits each user's send rate across replicas, and also the size of messages, groups and attachments. Only members send.
 - **Replicas.** lark is stateless apart from PostgreSQL and NATS. Run as many replicas as you like.
 - **Events for other backends.** With `events.enabled`, lark publishes what happens in conversations to NATS JetStream, committed with the change, at least once and in order per conversation, so that a backend such as a bot or an agent platform hears of new messages without connecting to pier. The event types are in the dependency-free module [`github.com/luminyra/lark/event`](event).
-- **A Go SDK.** Backends call lark through [`github.com/luminyra/lark/sdk`](sdk/go), as a user with their access token or as any user or agent with a signed identity, and receive its events with the same package. The contract alone is the module [`github.com/luminyra/lark/api`](api).
+- **A Go SDK.** Backends call lark through [`github.com/luminyra/lark/sdk/go`](sdk/go), as a user with their access token or as any user or agent with a signed identity, and receive its events with the same package. The contract alone is the module [`github.com/luminyra/lark/api`](api).
 - **Settings while it runs.** [Which apps lark serves](#apps), their rules, keys, push services and word lists are in the database, where operators change them without a restart.
 - **Apps kept apart.** Every frame is addressed by app and user, as pier keys connections, so apps that share ward's pool of users never see each other's messages.
 
@@ -511,10 +511,10 @@ The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1)
 
 ### From a Go backend
 
-`github.com/luminyra/lark/sdk` is the client for backends. Its package is named `lark`:
+`github.com/luminyra/lark/sdk/go` is the client for backends. Its package is named `lark`:
 
 ```go
-import lark "github.com/luminyra/lark/sdk"
+import lark "github.com/luminyra/lark/sdk/go"
 
 client, err := lark.Dial(lark.ClientConfig{
     Address:        "lark:9090",

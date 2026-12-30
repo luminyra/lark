@@ -23,5 +23,5 @@
 //
 // The package is named lark and its path ends in sdk, so import it by name:
 //
-//	import lark "github.com/luminyra/lark/sdk"
+//	import lark "github.com/luminyra/lark/sdk/go"
 package lark

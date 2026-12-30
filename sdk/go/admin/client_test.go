@@ -11,7 +11,7 @@ import (
 	"time"
 
 	adminv1 "github.com/luminyra/lark/api/gen/go/lark/admin/v1"
-	"github.com/luminyra/lark/sdk/admin"
+	"github.com/luminyra/lark/sdk/go/admin"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"

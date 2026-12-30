@@ -17,7 +17,7 @@ import (
 	"github.com/luminyra/dove"
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/lark/event"
-	lark "github.com/luminyra/lark/sdk"
+	lark "github.com/luminyra/lark/sdk/go"
 	"github.com/luminyra/seal/pass"
 	"github.com/luminyra/trans/rpc"
 	"google.golang.org/grpc"

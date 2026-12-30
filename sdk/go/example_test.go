@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log"
 
-	lark "github.com/luminyra/lark/sdk"
+	lark "github.com/luminyra/lark/sdk/go"
 )
 
 // A backend answers in a conversation as an agent of app-1, with the

@@ -1,6 +1,6 @@
 # Lark Go SDK
 
-Install with `go get github.com/luminyra/lark/sdk@latest` using Go 1.27+.
+Install with `go get github.com/luminyra/lark/sdk/go@latest` using Go 1.27+.
 Create a shared gRPC client at startup and close it on shutdown. `Dial`
 connects lazily over TLS. Use `Connect` with `rpc.ClientOptions` for custom
 trust, interceptors or a discoverer resolving `disc:///lark`.
@@ -8,7 +8,7 @@ trust, interceptors or a discoverer resolving `disc:///lark`.
 ```go
 import (
     "context"
-    lark "github.com/luminyra/lark/sdk"
+    lark "github.com/luminyra/lark/sdk/go"
 )
 
 func send(ctx context.Context, c *lark.Client, token, messageID, text string, conversationID int64) error {
@@ -56,7 +56,7 @@ interceptors. TLS is on by default.
 import (
     "context"
     adminv1 "github.com/luminyra/lark/api/gen/go/lark/admin/v1"
-    "github.com/luminyra/lark/sdk/admin"
+    "github.com/luminyra/lark/sdk/go/admin"
 )
 
 func listApps(ctx context.Context, c *admin.Client, token string) (*adminv1.ListAppsResponse, error) {
