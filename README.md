@@ -31,6 +31,10 @@ lark is the message service of an instant messaging platform. It keeps the conve
 
 <p align="center"><img src="https://images.luminyra.dev/luminyra/github/lark/cover-v4.webp" alt="A singing skylark sends speech bubbles along a curved line like musical notes." width="640"></p>
 
+**Client SDKs** · [TypeScript](clients/typescript) · [Swift](clients/apple) · [Kotlin](clients/android)
+
+Use these clients for conversations, messages and incremental sync. Keep application secrets on the backend with the [Go SDK](sdk).
+
 ## Contents
 
 - [Status](#status) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Conversations](#conversations) · [Messages](#messages) · [Searching](#searching) · [Unread counts](#unread-counts) · [Syncing](#syncing) · [Reporting messages](#reporting-messages)
