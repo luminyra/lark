@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-31
+
+Released as `v0.21.0`.
+
+### Dependencies
+
+- Require `dove v0.7.0`, `pier/api v0.1.2`, `pier/sdk v0.3.0`, `ward/api v0.11.1`, `ward/sdk v0.15.0`.
+
 ### Added
 
 - An app that ward deleted without lark hearing of it goes too, once ward left it out of its answers for a day of hourly checks. Nothing is removed while ward does not answer, or when most apps are missing.

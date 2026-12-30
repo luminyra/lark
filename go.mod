@@ -13,7 +13,7 @@ require (
 	github.com/luminyra/conf/consul v0.7.0
 	github.com/luminyra/disc v0.6.0
 	github.com/luminyra/disc/consul v0.6.0
-	github.com/luminyra/dove v0.6.0
+	github.com/luminyra/dove v0.7.0
 	github.com/luminyra/dove/envelope v0.2.0
 	github.com/luminyra/dove/nats v0.10.0
 	github.com/luminyra/dove/outbox v0.6.0
@@ -35,8 +35,8 @@ require (
 	github.com/luminyra/obs/oteltrans v0.5.0
 	github.com/luminyra/obs/telemetry v0.11.0
 	github.com/luminyra/ordo v0.2.0
-	github.com/luminyra/pier/api v0.1.1
-	github.com/luminyra/pier/sdk v0.2.2
+	github.com/luminyra/pier/api v0.1.2
+	github.com/luminyra/pier/sdk v0.3.0
 	github.com/luminyra/resil v0.8.1
 	github.com/luminyra/resil/nats v0.1.2
 	github.com/luminyra/seal v0.11.0
@@ -49,9 +49,9 @@ require (
 	github.com/luminyra/trans/rpc v0.9.0
 	github.com/luminyra/veto v0.4.1
 	github.com/luminyra/wake v0.4.0
-	github.com/luminyra/ward/api v0.11.0
+	github.com/luminyra/ward/api v0.11.1
 	github.com/luminyra/ward/event v0.6.0
-	github.com/luminyra/ward/sdk v0.14.1-0.20261230135248-22fe97ec9ad4
+	github.com/luminyra/ward/sdk v0.15.0
 	github.com/luminyra/writ v0.5.0
 	github.com/luminyra/writ/otelwrit v0.3.0
 	github.com/luminyra/writ/writsql v0.7.0
