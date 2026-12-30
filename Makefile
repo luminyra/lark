@@ -21,7 +21,8 @@ fmt: ## Format Go source files
 	gofmt -w .
 
 fmt-check: ## Verify Go source formatting
-	@files="$$(gofmt -l .)"; if [ -n "$$files" ]; then printf '%s\n' "$$files"; exit 1; fi
+	@files="$$(gofmt -l .)" || exit 1; \
+	test -z "$$files" || { echo "Run gofmt on:"; echo "$$files"; exit 1; }
 
 tidy: ## Verify module metadata against the selected dependencies
 	GOWORK=off $(GO) mod tidy -diff
@@ -49,20 +50,23 @@ lint: ## Run golangci-lint with .golangci.yml (not part of check)
 
 test: ## Run unit tests, the event module's with the race detector and full coverage
 	$(GO) test -count=1 ./...
-	@set -eu; out=$$(mktemp); trap 'rm -f "$$out"' EXIT; \
-	cd event; $(GO) test -race -shuffle=on -count=1 -coverprofile="$$out" ./...; \
-	$(GO) tool cover -func="$$out" | awk '/^total:/ { print "event coverage: " $$NF; found = 1; pass = $$NF+0 >= 100 } END { exit !(found && pass) }'
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -r "$$tmp"' EXIT; \
+	cd event; $(GO) test -race -shuffle=on -count=1 -coverprofile="$$tmp/cover" ./...; \
+	$(GO) tool cover -func="$$tmp/cover" > "$$tmp/report"; \
+	awk '/^total:/ { print "event coverage: " $$NF; found = 1; pass = $$NF+0 >= 100 } END { exit !(found && pass) }' "$$tmp/report"
 
 sdk-cover: ## Test the SDK module with the race detector and check its coverage
-	@set -eu; out=$$(mktemp); trap 'rm -f "$$out"' EXIT; \
-	cd sdk; $(GO) test -race -shuffle=on -count=1 -coverprofile="$$out" ./...; \
-	$(GO) tool cover -func="$$out" | awk -v min="$(COVER_MIN)" '/^total:/ { print "sdk coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }'
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -r "$$tmp"' EXIT; \
+	cd sdk; $(GO) test -race -shuffle=on -count=1 -coverprofile="$$tmp/cover" ./...; \
+	$(GO) tool cover -func="$$tmp/cover" > "$$tmp/report"; \
+	awk -v min="$(COVER_MIN)" '/^total:/ { print "sdk coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }' "$$tmp/report"
 
 cover: ## Check unit, integration and end-to-end statement coverage with the race detector
-	@set -eu; out=$$(mktemp); source=$$(mktemp); trap 'rm -f "$$out" "$$source"' EXIT; \
-	./deploy/integration.sh "$(GO)" -shuffle=on -coverpkg=./... -coverprofile="$$out"; \
-	awk '!/\.pb\.go:/' "$$out" > "$$source"; \
-	$(GO) tool cover -func="$$source" | awk -v min="$(COVER_MIN)" '/^total:/ { print "source coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }'
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -r "$$tmp"' EXIT; \
+	./deploy/integration.sh "$(GO)" -shuffle=on -coverpkg=./... -coverprofile="$$tmp/cover"; \
+	awk '!/\.pb\.go:/' "$$tmp/cover" > "$$tmp/source"; \
+	$(GO) tool cover -func="$$tmp/source" > "$$tmp/report"; \
+	awk -v min="$(COVER_MIN)" '/^total:/ { print "source coverage: " $$NF " (minimum " min "%)"; found = 1; pass = $$NF+0 >= min } END { exit !(found && pass) }' "$$tmp/report"
 
 check: fmt-check tidy vet fix caskvet test sdk-cover cover ## Run the repository checks
 
