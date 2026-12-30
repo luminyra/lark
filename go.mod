@@ -49,9 +49,9 @@ require (
 	github.com/luminyra/trans/rpc v0.9.0
 	github.com/luminyra/veto v0.4.1
 	github.com/luminyra/wake v0.4.0
-	github.com/luminyra/ward/api v0.10.0
+	github.com/luminyra/ward/api v0.11.0
 	github.com/luminyra/ward/event v0.6.0
-	github.com/luminyra/ward/sdk v0.13.0
+	github.com/luminyra/ward/sdk v0.14.1-0.20261230135248-22fe97ec9ad4
 	github.com/luminyra/writ v0.5.0
 	github.com/luminyra/writ/otelwrit v0.3.0
 	github.com/luminyra/writ/writsql v0.7.0
