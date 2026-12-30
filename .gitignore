@@ -8,3 +8,7 @@
 *.out
 *.test
 bin/
+
+# Swift Package Manager
+.build/
+.swiftpm/
