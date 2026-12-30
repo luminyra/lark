@@ -52,17 +52,16 @@ suspend fun example(endpoint: String, token: suspend () -> String?, conversation
 
 `sendMessage` and `startStream` require a stable `clientMsgId` of 1–64 UTF-8 bytes without ASCII spaces, control bytes or DEL. Preserve it when retrying. To send directly to a peer use `conversationId = "0"` and set `peerId`. Append pieces using the stream’s next index, then finish or abort.
 
-Coroutine cancellation cancels the underlying HTTP call. Catch `HttpError` for service failures and inspect `status`, `code` and `retryAfter`. Other network failures can throw `IOException`. Avoid logging tokens, response details or request bodies. The SDK disables redirects and automatic connection retries.
+Coroutine cancellation cancels the underlying HTTP call. Catch `HttpError` for service failures and inspect `status`, `code` and `retryAfter`. Other network failures can throw `IOException`. Avoid logging tokens, response details or request bodies. The SDK disables redirects and automatic connection retries. A request takes at most 30 seconds, plus the wait of a long poll. An `OkHttpClient` with a call timeout of its own keeps it.
 
 ## Contract
 
-The generated [LarkClient and models](src/main/kotlin/dev/luminyra/lark/LarkClient.kt) follow ProtoJSON. Pass 64-bit integers as decimal strings. Review user permissions before changing the [RPC list](../rpc.json). After editing that list or the [service definitions](../../api/proto/), regenerate from `clients/android`.
+The generated [LarkClient and models](src/main/kotlin/dev/luminyra/lark/LarkClient.kt) follow ProtoJSON. Pass 64-bit integers as decimal strings. An enumeration keeps a value that this version does not know, so give every `when` an `else` branch. Review user permissions before changing the [RPC list](../rpc.json). After editing that list or the [service definitions](../../api/proto/), regenerate from the repository root. One [generator](../typescript/tool/generate.mjs) writes all three clients.
 
 ```sh
-cd tool
-npm install
+cd clients/typescript
+npm ci
 npm run generate
-npm run check
 ```
 
 Gradle uses the checked-in sources directly and does not require Node.js.

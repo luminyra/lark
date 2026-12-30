@@ -25,7 +25,7 @@ private let base = URL(string: "https://gateway.test/api/")!
     #expect(throws: Lark.ClientError.self) {
         _ = try LarkClient(baseURL: URL(string: "http://example.test/")!, accessToken: { nil })
     }
-    for token in ["", "sk_x", "till_sk_x", "ward_sk_x", "parley_sk_x", "Bearer bad", "x\r\ny"] {
+    for token in ["", "sk_x", "till_sk_x", "ward_sk_x", "parley_sk_x", "berth_enroll_x", "my-app_enroll_x", "Bearer bad", "x\r\ny"] {
         let client = try LarkClient(baseURL: base, accessToken: { token }, transport: { _ in
             Issue.record("Unexpected network call")
             throw CancellationError()

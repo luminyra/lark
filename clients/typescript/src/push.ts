@@ -50,7 +50,11 @@ function decode(type: string, bytes: Uint8Array): Record<string, unknown> {
         continue
       }
       default:
-        value = enums[kind] ? enums[kind][reader.int32()] : decode(kind, reader.bytes())
+        if (enums[kind]) {
+          // Keep the number of a value newer than this client.
+          const number = reader.int32()
+          value = enums[kind][number] ?? String(number)
+        } else value = decode(kind, reader.bytes())
     }
     if (repeated) ((output[name] ??= []) as unknown[]).push(value)
     else output[name] = value

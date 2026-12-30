@@ -139,3 +139,8 @@ test('close cancels recovery without applying stale results', async () => {
   assert.equal(request.aborted, true)
   assert.equal(rt.checkpoint.cursor, undefined)
 })
+
+test('keeps the number of a push value newer than this client', () => {
+  const push = decodePush({ command: 98309, payload: new Uint8Array([8, 1, 16, 99]) })
+  assert.equal(push.data.type, '99')
+})

@@ -112,3 +112,9 @@ private func reply(_ json: String) -> (Data, HTTPURLResponse) {
     await #expect(throws: Lark.ClientError.self) { try await live.receive(command: 98309, payload: Data()) }
     #expect(await live.checkpoint.cursor == "before")
 }
+
+@Test func newerPushValuesKeepTheirNumber() throws {
+    let push = try #require(try Lark.Push.decode(command: 98309, payload: Data([8, 1, 16, 99])))
+    guard case .changeNotice(let notice) = push else { Issue.record("Expected a change notice"); return }
+    #expect(notice.type == .unknown("99"))
+}
