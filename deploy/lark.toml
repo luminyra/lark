@@ -156,6 +156,9 @@ daily_bytes = 1073741824  # and their bytes; 0 is off
 # access_key_id = "..."
 # secret_access_key = "..."
 # path_style = true
+# The bucket's address at a gateway that passes clients on to endpoint. The
+# presigned URLs stay signed for endpoint, whose Host and path the gateway sends:
+# public_url = "https://files.example.com/media"
 
 [users]
 on_delete = "remove"

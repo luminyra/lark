@@ -40,7 +40,7 @@ require (
 	github.com/luminyra/resil v0.8.1
 	github.com/luminyra/resil/nats v0.1.2
 	github.com/luminyra/seal v0.11.0
-	github.com/luminyra/silo v0.2.1
+	github.com/luminyra/silo v0.3.0
 	github.com/luminyra/sl v0.7.1
 	github.com/luminyra/srv v0.10.0
 	github.com/luminyra/tick v0.4.2

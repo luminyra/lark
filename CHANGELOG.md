@@ -6,6 +6,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-31
+
+Released as `v0.23.0`.
+
+### Dependencies
+
+- Require `silo v0.3.0`.
+
+### Added
+
+- `storage.public_url` is the bucket's address at a gateway, for storage that clients do not reach. The addresses of attachments lead there and stay signed for `storage.endpoint`.
+
 ## [sdk/typescript 0.1.1] - 2026-12-31
 
 Released as `sdk/typescript/v0.1.1`.
