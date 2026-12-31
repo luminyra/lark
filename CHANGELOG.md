@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [sdk/typescript 0.1.1] - 2026-12-31
+
+Released as `sdk/typescript/v0.1.1`.
+
+### Added
+
+- clients: The TypeScript client is on npm: `npm install @luminyra/lark`.
+
 ## [0.22.0] - 2026-12-31
 
 Released as `v0.22.0`.

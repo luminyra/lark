@@ -4,13 +4,10 @@ Conversations, membership, messages, sync, reactions, attachments and streams.
 Browser ES modules with TypeScript declarations. Push decoding uses the
 minimal protobufjs reader and a field table generated from socket.proto.
 
-## Install from source
-
-With Node 22 or later, run `npm ci`, `npm test` and `npm pack` in
-`sdk/typescript`. In your application install the resulting archive.
+## Install
 
 ```sh
-npm install /path/to/luminyra-lark-0.1.0.tgz
+npm install @luminyra/lark
 ```
 
 ## Usage
