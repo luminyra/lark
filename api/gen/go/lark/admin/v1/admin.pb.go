@@ -4217,7 +4217,8 @@ type SettleReportRequest struct {
 	// Recall every message of the report that is not recalled yet.
 	Recall bool `protobuf:"varint,5,opt,name=recall,proto3" json:"recall,omitempty"`
 	// Silence these users, of the report's reported_users, in the group until
-	// silence_until, in the future. They must still be members.
+	// silence_until, in the future. They must still be members. A silence of
+	// theirs that ends later stays as it is.
 	SilenceUserIds []string               `protobuf:"bytes,6,rep,name=silence_user_ids,json=silenceUserIds,proto3" json:"silence_user_ids,omitempty"`
 	SilenceUntil   *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=silence_until,json=silenceUntil,proto3" json:"silence_until,omitempty"`
 	unknownFields  protoimpl.UnknownFields

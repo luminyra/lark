@@ -307,6 +307,33 @@ func TestSettleReports(t *testing.T) {
 	}
 }
 
+// Another report makes a silence longer, and never shorter.
+func TestSettlementsKeepLongerSilences(t *testing.T) {
+	fx := setup(t, reporting)
+	ctx := t.Context()
+	id := team(t, fx)
+	seq := fx.say(t, "bob", id, "buy this")
+	day := func(n int) time.Time {
+		return time.Now().Add(time.Duration(n) * 24 * time.Hour).UTC().Round(time.Microsecond)
+	}
+	month, week, year := day(30), day(7), day(365)
+	for _, next := range []struct {
+		reporter    string
+		asked, want time.Time
+	}{{"carol", month, month}, {"dave", week, month}, {"alice", year, year}} {
+		report := fx.report(t, next.reporter, id, seq)
+		if err := fx.svc.SettleReport(ctx, root, report, "why", chats.Settlement{Silence: []string{"bob"}, Until: next.asked}); err != nil {
+			t.Fatal(err)
+		}
+		if m, err := fx.store.Member(ctx, id, "bob"); err != nil || !m.SilencedUntil.Equal(next.want) {
+			t.Errorf("silenced until %v, want %v, %v", m.SilencedUntil, next.want, err)
+		}
+		if r, err := fx.store.Report(ctx, "app", report); err != nil || !r.Reported[0].SilencedUntil.Equal(next.want) {
+			t.Errorf("the report says %+v, want %v, %v", r.Reported, next.want, err)
+		}
+	}
+}
+
 // Of two operators who settle a report at once, one does.
 func TestConcurrentSettlements(t *testing.T) {
 	fx := setup(t, reporting)

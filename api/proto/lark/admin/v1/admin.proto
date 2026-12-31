@@ -895,7 +895,8 @@ message SettleReportRequest {
   // Recall every message of the report that is not recalled yet.
   bool recall = 5;
   // Silence these users, of the report's reported_users, in the group until
-  // silence_until, in the future. They must still be members.
+  // silence_until, in the future. They must still be members. A silence of
+  // theirs that ends later stays as it is.
   repeated string silence_user_ids = 6;
   google.protobuf.Timestamp silence_until = 7;
 }

@@ -29,7 +29,7 @@ type Settlement struct {
 	// Recall recalls the messages that are not recalled yet.
 	Recall bool
 	// Silence are users the report is against, still members of the group, to
-	// silence until Until.
+	// silence until Until. Who is silenced for longer already stays so.
 	Silence []string
 	Until   time.Time
 }
@@ -146,10 +146,15 @@ func (s *Service) silenceReported(ctx context.Context, in SettleReport, c *chat.
 		if err != nil {
 			return err
 		}
-		if _, err := s.silence(ctx, in.actor(), *c, target, in.Until); err != nil {
+		// Another report does not let anyone speak again sooner.
+		until := in.Until
+		if target.SilencedUntil.After(until) {
+			until = target.SilencedUntil
+		}
+		if _, err := s.silence(ctx, in.actor(), *c, target, until); err != nil {
 			return err
 		}
-		r.Reported[i].SilencedUntil = in.Until
+		r.Reported[i].SilencedUntil = until
 	}
 	return nil
 }
