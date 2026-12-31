@@ -1,6 +1,6 @@
 package dev.luminyra.lark
 
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -40,8 +40,8 @@ class LarkRealtime(
     private val updates = MutableSharedFlow<LarkEvent>()
     val events = updates.asSharedFlow()
     private val queue = Channel<Pair<Int, ByteArray>>(capacity)
-    private val overflow = AtomicBoolean()
-    private val running = AtomicBoolean()
+    private val overflow = atomic(false)
+    private val running = atomic(false)
 
     suspend fun checkpoint() = lock.withLock { LarkCheckpoint(cursor, last.toMap()) }
 
@@ -49,7 +49,7 @@ class LarkRealtime(
     fun offer(command: Int, payload: ByteArray): Boolean {
         if (command !in 0x18001..0x18007) return false
         if (queue.trySend(command to payload.copyOf()).isSuccess) return true
-        overflow.set(true)
+        overflow.value = true
         return false
     }
 
@@ -62,7 +62,7 @@ class LarkRealtime(
                 if (overflow.getAndSet(false)) catchUp()
             }
         } finally {
-            running.set(false)
+            running.value = false
         }
     }
 
@@ -75,7 +75,7 @@ class LarkRealtime(
             is MessagePush -> {
                 val id = requireNotNull(push.message.conversationId)
                 val seq = requireNotNull(push.message.seq).toLong()
-                if (seq - 1 > last.getOrDefault(id, 0)) pull(id, seq - 1)
+                if (seq - 1 > (last[id] ?: 0)) pull(id, seq - 1)
                 deliver(id, push)
             }
             is ConversationNotice -> {

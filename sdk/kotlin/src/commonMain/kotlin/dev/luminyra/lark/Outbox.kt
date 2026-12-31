@@ -1,5 +1,7 @@
 package dev.luminyra.lark
 
+import kotlinx.atomicfu.locks.reentrantLock
+import kotlinx.atomicfu.locks.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -18,6 +20,7 @@ class LarkOutbox(
         override fun toString() = "Snapshot([redacted])"
     }
 
+    private val lock = reentrantLock()
     private val pending = linkedMapOf<String, SendMessageRequest>()
     private var sending: Job? = null
     private var closed = false
@@ -29,47 +32,44 @@ class LarkOutbox(
 
     private fun SendMessageRequest.snapshotCopy() = copy(mentions = mentions?.toList())
 
-    @Synchronized
-    fun snapshot() = Snapshot(owner, pending.values.map { it.snapshotCopy() })
+    fun snapshot() = lock.withLock { Snapshot(owner, pending.values.map { it.snapshotCopy() }) }
 
-    @Synchronized
-    fun enqueue(input: SendMessageRequest) {
+    fun enqueue(input: SendMessageRequest) = lock.withLock {
         check(!closed)
         require(input.clientMsgId !in pending)
         pending[input.clientMsgId] = input.snapshotCopy()
     }
 
-    @Synchronized
-    fun discard(clientMsgId: String): Boolean {
+    fun discard(clientMsgId: String): Boolean = lock.withLock {
         check(sending == null)
-        return pending.remove(clientMsgId) != null
+        pending.remove(clientMsgId) != null
     }
 
     /** Reject overlapping flushes so a failed attempt cannot trigger an unsolicited retry. */
     suspend fun flush(): List<SendMessageResponse> = coroutineScope {
         val job = coroutineContext.job
         val sent = mutableListOf<SendMessageResponse>()
-        synchronized(this@LarkOutbox) {
+        lock.withLock {
             if (closed) throw CancellationException("Outbox closed")
             check(sending == null) { "Flush already running" }
             sending = job
         }
         try {
             while (true) {
-                val input = synchronized(this@LarkOutbox) { pending.values.firstOrNull() } ?: break
+                val input = lock.withLock { pending.values.firstOrNull() } ?: break
                 job.ensureActive()
                 sent.add(send(input.snapshotCopy()))
                 job.ensureActive()
-                synchronized(this@LarkOutbox) { pending.remove(input.clientMsgId) }
+                lock.withLock { pending.remove(input.clientMsgId) }
             }
             sent
         } finally {
-            synchronized(this@LarkOutbox) { sending = null }
+            lock.withLock { sending = null }
         }
     }
 
     fun close() {
-        val active = synchronized(this) {
+        val active = lock.withLock {
             closed = true
             pending.clear()
             sending

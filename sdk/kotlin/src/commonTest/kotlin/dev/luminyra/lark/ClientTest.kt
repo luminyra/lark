@@ -3,20 +3,9 @@ package dev.luminyra.lark
 import kotlin.test.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
-import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
-import okio.Buffer
 
 class ClientTest {
     private val base = "https://api.test/gateway"
-    private fun mock(handler: (Request) -> Response) = OkHttpClient.Builder()
-        .addInterceptor { handler(it.request()) }.build()
-
-    private fun Request.reply(json: String = "{}", status: Int = 200) = Response.Builder()
-        .request(this).protocol(Protocol.HTTP_1_1).code(status).message("test")
-        .body(json.toResponseBody()).build()
-
-    private fun Request.text() = Buffer().also { body!!.writeTo(it) }.readUtf8()
 
     @Test fun rejectServiceCredentialsBeforeTransport() = runBlocking {
         val client = mock { error("Unexpected transport call") }
@@ -28,8 +17,7 @@ class ClientTest {
 
     @Test fun readErrorDetailsAndBackoff() = runBlocking {
         val client = mock {
-            it.reply("""{"message":"slow","details":[{"reason":"LIMIT"}]}""", 429)
-                .newBuilder().header("Retry-After", "10").build()
+            Reply("""{"message":"slow","details":[{"reason":"LIMIT"}]}""", 429, "Retry-After" to "10")
         }
         val http = ServiceHttp(base, { "user" }, client)
         val error = assertFailsWith<HttpError> { http.request<Unit>("GET", "/test") }
@@ -39,12 +27,12 @@ class ClientTest {
     }
 
     @Test fun sendMessageOmitsConversationFromBody() = runBlocking {
-        lateinit var request: Request
-        val client = LarkClient(base, { "user" }, mock { request = it; it.reply() })
+        lateinit var request: Sent
+        val client = LarkClient(base, { "user" }, mock { request = it; Reply() })
         client.sendMessage(SendMessageRequest("0", peerId = "u", clientMsgId = "m", text = "hi"))
         assertEquals("/gateway/v1/conversations/0/messages", request.url.encodedPath)
-        assertFalse(request.text().contains("conversationId"))
-        assertTrue(request.text().contains(""""clientMsgId":"m""""))
+        assertFalse(request.body.contains("conversationId"))
+        assertTrue(request.body.contains(""""clientMsgId":"m""""))
     }
 
     @Test fun messageIdsMatchServerByteLimitAndCharacterRules() {
@@ -73,18 +61,18 @@ class ClientTest {
     }
 
     @Test fun expiredCursorBootstrapsAndPullsAllPagesOnce() = runBlocking {
-        val requests = mutableListOf<Request>()
+        val requests = mutableListOf<Sent>()
         val client = LarkClient(base, { "user" }, mock {
             requests += it
             when (requests.size) {
-                1 -> it.reply("""{"code":"LARK_CURSOR_EXPIRED"}""", 400)
-                2 -> it.reply("""{"cursor":"now"}""")
-                3 -> it.reply("""{"conversations":[{"conversationId":"1","maxSeq":"2"}],"nextPageToken":"p"}""")
-                4 -> it.reply("""{"messages":[{"conversationId":"1","seq":"1"}],"hasMore":true}""")
-                5 -> it.reply("""{"messages":[{"conversationId":"1","seq":"2"}]}""")
-                6 -> it.reply()
-                7 -> it.reply("""{"cursor":"later","conversations":[{"conversationId":"1","maxSeq":"2"}],"hasMore":true}""")
-                else -> it.reply("""{"cursor":"done"}""")
+                1 -> Reply("""{"code":"LARK_CURSOR_EXPIRED"}""", 400)
+                2 -> Reply("""{"cursor":"now"}""")
+                3 -> Reply("""{"conversations":[{"conversationId":"1","maxSeq":"2"}],"nextPageToken":"p"}""")
+                4 -> Reply("""{"messages":[{"conversationId":"1","seq":"1"}],"hasMore":true}""")
+                5 -> Reply("""{"messages":[{"conversationId":"1","seq":"2"}]}""")
+                6 -> Reply()
+                7 -> Reply("""{"cursor":"later","conversations":[{"conversationId":"1","maxSeq":"2"}],"hasMore":true}""")
+                else -> Reply("""{"cursor":"done"}""")
             }
         })
         val events = mutableListOf<LarkEvent>()
@@ -93,8 +81,8 @@ class ClientTest {
         live.accept(0x18001, byteArrayOf(10, 4, 16, 1, 24, 2))
         live.accept(0x18005, byteArrayOf(8, 1))
         assertEquals(8, requests.size)
-        assertEquals("2", requests[4].url.queryParameter("fromSeq"))
-        assertEquals("p", requests[5].url.queryParameter("pageToken"))
+        assertEquals("2", requests[4].url.parameters["fromSeq"])
+        assertEquals("p", requests[5].url.parameters["pageToken"])
         assertEquals("done", live.checkpoint().cursor)
         val messages = events.filterIsInstance<LarkEvent.Push>().map { it.value }.filterIsInstance<MessagePush>()
         assertEquals(listOf("1", "2"), messages.map { it.message.seq })
@@ -104,9 +92,9 @@ class ClientTest {
         var count = 0
         val client = LarkClient(base, { "user" }, mock {
             when (++count) {
-                1 -> it.reply("""{"messages":[{"conversationId":"1","seq":"1"}]}""")
-                2 -> it.reply("""{"cursor":"next","conversations":[{"conversationId":"1","maxSeq":"3"}]}""")
-                else -> it.reply("{}", 503)
+                1 -> Reply("""{"messages":[{"conversationId":"1","seq":"1"}]}""")
+                2 -> Reply("""{"cursor":"next","conversations":[{"conversationId":"1","maxSeq":"3"}]}""")
+                else -> Reply("{}", 503)
             }
         })
         val values = mutableListOf<String?>()
@@ -121,10 +109,10 @@ class ClientTest {
     }
 
     @Test fun streamGapDuplicateReplaceAndTerminal() = runBlocking {
-        val requests = mutableListOf<Request>()
+        val requests = mutableListOf<Sent>()
         val client = LarkClient(base, { "user" }, mock {
             requests += it
-            it.reply("""{"conversationId":"1","streamId":"2","state":"STREAM_STATE_ACTIVE","text":"AB","nextIndex":2}""")
+            Reply("""{"conversationId":"1","streamId":"2","state":"STREAM_STATE_ACTIVE","text":"AB","nextIndex":2}""")
         })
         val states = mutableListOf<Stream>()
         val live = LarkRealtime(client) { if (it is LarkEvent.StreamUpdated) states += it.stream }
@@ -140,7 +128,7 @@ class ClientTest {
     }
 
     @Test fun boundedQueueAndFlowSubscription() = runBlocking {
-        val client = LarkClient(base, { "user" }, mock { it.reply("""{"cursor":"ok"}""") })
+        val client = LarkClient(base, { "user" }, mock { Reply("""{"cursor":"ok"}""") })
         val live = LarkRealtime(client, LarkCheckpoint("start"), capacity = 1)
         assertTrue(live.offer(0x18004, byteArrayOf(8, 1)))
         assertFalse(live.offer(0x18004, byteArrayOf(8, 1)))

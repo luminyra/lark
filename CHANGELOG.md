@@ -27,6 +27,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `CreateUpload` refuses files that can run script in a browser, such as HTML and SVG, whatever the configuration. Downloads name the type of the response and have a browser save everything but images, sounds and videos.
 - A request that names more than 100,000 users, to create a group or add members, is refused with `LARK_INVALID_ARGUMENT`, and long lists of users no longer take time that grows with their square.
 
+## [sdk/kotlin 0.2.0] - 2026-12-31
+
+Released as `sdk/kotlin/v0.2.0`.
+
+### Added
+
+- clients: The Kotlin client is a Kotlin Multiplatform library for the JVM, Android and iOS.
+
+### Changed
+
+- clients: **Breaking** in Kotlin: `httpClient` is a Ktor `HttpClient` instead of an `OkHttpClient`, network failures are `kotlinx.io.IOException` (still `java.io.IOException` on the JVM and Android), and Android needs API 26.
+
 ## [0.21.0] - 2026-12-31
 
 Released as `v0.21.0`.
