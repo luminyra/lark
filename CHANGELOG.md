@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.23.1] - 2027-01-01
+
+Released as `v0.23.1`.
+
 ### Fixed
 
 - Settling a report with a silence no longer shortens one that ends later: the member stays silenced until the later time.
