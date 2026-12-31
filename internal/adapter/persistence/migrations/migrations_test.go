@@ -12,6 +12,7 @@ import (
 func TestReleased(t *testing.T) {
 	released := []struct{ name, checksum string }{
 		{"0001_init.sql", "8915aaf699500931cc2dcd95af74dbb2a94c74a0c9fba6aaeffe32d863198a1a"},
+		{"0002_uploads.sql", "09c31d17ae3763a4e1fa7d83de05c8b8e3ab2a051f054c1f549a1436c5173708"},
 	}
 	files, err := cask.Migrations(migrations.FS)
 	if err != nil {

@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-31
+
+Released as `v0.22.0`.
+
 ### Upgrading
 
 - With `storage`, lark must reach the bucket itself, and its credentials must also allow it to delete and list. Presigning alone needed neither.
@@ -26,6 +30,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Uploads that nothing names are deleted after 7 days.
 - `CreateUpload` refuses files that can run script in a browser, such as HTML and SVG, whatever the configuration. Downloads name the type of the response and have a browser save everything but images, sounds and videos.
 - A request that names more than 100,000 users, to create a group or add members, is refused with `LARK_INVALID_ARGUMENT`, and long lists of users no longer take time that grows with their square.
+
+### Dependencies
+
+- Requires `tick v0.4.2`.
 
 ## [sdk/kotlin 0.2.0] - 2026-12-31
 
