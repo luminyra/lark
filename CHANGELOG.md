@@ -6,9 +6,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- console: `/console/mcp` serves the console's API as MCP tools, for an AI that works as the operator who signed it in: every method of `lark.admin.v1.AdminService`, with the operator's own token, roles and audit log. The audit log names the MCP client. It is on where the console is.
+
 ### Fixed
 
 - The connection of a request refused for its token closes at once, without waiting for the rest of the body.
+
+### Dependencies
+
+- Requires `dock v0.3.2-0.20270102154130-1453c1c01ab1` and `dock/prototools v0.0.0-20270102154130-1453c1c01ab1`.
 
 ## [0.25.0, sdk/go 0.3.0, sdk/kotlin 0.4.0, sdk/swift 0.3.0, sdk/typescript 0.3.0] - 2027-01-01
 

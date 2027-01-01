@@ -13,6 +13,8 @@ require (
 	github.com/luminyra/conf/consul v0.7.0
 	github.com/luminyra/disc v0.6.0
 	github.com/luminyra/disc/consul v0.6.0
+	github.com/luminyra/dock v0.3.2-0.20270102154130-1453c1c01ab1
+	github.com/luminyra/dock/prototools v0.0.0-20270102154130-1453c1c01ab1
 	github.com/luminyra/dove v0.7.0
 	github.com/luminyra/dove/envelope v0.2.0
 	github.com/luminyra/dove/nats v0.10.0

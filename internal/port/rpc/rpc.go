@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
+	"github.com/luminyra/dock/httptools"
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/lark/internal/application/chats"
 	"github.com/luminyra/lark/internal/application/settings"
@@ -92,6 +94,11 @@ var toPublic = ErrorDomain.MapCodes(map[string]trans.Code{
 	"LARK_WARD_UNAVAILABLE":       trans.Unavailable,
 	"LARK_INTERNAL_ADDRESS":       trans.InvalidArgument,
 })
+
+// ForwardHeaders are the headers that the HTTP gateway passes on to the RPCs:
+// a gateway's signed identity, and that an operator's call came over MCP, from
+// which client.
+var ForwardHeaders = append(slices.Clone(ward.GatewayHeaders), httptools.HeaderVia, httptools.HeaderClient)
 
 // Apps are the apps that lark serves at the moment, as *live.Settings.
 type Apps interface {

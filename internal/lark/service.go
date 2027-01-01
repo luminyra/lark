@@ -31,6 +31,7 @@ import (
 	"github.com/luminyra/lark/internal/application/settings"
 	"github.com/luminyra/lark/internal/domain/chat"
 	"github.com/luminyra/lark/internal/port/api"
+	"github.com/luminyra/lark/internal/port/mcp"
 	"github.com/luminyra/lark/internal/port/rpc"
 	"github.com/luminyra/lark/internal/port/socket"
 	"github.com/luminyra/obs/oteldove"
@@ -254,9 +255,12 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	auth := rpc.Auth{Apps: c.Need[*live.Settings](), Verifier: c.Need[*apps.Verifier]()}
 	var operators *rpc.Operators
 	var httpMiddleware []func(http.Handler) http.Handler
+	handlers := map[string]http.Handler{}
+	var tools http.Handler // of the console, set once the gateway has its methods
 	crossOrigin := http.NewCrossOriginProtection()
 	if k := cfg.Console; k.App != "" {
 		operators = &rpc.Operators{Verifier: c.Need[consoleVerifier]().Verifier, AdminRoles: k.AdminRoles, SettingsRoles: k.SettingsRoles, ViewerRoles: k.ViewerRoles}
+		handlers[mcp.Path] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { tools.ServeHTTP(w, r) })
 		if len(k.CORSOrigins) > 0 {
 			httpMiddleware = append(httpMiddleware, consoleCORS(k.CORSOrigins))
 		}
@@ -279,10 +283,11 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 		GRPCAddr: cfg.GRPC.Addr, HTTPAddr: cfg.HTTP.Addr, Logger: logger,
 		GRPCTLS: id.ServerTLS(), TLSConfig: id.ServerTLS(), HTTPMiddleware: httpMiddleware,
 		Middleware: middleware,
-		Gateway:    rest.Options{ForwardHeaders: wardsdk.GatewayHeaders, CrossOrigin: crossOrigin, BodyReadTimeout: cfg.HTTP.BodyTimeout},
+		Gateway:    rest.Options{ForwardHeaders: rpc.ForwardHeaders, CrossOrigin: crossOrigin, BodyReadTimeout: cfg.HTTP.BodyTimeout},
 		WrapGateway: func(next http.Handler) http.Handler {
 			return rpc.TokenFirst(auth, func(w http.ResponseWriter, r *http.Request, err error) { server.Gateway().WriteError(w, r, err) }, next)
 		},
+		Handlers:        handlers,
 		Ready:           lifecycle.ReadyHandler(),
 		Instrumentation: oteltrans.Instrumentation(c.Need[*telemetry.Instruments]()),
 		TrustedProxies:  cfg.HTTP.TrustedProxies,
@@ -295,6 +300,10 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 			Console: c.Need[*console.Service](), Chats: c.Need[*chats.Service](), Settings: c.Need[*settings.Service](), Live: c.Need[*live.Settings](),
 			MaxPushWait: cfg.Push.MaxWait, Defaults: userLimits(cfg),
 		}); err != nil {
+			return nil, err
+		}
+		var err error
+		if tools, err = mcp.New(server.Gateway(), operators.Verifier.HTTP, c.Need[Options]().Version, logger); err != nil {
 			return nil, err
 		}
 	}

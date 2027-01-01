@@ -222,6 +222,13 @@ func TestConsoleOff(t *testing.T) {
 	if c, _ := e.ask(e.operator("root", "lark.admin"), http.MethodGet, "operator", nil, nil); c != http.StatusNotFound {
 		t.Errorf("HTTP: %d", c)
 	}
+	// An operator is nobody here, and is refused before any route: see
+	// rpc.TokenFirst. A user gets past that, to nothing.
+	for token, want := range map[string]int{e.operator("root", "lark.admin"): http.StatusUnauthorized, e.ward.token("alice", "a1"): http.StatusNotFound} {
+		if c := e.mcp(token, "tools/list", map[string]any{}, nil); c != want {
+			t.Errorf("MCP: %d, want %d", c, want)
+		}
+	}
 	g := e.group("alice", "bob")
 	m := e.send("bob", "b1", g.GetConversationId(), "m1", "hi")
 	if err := e.call("alice", "a1", chatv1.Command_COMMAND_REPORT_MESSAGES, &chatv1.ReportMessagesRequest{ConversationId: g.GetConversationId(), Seqs: []int64{m.GetSeq()}, Kind: "spam"}, nil); code(err) != "LARK_REPORTS_UNAVAILABLE" {

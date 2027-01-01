@@ -677,9 +677,17 @@ Lists take `pageSize`, up to 100 and 50 by default, and `pageToken`.
 - **What operators cannot see.** No method reads, lists or searches the messages of a conversation, and none names a direct conversation except in a report of its messages: a user's page only says how many they have. The one method that shows what messages say is `OpenReportMessages`. It shows the copies that a report holds and nothing around them, needs an admin role, and is recorded before it answers. Lists of reports say whether a report has messages, not what they or the note say.
 - **Changes** need a `reason` and go the way of the members' own: the system messages, change logs, frames and events are the same, without an actor. An operator may also silence or remove a group's owner; the group of a removed owner passes on as if they had left. The last member cannot be removed: disband the group instead. A silence by an operator is one like any other, which the owner and admins who may silence the member can lift.
 - **Settling** happens once, and all of it or nothing. A dismissed report did nothing; an upheld one recalled the messages that were not recalled yet, silenced members until `silenceUntil`, or both. In a direct conversation, messages can be recalled and nobody silenced.
-- **The audit log** has each change, and each opening of a report, with the operator's ward user ID, their address, the reason and what it was done to, in the transaction of the change; what cannot be recorded does not happen. lark puts nothing of a message or a note in it. Its rows cannot be updated ([wake](https://github.com/luminyra/wake)) and are kept for `console.audit_retention`, a year by default, IDs of users deleted meanwhile included.
+- **The audit log** has each change, and each opening of a report, with the operator's ward user ID, their address, the name of their [MCP client](#for-an-ai) if they use one, the reason and what it was done to, in the transaction of the change; what cannot be recorded does not happen. lark puts nothing of a message or a note in it. Its rows cannot be updated ([wake](https://github.com/luminyra/wake)) and are kept for `console.audit_retention`, a year by default, IDs of users deleted meanwhile included.
 - **Messages per day** are counted in the background: once a minute, one replica adds the messages sent since to `message_days`, by their IDs, so that an overview reads 30 rows and sending is not slowed. `messagesCountedUntil` says how far it is. After the console is first turned on, it counts the last 30 days once, 5,000 messages at a time, and is unset until then. Days are in UTC, and a message recalled later stays counted.
 - **Counts** stop at 10,000, with `more` set, so that no page counts a whole table.
+
+### For an AI
+
+With `console.app` set, `/console/mcp` on `http.addr` serves the same operations as tools over MCP (Streamable HTTP), one for each method of `lark.admin.v1.AdminService`, such as `list_reports` and `settle_report`. Deck's [MCP endpoint](https://github.com/luminyra/deck#mcp-operate-deck-from-an-ai) reaches it there; an MCP client of your own can too.
+
+- **It is the operator's own access.** It takes the same token of `console.app`, and a tool call goes through the API above in the operator's name. Roles, reasons, revisions, what operators cannot see and the audit log are the same. Whoever signs in may list the tools.
+- **Nothing is asked twice.** A tool that deletes, recalls or removes is marked destructive, and takes effect at once.
+- **The audit log** has such a change with `mcp` and the client's name as the `user_agent` in `lark_audit`.
 
 ## Errors
 

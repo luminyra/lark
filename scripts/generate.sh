@@ -1,6 +1,7 @@
 #!/bin/sh
 # Generates Go, gRPC and trans bindings for every proto package under
-# api/proto/lark into api/gen/go.
+# api/proto/lark into api/gen/go, and the descriptor set with their comments
+# into internal/port/mcp.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -41,6 +42,8 @@ cp "$trans_dir/access.proto" "$trans_dir/binding.proto" "$stage/proto/trans/v1/"
     cd "$stage"
     "$buf_bin" lint --path proto/lark
     "$buf_bin" generate --path proto/lark
+    "$buf_bin" build --as-file-descriptor-set --exclude-imports --path proto/lark -o comments.binpb
 )
 rm -rf api/gen/go/lark
 (cd "$stage/gen/go" && find lark -name '*.pb.go' -exec sh -c 'mkdir -p "$1/$(dirname "$2")" && cp "$2" "$1/$2"' _ "$root/api/gen/go" {} \;)
+cp "$stage/comments.binpb" internal/port/mcp/comments.binpb
