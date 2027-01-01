@@ -97,7 +97,7 @@ func (s *Service) Search(ctx context.Context, caller Caller, in SearchInput) ([]
 	if err != nil {
 		return nil, "", err
 	}
-	if l := s.o.SearchLimit; l != nil && !l.Allow(ctx, caller.limitKey()) {
+	if !s.allow(ctx, s.o.SearchLimit, caller, s.UserLimits(caller.App).Search) {
 		return nil, "", chat.ErrRateLimited
 	}
 	if in.ConversationID != 0 {

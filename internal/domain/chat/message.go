@@ -152,9 +152,6 @@ type Limits struct {
 	MaxTextBytes int
 	// MaxCustomBytes bounds the data of a custom message.
 	MaxCustomBytes int
-	// MaxMentions bounds the users a message mentions, after repeats are
-	// dropped.
-	MaxMentions int
 }
 
 // MaxClientMsgID is the longest client message ID, and the longest client

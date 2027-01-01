@@ -31,6 +31,8 @@ type ConsoleServer struct {
 	// MaxPushWait is how long a notification waits for push settings that can
 	// be used.
 	MaxPushWait time.Duration
+	// Defaults are the limits of users in an app that sets none.
+	Defaults chats.UserLimits
 }
 
 var _ adminv1.AdminServiceServer = (*ConsoleServer)(nil)

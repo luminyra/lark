@@ -345,6 +345,12 @@ type Limiter interface {
 	Allow(ctx context.Context, key string) bool
 }
 
+// RateLimiter admits a key's calls up to the rate it is asked with, which may
+// change from one call to the next.
+type RateLimiter interface {
+	AllowAt(ctx context.Context, key string, rate Rate) bool
+}
+
 // Storage keeps attachments, and presigns their uploads and downloads. What was
 // uploaded for a key is there only once Store was called, and stays the same.
 type Storage interface {

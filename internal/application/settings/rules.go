@@ -18,6 +18,14 @@ const (
 	maxTime = 10 * 365 * 24 * time.Hour
 	// maxRate bounds the bounds of what a user does in groups.
 	maxRate = 1_000_000
+	// maxWindow bounds the windows of rates: the counters are kept for no
+	// longer.
+	maxWindow = chats.QuotaWindow
+	// maxDailyBytes bounds the bytes that a user uploads a day, 1 TiB.
+	maxDailyBytes = 1 << 40
+	// maxMentions bounds the users that a message mentions, whose IDs come
+	// with it everywhere.
+	maxMentions = 500
 )
 
 // DefaultGroupRates are those of an app that has none, such as one from before
@@ -50,6 +58,9 @@ func Check(r chats.Rules) error {
 			return invalid(field, fmt.Sprintf("must be up to %d, or zero for no limit", maxRate))
 		}
 	}
+	if err := checkLimits(r.Limits); err != nil {
+		return err
+	}
 	for field, window := range map[string]time.Duration{"recall_window_seconds": r.RecallWindow, "edit_window_seconds": r.EditWindow} {
 		if window < 0 || window > maxTime || window%time.Second != 0 {
 			return invalid(field, "must be whole seconds, up to 10 years, or zero for always")
@@ -80,6 +91,34 @@ func Check(r chats.Rules) error {
 	return nil
 }
 
+// checkLimits reports the first thing wrong with the limits that an app sets.
+func checkLimits(l chats.LimitRules) error {
+	for field, r := range map[string]*chats.Rate{"send_rate": l.Send, "typing_rate": l.Typing, "search_rate": l.Search, "report_rate": l.Report} {
+		if r == nil {
+			continue
+		}
+		if r.Max < 0 || r.Max > maxRate {
+			return invalid("limits."+field+".max", fmt.Sprintf("must be up to %d, or zero for no limit", maxRate))
+		}
+		if r.Window < 0 || r.Window > maxWindow || r.Window%time.Second != 0 || r.Window == 0 && r.Max > 0 {
+			return invalid("limits."+field+".window_seconds", fmt.Sprintf("must be 1 to %d", maxWindow/time.Second))
+		}
+	}
+	if n := l.DailyUploads; n != nil && (*n < 0 || *n > maxRate) {
+		return invalid("limits.daily_uploads", fmt.Sprintf("must be up to %d, or zero for no limit", maxRate))
+	}
+	if n := l.DailyBytes; n != nil && (*n < 0 || *n > maxDailyBytes) {
+		return invalid("limits.daily_upload_bytes", "must be up to 1 TiB, or zero for no limit")
+	}
+	if n := l.MaxMentions; n != nil && (*n < 1 || *n > maxMentions) {
+		return invalid("limits.max_mentions", fmt.Sprintf("must be 1 to %d", maxMentions))
+	}
+	return nil
+}
+
+// same reports whether two settings that may be left out are the same.
+func same[T comparable](a, b *T) bool { return a == b || a != nil && b != nil && *a == *b }
+
 // differing returns the names of the settings in which r is not as old, as the
 // operators' API names them.
 func differing(r, old chats.Rules) []string {
@@ -96,6 +135,13 @@ func differing(r, old chats.Rules) []string {
 	note("members_can_mention_all", r.Groups.MembersCanMentionAll == old.Groups.MembersCanMentionAll)
 	note("max_group_members", r.Groups.MaxMembers == old.Groups.MaxMembers)
 	note("group_rates", r.GroupRates == old.GroupRates)
+	note("send_rate", same(r.Limits.Send, old.Limits.Send))
+	note("typing_rate", same(r.Limits.Typing, old.Limits.Typing))
+	note("search_rate", same(r.Limits.Search, old.Limits.Search))
+	note("report_rate", same(r.Limits.Report, old.Limits.Report))
+	note("daily_uploads", same(r.Limits.DailyUploads, old.Limits.DailyUploads))
+	note("daily_upload_bytes", same(r.Limits.DailyBytes, old.Limits.DailyBytes))
+	note("max_mentions", same(r.Limits.MaxMentions, old.Limits.MaxMentions))
 	note("strict_mentions", r.StrictMentions == old.StrictMentions)
 	note("recall_window_seconds", r.RecallWindow == old.RecallWindow)
 	note("edit_window_seconds", r.EditWindow == old.EditWindow)

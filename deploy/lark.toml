@@ -134,6 +134,8 @@ viewer_roles = ["lark.viewer"]      # may look
 cors_origins = []  # such as ["https://console.example.com"]
 audit_retention = "8760h"
 
+# These, uploads.daily_* and messages.max_mentions hold for the apps that set no
+# limits of their own in the console.
 [limits]
 send_rate = 20
 send_window = "10s"

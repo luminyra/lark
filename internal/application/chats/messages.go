@@ -111,13 +111,13 @@ func (s *Service) Pull(ctx context.Context, caller Caller, id, from int64, limit
 
 // Typing tells the other members that the caller is typing, or stopped.
 // Nothing is stored. Groups larger than LargeGroup hear nothing, and
-// neither does anyone of a caller beyond TypingLimit, whose notices are
+// neither does anyone of a caller beyond the typing rate, whose notices are
 // dropped before any lookup.
 func (s *Service) Typing(ctx context.Context, caller Caller, id int64, typing bool) error {
 	if err := checkID(id); err != nil {
 		return err
 	}
-	if l := s.o.TypingLimit; l != nil && !l.Allow(ctx, caller.limitKey()) {
+	if !s.allow(ctx, s.o.TypingLimit, caller, s.UserLimits(caller.App).Typing) {
 		return nil
 	}
 	c, m, err := s.member(ctx, caller, id, false)

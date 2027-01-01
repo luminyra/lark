@@ -185,6 +185,8 @@ type limiter struct{ allow bool }
 
 func (l *limiter) Allow(context.Context, string) bool { return l.allow }
 
+func (l *limiter) AllowAt(context.Context, string, chats.Rate) bool { return l.allow }
+
 type wordFilter struct{}
 
 func (wordFilter) Check(text string) (string, error) {
@@ -337,10 +339,14 @@ func setup(t *testing.T, change func(*chats.Options)) *fixture {
 		Audit: audit, Apps: app,
 		Store: faultyStore{next: store, f: f},
 		IDs:   &ids{f: f}, Events: ev, Typing: ev, PushTargets: ev, SendLimit: limit, TypingLimit: limit,
-		Storage:     bucket{f: f, stored: new(sync.Map)},
-		Uploads:     chats.UploadRules{chat.Image: {MaxSize: 100, ContentTypes: []string{"image/*"}}, chat.File: {MaxSize: 100}},
-		UploadQuota: chats.UploadQuota{Uploads: 1000, Bytes: 100_000},
-		LargeGroup:  4, AnonymizeDeleted: true,
+		Storage: bucket{f: f, stored: new(sync.Map)},
+		Uploads: chats.UploadRules{chat.Image: {MaxSize: 100, ContentTypes: []string{"image/*"}}, chat.File: {MaxSize: 100}},
+		Defaults: chats.UserLimits{
+			Send: chats.Rate{Max: 1, Window: time.Second}, Typing: chats.Rate{Max: 1, Window: time.Second},
+			Search: chats.Rate{Max: 1, Window: time.Second}, Report: chats.Rate{Max: 1, Window: time.Second},
+			Uploads: chats.UploadQuota{Uploads: 1000, Bytes: 100_000},
+		},
+		LargeGroup: 4, AnonymizeDeleted: true,
 	}
 	if change != nil {
 		change(&o)
@@ -699,7 +705,8 @@ func TestRefusals(t *testing.T) {
 func TestUploadQuota(t *testing.T) {
 	clk := newClock()
 	fx := setup(t, func(o *chats.Options) {
-		o.Now, o.UploadQuota = clk.now, chats.UploadQuota{Uploads: 5, Bytes: 250}
+		o.Now, o.Defaults.Uploads.Uploads = clk.now, 5
+		rules(o).Limits.DailyBytes = new(int64(250)) // the app's own, beside the configuration's.
 	})
 	ctx := t.Context()
 	ask := func(who chats.Caller, size int64) error {
@@ -1118,7 +1125,7 @@ func TestUserDeletedAfterPublishFailure(t *testing.T) {
 }
 
 func TestMentionsAndReplies(t *testing.T) {
-	fx := setup(t, func(o *chats.Options) { o.Limits.MaxMentions = 3 })
+	fx := setup(t, func(o *chats.Options) { rules(o).Limits.MaxMentions = new(3) })
 	ctx := t.Context()
 	alice, bob, dave := caller("alice"), caller("bob"), caller("dave")
 	g, err := fx.svc.CreateGroup(ctx, alice, chats.GroupInput{Name: "Team", MemberIDs: []string{"bob", "carol"}})

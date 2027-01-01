@@ -39,6 +39,9 @@ type Rules struct {
 	AdminAdditions bool
 	Groups         chat.GroupRules
 	GroupRates     GroupRates
+	// Limits bound what one user does, where the app does not go by lark's
+	// configuration.
+	Limits LimitRules
 	// StrictMentions refuses messages and edits that mention anyone who is
 	// not a member of the conversation, such as an agent's ID.
 	StrictMentions bool

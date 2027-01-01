@@ -89,7 +89,9 @@ func (s *Service) build() {
 		return append(l, s.o.Commit)
 	}
 	valid := writ.Validate()
-	sends, appends := limit(s.o.SendLimit), limit(s.o.AppendLimit)
+	sends := s.rateLimit(s.o.SendLimit, func(l UserLimits) Rate { return l.Send })
+	reports := s.rateLimit(s.o.ReportLimit, func(l UserLimits) Rate { return l.Report })
+	appends := limit(s.o.AppendLimit)
 
 	createGroup, updateGroup := createGroupHandler{s}, updateGroupHandler{s}
 	adminCreateGroup := adminCreateGroupHandler{s}
@@ -136,7 +138,7 @@ func (s *Service) build() {
 		recordUser:        writ.NewCommand("chats.RecordUser", recordUserHandler{s}, chain()...),
 		// The limit comes last, so that a report that is refused as it stands
 		// costs the caller nothing.
-		reportMessages: writ.NewCommand("chats.ReportMessages", report, chain(valid, before[ReportMessages, Reported](report.prepare), limit(s.o.ReportLimit))...),
+		reportMessages: writ.NewCommand("chats.ReportMessages", report, chain(valid, before[ReportMessages, Reported](report.prepare), reports)...),
 
 		operatorSilenceGroup:  writ.NewCommand("chats.OperatorSilenceGroup", operatorSilenceGroupHandler{s}, chain(valid)...),
 		operatorSilenceMember: writ.NewCommand("chats.OperatorSilenceMember", silenceMember, chain(valid, before[OperatorSilenceMember, chat.Membership](silenceMember.prepare))...),
@@ -148,8 +150,27 @@ func (s *Service) build() {
 	}
 }
 
-// limitKey is the key of the caller's send and append rates.
+// limitKey is the key of what the caller does in the limits.
 func (c Caller) limitKey() string { return c.App + ":" + c.User }
+
+// limited is the caller, of an input that embeds them.
+func (c Caller) limited() Caller { return c }
+
+// rateLimit refuses the calls of an input with a Caller beyond the rate that
+// their app has now, with chat.ErrRateLimited; a nil l adds no layer.
+func (s *Service) rateLimit(l RateLimiter, rate func(UserLimits) Rate) writ.Middleware {
+	if l == nil {
+		return nil
+	}
+	return func(ctx context.Context, call writ.Call, next func(context.Context) error) error {
+		if in, ok := call.Input.(interface{ limited() Caller }); ok {
+			if c := in.limited(); !s.allow(ctx, l, c, rate(s.UserLimits(c.App))) {
+				return chat.ErrRateLimited
+			}
+		}
+		return next(ctx)
+	}
+}
 
 // limit refuses the calls of an input with a Caller beyond l's rate, with
 // chat.ErrRateLimited; a nil l adds no layer.

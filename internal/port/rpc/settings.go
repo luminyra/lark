@@ -82,6 +82,7 @@ func (s *ConsoleServer) appSettings(ctx context.Context, a settings.App, err err
 	out := &adminv1.AppSettings{
 		App: s.view(a, s.Settings.Profiles(ctx, a.ID)[a.ID]), Revision: a.Revision, Rules: rulesOf(a.Rules), WardKeyHint: a.WardKeyHint,
 		CreateTime: wire.Timestamp(a.CreateTime), UpdateTime: wire.Timestamp(a.UpdateTime),
+		DefaultLimits: defaultLimits(s.Defaults),
 	}
 	if _, err := a.OpenWardKey(s.Settings.Secrets); err != nil {
 		out.WardKeyProblem = problem(err)
@@ -105,8 +106,54 @@ func rulesOf(r chats.Rules) *adminv1.AppRules {
 		ModeratorsRecall: r.ModeratorsRecall,
 		Reactions:        &adminv1.ReactionRules{Enabled: r.Reactions.Enabled, MaxPerUser: wire.Count(r.Reactions.MaxPerUser), MaxEmojis: wire.Count(r.Reactions.MaxEmojis)},
 		ReportsEnabled:   r.Reports.Enabled, ReportKinds: r.Reports.Kinds, ReportCopyRetentionSeconds: int64(r.Reports.CopyRetention / time.Second),
-		HidePreviews: r.HidePreviews,
+		HidePreviews: r.HidePreviews, Limits: limitsOf(r.Limits),
 	}
+}
+
+func rateOf(r *chats.Rate) *adminv1.Rate {
+	if r == nil {
+		return nil
+	}
+	// A part of a second, which the configuration may have, counts as one.
+	return &adminv1.Rate{Max: wire.Count(r.Max), WindowSeconds: int64((r.Window + time.Second - 1) / time.Second)}
+}
+
+func limitsOf(l chats.LimitRules) *adminv1.UserLimits {
+	out := &adminv1.UserLimits{
+		SendRate: rateOf(l.Send), TypingRate: rateOf(l.Typing), SearchRate: rateOf(l.Search), ReportRate: rateOf(l.Report),
+		DailyUploads: l.DailyUploads, DailyUploadBytes: l.DailyBytes,
+	}
+	if l.MaxMentions != nil {
+		out.MaxMentions = new(wire.Count(*l.MaxMentions))
+	}
+	return out
+}
+
+func defaultLimits(l chats.UserLimits) *adminv1.UserLimits {
+	return limitsOf(chats.LimitRules{
+		Send: &l.Send, Typing: &l.Typing, Search: &l.Search, Report: &l.Report,
+		DailyUploads: &l.Uploads.Uploads, DailyBytes: &l.Uploads.Bytes, MaxMentions: &l.MaxMentions,
+	})
+}
+
+func limitRules(x *adminv1.UserLimits) chats.LimitRules {
+	if x == nil {
+		return chats.LimitRules{}
+	}
+	rate := func(r *adminv1.Rate) *chats.Rate {
+		if r == nil {
+			return nil
+		}
+		return &chats.Rate{Max: int(r.GetMax()), Window: seconds(r.GetWindowSeconds())}
+	}
+	out := chats.LimitRules{
+		Send: rate(x.GetSendRate()), Typing: rate(x.GetTypingRate()), Search: rate(x.GetSearchRate()), Report: rate(x.GetReportRate()),
+		DailyUploads: x.DailyUploads, DailyBytes: x.DailyUploadBytes,
+	}
+	if x.MaxMentions != nil {
+		out.MaxMentions = new(int(x.GetMaxMentions()))
+	}
+	return out
 }
 
 // seconds returns the time that a request gives in seconds, or a negative one,
@@ -139,7 +186,7 @@ func (s *ConsoleServer) UpdateApp(ctx context.Context, r *adminv1.UpdateAppReque
 			Enabled: x.GetReactions().GetEnabled(), MaxPerUser: int(x.GetReactions().GetMaxPerUser()), MaxEmojis: int(x.GetReactions().GetMaxEmojis()),
 		},
 		Reports:      chats.ReportRules{Enabled: x.GetReportsEnabled(), Kinds: x.GetReportKinds(), CopyRetention: seconds(x.GetReportCopyRetentionSeconds())},
-		HidePreviews: x.GetHidePreviews(), GroupRates: settings.DefaultGroupRates,
+		HidePreviews: x.GetHidePreviews(), GroupRates: settings.DefaultGroupRates, Limits: limitRules(x.GetLimits()),
 	}
 	if g := x.GetGroupRates(); g != nil {
 		c.GroupRates = chats.GroupRates{Created: int(g.GetCreated()), Added: int(g.GetAdded())}

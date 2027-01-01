@@ -188,7 +188,7 @@ Attachments are uploaded in three steps. `CreateUpload` checks the size and type
 
 The address of an upload works until `uploads.upload_ttl` is over, but only for a pending copy under `pending uploads/` in the bucket. The first message, or group, that names the key has lark copy the file to the key itself, before its transaction, and what the uploader sends to the address after that changes nothing: the members and the operators of a report see the same file. Files that nothing names are deleted after 7 days. For this lark reaches the bucket itself, at `storage.endpoint`, with credentials that may read, write, delete and list; while it cannot, messages with attachments fail and all others are sent.
 
-`uploads.daily_count` and `uploads.daily_bytes` bound what one user announces a day, in UTC, across replicas, whether or not they upload it or send it. Beyond that `CreateUpload` fails with `LARK_UPLOAD_LIMIT`.
+`uploads.daily_count` and `uploads.daily_bytes`, or the app's own [`limits`](#apps), bound what one user announces a day, in UTC, across replicas, whether or not they upload it or send it. Beyond that `CreateUpload` fails with `LARK_UPLOAD_LIMIT`.
 
 The content type is a media type without parameters, such as `audio/webm` for what a browser records as `audio/webm;codecs=opus`. Types whose files can run script in a browser are refused whatever `uploads.<kind>.content_types` says: HTML, SVG and all other XML, JavaScript, `multipart/*` and `message/*`. A download opens in the browser only as the image, audio or video type that its message names, except those types. Any other file, previews and group pictures come as `application/octet-stream` to be saved, which an `<img>` still shows, and so do files that were uploaded before.
 
@@ -679,7 +679,7 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 | `LARK_CONTENT_REJECTED` | 400 | The word filter refused the text (a word list with `REJECT`) |
 | `LARK_INVALID_CURSOR` | 400 | The sync cursor is not lark's |
 | `LARK_UPLOAD_REFUSED` | 400 | The file's size or type is not allowed |
-| `LARK_UPLOAD_LIMIT` | 429 | Over `uploads.daily_count` or `uploads.daily_bytes` |
+| `LARK_UPLOAD_LIMIT` | 429 | Over `uploads.daily_count` or `uploads.daily_bytes`, or those that the app sets |
 | `LARK_BAD_PAYLOAD` | (pier only) | The payload is not the command's message |
 | `LARK_UNKNOWN_COMMAND` | (pier only) | lark has no such command |
 | `LARK_NOT_MEMBER` | 403 | The caller is not a member |
@@ -693,7 +693,7 @@ Over pier, an error's code reaches the client as the response's `code` and its m
 | `LARK_GROUP_DISBANDED` | 400 | The group made with this `client_group_id` was disbanded |
 | `LARK_CURSOR_EXPIRED` | 400 | The cursor is older than `sync.retention`: list conversations again |
 | `LARK_UPLOADS_UNAVAILABLE` | 400 | No `storage` is configured |
-| `LARK_RATE_LIMITED` | 429 | Over `limits.send_rate`, or `limits.search_rate` for searches `limits.report_rate` for reports, and the app's `group_rates` for making groups and adding people |
+| `LARK_RATE_LIMITED` | 429 | Over `limits.send_rate`, or `limits.search_rate` for searches and `limits.report_rate` for reports, or those that the app sets, and the app's `group_rates` for making groups and adding people |
 | `LARK_SEARCH_UNAVAILABLE` | 400 | `search.enabled` is off |
 | `LARK_SEARCH_TOO_BROAD` | 504 | The search took longer than `search.timeout`: add words, or name a conversation |
 | `LARK_REACTIONS_UNAVAILABLE` | 400 | The app has reactions off |
@@ -749,6 +749,7 @@ Which apps of ward lark serves, and how, is in the database. Operators change it
 | `strictMentions` | off | Mention members only |
 | `recallWindowSeconds`, `editWindowSeconds` | 2 minutes, 24 hours | How long a sender may recall and edit. Zero is forever |
 | `moderatorsRecall` | on | A group's owner and admins recall anyone's message |
+| `limits` | as configured | What one user does, across replicas: `sendRate`, `typingRate`, `searchRate` and `reportRate`, each a `max` up to 1,000,000 per `windowSeconds`, 1 to 600; `dailyUploads` up to 1,000,000 and `dailyUploadBytes` up to 1 TiB; and `maxMentions` of a message, 1 to 500. Zero is no limit, but for `maxMentions`. Each that is left out is as in the [configuration](#configuration), which `defaultLimits` shows, also when that changes |
 | `reactions` | off, 10, 50 | [Reactions](#reactions), the emoji of one member, and different emoji of all members, on one message. Turn them on once every client knows the kind `REACTION` |
 | `reportsEnabled`, `reportKinds` | off, 7 kinds | [Reports](#reporting-messages), and up to 30 kinds: lower case letters, digits, `_` and `-` |
 | `reportCopyRetentionSeconds` | 90 days | How long a report's copies of messages, and its note, are kept once it is settled. A shorter time also deletes older copies |
@@ -829,7 +830,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `push.max_wait` | `1h` | How long after its message a notification waits for [push settings that can be used](#push-services) |
 | `groups.client_id_retention` | `720h` | How long a disbanded group's `client_group_id` is remembered. See [Creating a group once](#creating-a-group-once) |
 | `messages.max_text_bytes`, `messages.max_custom_bytes` | `16384`, `32768` | Message size |
-| `messages.max_mentions` | `50` | Different IDs one message mentions |
+| `messages.max_mentions` | `50` | Different IDs one message mentions, in an [app](#apps) that does not set it |
 | `attributes.max_count`, `.max_key_bytes`, `.max_value_bytes` | `16`, `64`, `512` | A conversation's [attributes](#attributes) |
 | `streams.idle_timeout`, `streams.sweep` | `1m`, `5s` | How long a [stream](#streaming) lives without an append, and how often each replica looks for those past it |
 | `streams.retention`, `streams.max_active` | `1h`, `4` | How long an ended stream stays readable, and active streams per sender per conversation |
@@ -840,7 +841,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `console.admin_roles`, `.settings_roles`, `.viewer_roles` | `lark.admin`, `lark.settings`, `lark.viewer` | Roles in that app that may act on groups, members and reports; change the settings of apps; and look. Neither of the first two includes the other |
 | `console.cors_origins` | none | Origins whose pages may call the console API from a browser |
 | `console.audit_retention` | `8760h` | How long the audit log is kept |
-| `limits.send_rate`, `limits.send_window` | `20`, `10s` | Sends, edits, recalls and changes of reactions per user, across replicas |
+| `limits.send_rate`, `limits.send_window` | `20`, `10s` | Sends, edits, recalls and changes of reactions per user, across replicas. 0 turns it off. An [app](#apps) may set this, and each limit below but those of `uploads.<kind>`, for itself |
 | `limits.typing_rate`, `limits.typing_window` | `30`, `10s` | Typing notices per user, across replicas; lark drops the rest before any lookup, and the call still succeeds. 0 turns it off |
 | `limits.search_rate`, `limits.search_window` | `30`, `10s` | Searches per user, across replicas. 0 turns it off |
 | `limits.report_rate`, `limits.report_window` | `10`, `1m` | Reports per user, across replicas. 0 turns it off |

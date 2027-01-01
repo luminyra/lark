@@ -206,6 +206,16 @@ func TestAppSettings(t *testing.T) {
 		"a kind twice":     func(r *adminv1.AppRules) { r.ReportKinds = []string{"a", "a"} },
 		"many kinds":       func(r *adminv1.AppRules) { r.ReportKinds = slices.Repeat([]string{"a"}, 31) },
 		"no retention":     func(r *adminv1.AppRules) { r.ReportCopyRetentionSeconds = 0 },
+		"a rate": func(r *adminv1.AppRules) {
+			r.Limits = &adminv1.UserLimits{SendRate: &adminv1.Rate{Max: -1, WindowSeconds: 1}}
+		},
+		"a rate for no time": func(r *adminv1.AppRules) { r.Limits = &adminv1.UserLimits{SearchRate: &adminv1.Rate{Max: 1}} },
+		"a rate for long": func(r *adminv1.AppRules) {
+			r.Limits = &adminv1.UserLimits{ReportRate: &adminv1.Rate{Max: 1, WindowSeconds: 601}}
+		},
+		"uploads":        func(r *adminv1.AppRules) { r.Limits = &adminv1.UserLimits{DailyUploads: new(int64(-1))} },
+		"no mentions":    func(r *adminv1.AppRules) { r.Limits = &adminv1.UserLimits{MaxMentions: new(int32(0))} },
+		"a mass mention": func(r *adminv1.AppRules) { r.Limits = &adminv1.UserLimits{MaxMentions: new(int32(501))} },
 	} {
 		_, err := d.update(third, func(r *adminv1.UpdateAppRequest) { change(r.Rules) })
 		d.expect(name, err, invalid)
@@ -233,6 +243,41 @@ func TestAppSettings(t *testing.T) {
 	}
 	_, err = d.UpdateApp(d.setter, &adminv1.UpdateAppRequest{AppId: third, Revision: before.GetRevision(), Rules: before.GetRules()})
 	d.expect("a page from before it was deleted", err, changed)
+}
+
+// An app's own limits take the place of the configuration's at once, and leave
+// it when they are taken away.
+func TestLimitsInUse(t *testing.T) {
+	d := openDesk(t, settings{})
+	id := d.group("alice", "bob").GetConversationId()
+	was := d.app(appID)
+	if l := was.GetDefaultLimits(); was.GetRules().GetLimits().GetSendRate() != nil || l.GetSendRate().GetMax() != 1000 || l.GetMaxMentions() != 50 || l.GetDailyUploads() != 300 {
+		t.Errorf("an app that sets none: %v", was)
+	}
+	set := func(l *adminv1.UserLimits) {
+		t.Helper()
+		got[*adminv1.AppSettings](t)(d.update(appID, func(r *adminv1.UpdateAppRequest) { r.Rules.Limits = l }))
+	}
+	set(&adminv1.UserLimits{SendRate: &adminv1.Rate{Max: 2, WindowSeconds: 600}, MaxMentions: new(int32(1))})
+	if l := d.app(appID).GetRules().GetLimits(); l.GetSendRate().GetMax() != 2 || l.GetMaxMentions() != 1 || l.TypingRate != nil || l.DailyUploads != nil {
+		t.Errorf("saved: %v", l)
+	}
+	limited := ""
+	for i := range 4 {
+		limited = d.say("alice", id, fmt.Sprint("own", i), "hi")
+	}
+	if limited != "LARK_RATE_LIMITED" {
+		t.Errorf("beyond the app's own rate: %q", limited)
+	}
+	if got := code(d.call("bob", "s", chatv1.Command_COMMAND_SEND_MESSAGE, &chatv1.SendMessageRequest{
+		ConversationId: id, ClientMsgId: "m", Kind: chatv1.MessageKind_MESSAGE_KIND_TEXT, Text: "hi", Mentions: []string{"alice", "carol"},
+	}, &chatv1.SendMessageResponse{})); got != invalid {
+		t.Errorf("two mentions: %q", got)
+	}
+	set(nil)
+	if got := d.say("alice", id, "usual", "hi"); got != "" {
+		t.Errorf("at the usual rate again: %q", got)
+	}
 }
 
 // What operators change holds at once for the app's users, and only for them.

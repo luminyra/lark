@@ -69,21 +69,52 @@ type rulesJSON struct {
 	MembersCanMentionAll   bool `json:"members_can_mention_all,omitempty"`
 	MaxGroupMembers        int  `json:"max_group_members"`
 	// GroupRates is missing from an app of before there were any.
-	GroupRates          *groupRatesJSON `json:"group_rates"`
-	StrictMentions      bool            `json:"strict_mentions,omitempty"`
-	RecallWindow        int64           `json:"recall_window_seconds"`
-	EditWindow          int64           `json:"edit_window_seconds"`
-	ModeratorsRecall    bool            `json:"moderators_recall,omitempty"`
-	Reactions           reactionsJSON   `json:"reactions"`
-	Reports             bool            `json:"reports,omitempty"`
-	ReportKinds         []string        `json:"report_kinds,omitempty"`
-	ReportCopyRetention int64           `json:"report_copy_retention_seconds"`
-	HidePreviews        bool            `json:"hide_previews,omitempty"`
+	GroupRates *groupRatesJSON `json:"group_rates"`
+	// Limits has those alone that the app sets for itself.
+	Limits              limitsJSON    `json:"limits,omitzero"`
+	StrictMentions      bool          `json:"strict_mentions,omitempty"`
+	RecallWindow        int64         `json:"recall_window_seconds"`
+	EditWindow          int64         `json:"edit_window_seconds"`
+	ModeratorsRecall    bool          `json:"moderators_recall,omitempty"`
+	Reactions           reactionsJSON `json:"reactions"`
+	Reports             bool          `json:"reports,omitempty"`
+	ReportKinds         []string      `json:"report_kinds,omitempty"`
+	ReportCopyRetention int64         `json:"report_copy_retention_seconds"`
+	HidePreviews        bool          `json:"hide_previews,omitempty"`
 }
 
 type groupRatesJSON struct {
 	Created int `json:"created"`
 	Added   int `json:"added"`
+}
+
+type limitsJSON struct {
+	Send         *rateJSON `json:"send_rate,omitempty"`
+	Typing       *rateJSON `json:"typing_rate,omitempty"`
+	Search       *rateJSON `json:"search_rate,omitempty"`
+	Report       *rateJSON `json:"report_rate,omitempty"`
+	DailyUploads *int64    `json:"daily_uploads,omitempty"`
+	DailyBytes   *int64    `json:"daily_upload_bytes,omitempty"`
+	MaxMentions  *int      `json:"max_mentions,omitempty"`
+}
+
+type rateJSON struct {
+	Max    int   `json:"max"`
+	Window int64 `json:"window_seconds"`
+}
+
+func (x *rateJSON) rate() *chats.Rate {
+	if x == nil {
+		return nil
+	}
+	return &chats.Rate{Max: x.Max, Window: seconds(x.Window)}
+}
+
+func rateOf(r *chats.Rate) *rateJSON {
+	if r == nil {
+		return nil
+	}
+	return &rateJSON{Max: r.Max, Window: int64(r.Window / time.Second)}
 }
 
 type reactionsJSON struct {
@@ -102,6 +133,10 @@ func (x rulesJSON) rules() chats.Rules {
 		},
 		Reports:      chats.ReportRules{Enabled: x.Reports, Kinds: x.ReportKinds, CopyRetention: seconds(x.ReportCopyRetention)},
 		HidePreviews: x.HidePreviews,
+	}
+	r.Limits = chats.LimitRules{
+		Send: x.Limits.Send.rate(), Typing: x.Limits.Typing.rate(), Search: x.Limits.Search.rate(), Report: x.Limits.Report.rate(),
+		DailyUploads: x.Limits.DailyUploads, DailyBytes: x.Limits.DailyBytes, MaxMentions: x.Limits.MaxMentions,
 	}
 	r.GroupRates = settings.DefaultGroupRates
 	if x.GroupRates != nil {
@@ -131,6 +166,10 @@ func encodedRules(r chats.Rules) (string, error) {
 		Reactions: reactionsJSON{Enabled: r.Reactions.Enabled, MaxPerUser: r.Reactions.MaxPerUser, MaxEmojis: r.Reactions.MaxEmojis},
 		Reports:   r.Reports.Enabled, ReportKinds: r.Reports.Kinds, ReportCopyRetention: int64(r.Reports.CopyRetention / time.Second),
 		HidePreviews: r.HidePreviews,
+		Limits: limitsJSON{
+			Send: rateOf(r.Limits.Send), Typing: rateOf(r.Limits.Typing), Search: rateOf(r.Limits.Search), Report: rateOf(r.Limits.Report),
+			DailyUploads: r.Limits.DailyUploads, DailyBytes: r.Limits.DailyBytes, MaxMentions: r.Limits.MaxMentions,
+		},
 	})
 	return string(raw), err
 }

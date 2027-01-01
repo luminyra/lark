@@ -293,7 +293,7 @@ func newServer(c *ioc.Container, lifecycle *srv.App) (*rest.Server, error) {
 	if operators != nil {
 		if err := adminv1.RegisterAdminServiceTrans(server.Gateway(), &rpc.ConsoleServer{
 			Console: c.Need[*console.Service](), Chats: c.Need[*chats.Service](), Settings: c.Need[*settings.Service](), Live: c.Need[*live.Settings](),
-			MaxPushWait: cfg.Push.MaxWait,
+			MaxPushWait: cfg.Push.MaxWait, Defaults: userLimits(cfg),
 		}); err != nil {
 			return nil, err
 		}

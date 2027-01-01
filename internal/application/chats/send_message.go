@@ -54,7 +54,7 @@ type sendHandler struct{ s *Service }
 // passes the texts through the word filter.
 func (h sendHandler) prepare(c SendMessage) (SendMessage, error) {
 	var err error
-	if c.Content.Mentions, err = chat.Mentions(c.Content.Mentions, h.s.o.Limits.MaxMentions); err != nil {
+	if c.Content.Mentions, err = chat.Mentions(c.Content.Mentions, h.s.UserLimits(c.App).MaxMentions); err != nil {
 		return c, err
 	}
 	if !c.byPeer() {

@@ -43,7 +43,7 @@ func registerUseCases(c *ioc.Container) {
 			Typing:      typing{notices: delivery.Typing{Router: c.Need[devices](), Metrics: metrics}, devices: c.Need[devices]()},
 			PushTargets: c.Need[*ward.Targets](),
 			Limits: chat.Limits{
-				MaxTextBytes: cfg.Messages.MaxTextBytes, MaxCustomBytes: cfg.Messages.MaxCustomBytes, MaxMentions: cfg.Messages.MaxMentions,
+				MaxTextBytes: cfg.Messages.MaxTextBytes, MaxCustomBytes: cfg.Messages.MaxCustomBytes,
 			},
 			Attributes: chat.AttributeLimits{
 				MaxCount: cfg.Attributes.MaxCount, MaxKeyBytes: cfg.Attributes.MaxKeyBytes, MaxValueBytes: cfg.Attributes.MaxValueBytes,
@@ -54,7 +54,7 @@ func registerUseCases(c *ioc.Container) {
 			LargeGroup:       cfg.Delivery.FullPushLimit,
 			AnonymizeDeleted: cfg.Users.OnDelete == "anonymize",
 			SyncMargin:       cfg.Sync.Margin, SyncRetention: cfg.Sync.Retention, TypingTTL: cfg.Messages.TypingTTL,
-			Uploads: uploadRules(cfg.Uploads), UploadQuota: chats.UploadQuota{Uploads: cfg.Uploads.DailyCount, Bytes: cfg.Uploads.DailyBytes},
+			Uploads: uploadRules(cfg.Uploads), Defaults: userLimits(cfg),
 			Logger: logger,
 			Layers: layers(c),
 		}
@@ -71,7 +71,7 @@ func registerUseCases(c *ioc.Container) {
 		if cfg.Console.App != "" {
 			options.Audit = c.Need[*wake.Recorder]()
 		}
-		// The groups that users make are always counted: each app sets how many.
+		// What users do is always counted, as each app sets how much they may.
 		{
 			window := max(chats.QuotaWindow, cfg.Limits.SendWindow, cfg.Limits.TypingWindow, cfg.Streams.AppendWindow, cfg.Limits.SearchWindow, cfg.Limits.ReportWindow)
 			js := c.Need[jetstream.JetStream]()
@@ -83,28 +83,16 @@ func registerUseCases(c *ioc.Container) {
 			}
 			metrics := c.Need[*otelresil.Metrics]()
 			options.Quota = quota.New(counters, logger)
-			if cfg.Limits.SendRate > 0 {
-				if options.SendLimit, err = sharedLimit(counters, "send", cfg.Limits.SendRate, cfg.Limits.SendWindow, metrics, logger); err != nil {
-					return nil, err
-				}
+			// An app's own windows are at most chats.QuotaWindow.
+			rates := func(name string) *rateLimits {
+				return &rateLimits{logger: logger, open: func(r chats.Rate) (chats.Limiter, error) {
+					return sharedLimit(counters, name, r.Max, r.Window, metrics, logger)
+				}}
 			}
-			if cfg.Limits.TypingRate > 0 {
-				if options.TypingLimit, err = sharedLimit(counters, "typing", cfg.Limits.TypingRate, cfg.Limits.TypingWindow, metrics, logger); err != nil {
-					return nil, err
-				}
-			}
+			options.SendLimit, options.TypingLimit = rates("send"), rates("typing")
+			options.SearchLimit, options.ReportLimit = rates("search"), rates("report")
 			if cfg.Streams.AppendRate > 0 {
 				if options.AppendLimit, err = sharedLimit(counters, "append", cfg.Streams.AppendRate, cfg.Streams.AppendWindow, metrics, logger); err != nil {
-					return nil, err
-				}
-			}
-			if cfg.Search.Enabled && cfg.Limits.SearchRate > 0 {
-				if options.SearchLimit, err = sharedLimit(counters, "search", cfg.Limits.SearchRate, cfg.Limits.SearchWindow, metrics, logger); err != nil {
-					return nil, err
-				}
-			}
-			if cfg.Limits.ReportRate > 0 {
-				if options.ReportLimit, err = sharedLimit(counters, "report", cfg.Limits.ReportRate, cfg.Limits.ReportWindow, metrics, logger); err != nil {
 					return nil, err
 				}
 			}

@@ -55,7 +55,7 @@ type startStreamHandler struct{ s *Service }
 // prepare checks the mentions.
 func (h startStreamHandler) prepare(c StartStream) (StartStream, error) {
 	var err error
-	c.Mentions, err = chat.Mentions(c.Mentions, h.s.o.Limits.MaxMentions)
+	c.Mentions, err = chat.Mentions(c.Mentions, h.s.UserLimits(c.App).MaxMentions)
 	return c, err
 }
 

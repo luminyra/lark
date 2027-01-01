@@ -29,12 +29,12 @@ type Options struct {
 	Apps Apps
 	// Typing delivers typing notices; nil drops them.
 	Typing Typing
-	// SendLimit bounds how often a user sends, edits, recalls and reacts;
-	// nil does not.
-	SendLimit Limiter
-	// TypingLimit bounds how often a user sends typing notices, which
-	// are dropped beyond it; nil does not.
-	TypingLimit Limiter
+	// Defaults are the limits of users where their app sets none of its own in
+	// Rules.Limits.
+	Defaults UserLimits
+	// SendLimit, TypingLimit, SearchLimit and ReportLimit count what each rate
+	// of UserLimits is for; a nil one does not limit it.
+	SendLimit, TypingLimit, SearchLimit, ReportLimit RateLimiter
 	// Storage presigns attachments; nil turns uploads off.
 	Storage Storage
 	// PushTargets is told when a user's push tokens may have changed.
@@ -55,10 +55,6 @@ type Options struct {
 	Streams StreamRules
 	// Search are the rules of searching messages.
 	Search SearchRules
-	// SearchLimit bounds how often a user searches; nil does not.
-	SearchLimit Limiter
-	// ReportLimit bounds how often a user reports messages; nil does not.
-	ReportLimit Limiter
 	// Quota counts the groups that users make and the people they add, whose
 	// limits are each app's Rules.GroupRates; nil does not.
 	Quota Quota
@@ -85,8 +81,7 @@ type Options struct {
 	// TypingTTL is how long a typing notice lasts.
 	TypingTTL time.Duration
 
-	Uploads     UploadRules
-	UploadQuota UploadQuota
+	Uploads UploadRules
 
 	// Now is the clock of message times. Nil means time.Now.
 	Now    func() time.Time
@@ -129,7 +124,7 @@ func New(o Options) (*Service, error) {
 	}
 	o.Limits.MaxTextBytes = cmp.Or(o.Limits.MaxTextBytes, 16<<10)
 	o.Limits.MaxCustomBytes = cmp.Or(o.Limits.MaxCustomBytes, 32<<10)
-	o.Limits.MaxMentions = cmp.Or(o.Limits.MaxMentions, 50)
+	o.Defaults.MaxMentions = cmp.Or(o.Defaults.MaxMentions, 50)
 	o.LargeGroup = cmp.Or(o.LargeGroup, 200)
 	o.SyncMargin = cmp.Or(o.SyncMargin, time.Minute)
 	o.SyncRetention = cmp.Or(o.SyncRetention, 30*24*time.Hour)

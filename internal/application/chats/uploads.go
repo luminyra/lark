@@ -90,7 +90,7 @@ func (s *Service) CreateUpload(ctx context.Context, caller Caller, in UploadInpu
 		}
 		prefix = attachmentPrefix(caller.App, in.ConversationID)
 	}
-	if q := s.o.UploadQuota; q != (UploadQuota{}) {
+	if q := s.UserLimits(caller.App).Uploads; q != (UploadQuota{}) {
 		if err := s.o.Store.AdmitUpload(ctx, caller.App, caller.User, in.Size, q, s.now()); err != nil {
 			return Upload{}, err
 		}

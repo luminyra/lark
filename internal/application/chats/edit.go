@@ -32,7 +32,7 @@ type editHandler struct{ s *Service }
 // prepare checks the new text and its mentions, and passes the text
 // through the word filter.
 func (h editHandler) prepare(c Edit) (Edit, error) {
-	mentions, err := chat.Mentions(c.Mentions, h.s.o.Limits.MaxMentions)
+	mentions, err := chat.Mentions(c.Mentions, h.s.UserLimits(c.App).MaxMentions)
 	if err != nil {
 		return c, err
 	}

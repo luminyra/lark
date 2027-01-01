@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Limits that each app sets.** `AppRules.limits` has the rates of sends, typing notices, searches and reports, the uploads of a user a day and their bytes, and the users that one message mentions. What an app leaves out goes by `limits`, `uploads` and `messages.max_mentions` of the configuration as before, which `AppSettings.default_limits` shows, and no database changes. An earlier version does not know them, and drops them from an app whose rules are saved with it.
+
+### Dependencies
+
+- lark and sdk/go require `lark/api v0.8.0`.
+
 ## [api 0.8.0] - 2027-01-01
 
 Released as `api/v0.8.0`.
