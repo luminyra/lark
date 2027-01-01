@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [api 0.8.0] - 2027-01-01
+
+Released as `api/v0.8.0`.
+
+### Added
+
+- [`api`](https://github.com/luminyra/lark/compare/api/v0.7.1...api/v0.8.0): `AppRules.limits` and `AppSettings.default_limits`, and `ChatService.GetRules` with the command `COMMAND_GET_RULES`. Servers before `v0.24.0` do not know them.
+
 ## [0.23.1] - 2027-01-01
 
 Released as `v0.23.1`.
