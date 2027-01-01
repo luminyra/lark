@@ -352,6 +352,9 @@ message AppSettings {
   string ward_key_problem = 5;
   google.protobuf.Timestamp create_time = 6;
   google.protobuf.Timestamp update_time = 7;
+  // The limits of lark's configuration, all of them, which an app has where its
+  // rules set none.
+  UserLimits default_limits = 8;
 }
 
 // AppRules are what operators decide for an app.
@@ -393,6 +396,36 @@ message AppRules {
   // How much users do in groups in ten minutes. Left out, it is the default: 10
   // groups and 200 people.
   GroupRates group_rates = 16;
+  // How much one user does. What is left out is as in lark's configuration,
+  // the default_limits of AppSettings, also when that changes.
+  UserLimits limits = 17;
+}
+
+// UserLimits bound what one user does, across replicas. Beyond them calls fail
+// with LARK_RATE_LIMITED, but for typing notices, which are dropped, and
+// uploads, which fail with LARK_UPLOAD_LIMIT.
+message UserLimits {
+  // Messages, edits, recalls, changes of reactions and starts of streams,
+  // together.
+  Rate send_rate = 1;
+  Rate typing_rate = 2;
+  Rate search_rate = 3;
+  // Reports of messages.
+  Rate report_rate = 4;
+  // How many uploads they announce a day, in UTC, up to 1,000,000, and of how
+  // many bytes, up to 1 TiB. Zero is no limit.
+  optional int64 daily_uploads = 5;
+  optional int64 daily_upload_bytes = 6;
+  // How many different users one message mentions, 1 to 500.
+  optional int32 max_mentions = 7;
+}
+
+// Rate is how many of something one user does per window.
+message Rate {
+  // Up to 1,000,000. Zero is no limit.
+  int32 max = 1;
+  // 1 to 600 seconds.
+  int64 window_seconds = 2;
 }
 
 // GroupRates bound what one user does in ten minutes; beyond them calls fail
