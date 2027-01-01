@@ -22,6 +22,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - lark and sdk/go need the next version of `lark/api`, which has the new methods.
 
+## [api 0.9.0] - 2027-01-01
+
+Released as `api/v0.9.0`.
+
+### Added
+
+- [`api`](https://github.com/luminyra/lark/compare/api/v0.8.0...api/v0.9.0): `NotificationSettings`, and `ChatService.GetNotificationSettings` and `UpdateNotificationSettings` with the commands `COMMAND_GET_NOTIFICATION_SETTINGS` and `COMMAND_UPDATE_NOTIFICATION_SETTINGS`. Servers before `v0.25.0` do not know them.
+
 ## [0.24.0, sdk/go 0.2.0, sdk/kotlin 0.3.0, sdk/swift 0.2.0, sdk/typescript 0.2.0] - 2027-01-01
 
 Released as `v0.24.0`, `sdk/go/v0.2.0`, `sdk/kotlin/v0.3.0`, `sdk/swift/v0.2.0` and `sdk/typescript/v0.2.0`.
