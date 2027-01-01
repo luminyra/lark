@@ -24,7 +24,7 @@ Check the error before calling methods. Use a context deadline for each operatio
 
 | Identity | Methods |
 | --- | --- |
-| `AsUser(ctx, token)` for a Ward access token, or `As(ctx, caller)` with the backend's `IdentitySecret` | The generated `c.Chat` service, `SendText`, `CreateGroup`, `MarkUnread`, `ReportMessages`, `React`, `Unreact`, `StartStream` |
+| `AsUser(ctx, token)` for a Ward access token, or `As(ctx, caller)` with the backend's `IdentitySecret` | The generated `c.Chat` service, `SendText`, `CreateGroup`, `MarkUnread`, `Rules`, `ReportMessages`, `React`, `Unreact`, `StartStream` |
 | Same chat identity | Iterators `History`, `Conversations`, `ConversationsWith`, `Members`, `Search`, `Reactions` |
 | `ClientConfig.AdminKey` for one app | The generated `c.Admin` service, `SetDirectAccess`, `CreateGroupFor`, `SetAttributes` |
 

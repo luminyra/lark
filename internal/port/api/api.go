@@ -283,6 +283,10 @@ func (a *API) TransferOwnership(ctx context.Context, caller chats.Caller, r *cha
 	return &chatv1.TransferOwnershipResponse{}, a.Chats.Transfer(ctx, caller, r.GetConversationId(), r.GetUserId())
 }
 
+func (a *API) GetRules(_ context.Context, caller chats.Caller, _ *chatv1.GetRulesRequest) (*chatv1.Rules, error) {
+	return wire.Rules(a.Chats.UserRules(caller)), nil
+}
+
 func (a *API) CreateUpload(ctx context.Context, caller chats.Caller, r *chatv1.CreateUploadRequest) (*chatv1.CreateUploadResponse, error) {
 	u, err := a.Chats.CreateUpload(ctx, caller, wire.UploadInput(r))
 	if err != nil {

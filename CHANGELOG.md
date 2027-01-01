@@ -9,6 +9,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **Limits that each app sets.** `AppRules.limits` has the rates of sends, typing notices, searches and reports, the uploads of a user a day and their bytes, and the users that one message mentions. What an app leaves out goes by `limits`, `uploads` and `messages.max_mentions` of the configuration as before, which `AppSettings.default_limits` shows, and no database changes. An earlier version does not know them, and drops them from an app whose rules are saved with it.
+- `GetRules`, `GET /v1/rules` and command `0x00010029` over pier, gives signed-in users the rules of their app that clients need, such as how long a message may be edited and recalled, with the limits of messages and uploads. The change of a rule shows in it at once. The Go client has it as `Rules`, the others as `getRules`.
 
 ### Dependencies
 

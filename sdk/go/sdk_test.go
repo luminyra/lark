@@ -117,6 +117,10 @@ func (c *chat) CreateGroup(_ context.Context, req *chatv1.CreateGroupRequest) (*
 	return &chatv1.Conversation{ConversationId: 5, Name: req.GetName() + "/" + req.GetClientGroupId() + "/" + req.GetAvatarKey() + "/" + strings.Join(req.GetMemberIds(), ",")}, nil
 }
 
+func (c *chat) GetRules(context.Context, *chatv1.GetRulesRequest) (*chatv1.Rules, error) {
+	return &chatv1.Rules{EditWindowSeconds: 60}, nil
+}
+
 func (c *chat) MarkUnread(_ context.Context, req *chatv1.MarkUnreadRequest) (*chatv1.MarkUnreadResponse, error) {
 	if req.GetConversationId() == 404 {
 		return nil, errors.New("no such conversation")
@@ -463,6 +467,9 @@ func TestGroups(t *testing.T) {
 	}
 	if _, _, err := c.CreateGroupFor(ctx, "", g, nil); err == nil {
 		t.Error("want the error of AdminService.CreateGroup")
+	}
+	if rules, err := c.Rules(ctx); err != nil || rules.GetEditWindowSeconds() != 60 {
+		t.Errorf("rules: %v %v", rules, err)
 	}
 	if err := c.MarkUnread(ctx, 1); err != nil {
 		t.Error(err)

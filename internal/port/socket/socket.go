@@ -186,6 +186,8 @@ func (h *Handler) Reply(ctx context.Context, req dove.Message) (dove.Message, er
 		out, err = handle(ctx, req, caller, h.API.UnhideConversation)
 	case chatv1.Command_COMMAND_REPORT_MESSAGES:
 		out, err = handle(ctx, req, caller, h.API.ReportMessages)
+	case chatv1.Command_COMMAND_GET_RULES:
+		out, err = handle(ctx, req, caller, h.API.GetRules)
 	default:
 		return dove.Message{}, errs.Wrap(ErrUnknownCommand, "method "+strconv.Itoa(method))
 	}

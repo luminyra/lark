@@ -80,6 +80,12 @@ func (c *Client) CreateGroupFor(ctx context.Context, owner string, g Group, attr
 	return resp.GetConversation(), resp.GetDuplicate(), nil
 }
 
+// Rules returns the rules and limits of the caller's app as they are now, such
+// as how long a message may be edited. Operators change them while lark runs.
+func (c *Client) Rules(ctx context.Context) (*chatv1.Rules, error) {
+	return c.Chat.GetRules(ctx, &chatv1.GetRulesRequest{})
+}
+
 // MarkUnread marks a conversation unread for the caller, on all their
 // devices, until they mark it read or send a message in it. A retry is
 // harmless.

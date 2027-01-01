@@ -130,6 +130,10 @@ extension LarkClient {
         return try await request("POST", "/v1/conversations/\(segment(input.conversationId)):setSilence", input, excluding: ["conversationId"])
     }
 
+    public func getRules(_ input: Lark.GetRulesRequest = .init()) async throws -> Lark.Rules {
+        return try await request("GET", "/v1/rules", input)
+    }
+
     public func createUpload(_ input: Lark.CreateUploadRequest) async throws -> Lark.CreateUploadResponse {
         return try await request("POST", "/v1/conversations/\(segment(input.conversationId))/uploads", input, excluding: ["conversationId"])
     }
@@ -972,6 +976,56 @@ extension Lark {
         ) {
             self.conversationId = conversationId
             self.silenceAll = silenceAll
+        }
+    }
+
+    public struct GetRulesRequest: Codable, Sendable {
+        public init() {}
+    }
+
+    public struct Rules: Codable, Sendable {
+        public var editWindowSeconds: String?
+        public var recallWindowSeconds: String?
+        public var moderatorsRecall: Bool?
+        public var membersCanMentionAll: Bool?
+        public var membersCanAdd: Bool?
+        public var maxGroupMembers: Int32?
+        public var strictMentions: Bool?
+        public var maxTextBytes: Int32?
+        public var maxMentions: Int32?
+        public var maxImageBytes: String?
+        public var maxFileBytes: String?
+        public var maxAudioBytes: String?
+        public var maxVideoBytes: String?
+
+        public init(
+            editWindowSeconds: String? = nil,
+            recallWindowSeconds: String? = nil,
+            moderatorsRecall: Bool? = nil,
+            membersCanMentionAll: Bool? = nil,
+            membersCanAdd: Bool? = nil,
+            maxGroupMembers: Int32? = nil,
+            strictMentions: Bool? = nil,
+            maxTextBytes: Int32? = nil,
+            maxMentions: Int32? = nil,
+            maxImageBytes: String? = nil,
+            maxFileBytes: String? = nil,
+            maxAudioBytes: String? = nil,
+            maxVideoBytes: String? = nil
+        ) {
+            self.editWindowSeconds = editWindowSeconds
+            self.recallWindowSeconds = recallWindowSeconds
+            self.moderatorsRecall = moderatorsRecall
+            self.membersCanMentionAll = membersCanMentionAll
+            self.membersCanAdd = membersCanAdd
+            self.maxGroupMembers = maxGroupMembers
+            self.strictMentions = strictMentions
+            self.maxTextBytes = maxTextBytes
+            self.maxMentions = maxMentions
+            self.maxImageBytes = maxImageBytes
+            self.maxFileBytes = maxFileBytes
+            self.maxAudioBytes = maxAudioBytes
+            self.maxVideoBytes = maxVideoBytes
         }
     }
 

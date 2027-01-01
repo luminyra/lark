@@ -121,6 +121,7 @@ func TestEveryMethodNeedsACaller(t *testing.T) {
 		"SetMemberRole":            func() error { _, err := s.SetMemberRole(ctx, nil); return err },
 		"TransferOwnership":        func() error { _, err := s.TransferOwnership(ctx, nil); return err },
 		"CreateUpload":             func() error { _, err := s.CreateUpload(ctx, nil); return err },
+		"GetRules":                 func() error { _, err := s.GetRules(ctx, nil); return err },
 		"GetDownloadURL":           func() error { _, err := s.GetDownloadURL(ctx, nil); return err },
 		"SetMemberSilence":         func() error { _, err := s.SetMemberSilence(ctx, nil); return err },
 		"SetGroupSilence":          func() error { _, err := s.SetGroupSilence(ctx, nil); return err },

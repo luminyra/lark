@@ -512,6 +512,7 @@ The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1)
 | `0x00010026` | MarkUnread | `MarkUnreadRequest` → `MarkUnreadResponse` |
 | `0x00010027` | UnhideConversation | `UnhideConversationRequest` → `UnhideConversationResponse` |
 | `0x00010028` | ReportMessages | `ReportMessagesRequest` → `ReportMessagesResponse` |
+| `0x00010029` | GetRules | `GetRulesRequest` → `Rules` |
 
 `AdminService` is not among them: see [AdminService](#adminservice).
 
@@ -546,7 +547,7 @@ msg, err = st.Finish(ctx)
 for m, err := range client.History(lark.AsUser(ctx, token), 7340, 0, true, 50) { … }
 ```
 
-- `Dial` connects over TLS unless `Insecure` is set. `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead: with a discoverer, `Address` may be `disc:///lark`, and [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds tracing, a default deadline, retries of idempotent methods and a breaker. `client.Chat` is the whole `ChatService`; `SendText` sends a text, `StartStream` writes one a piece at a time, and `History`, `Conversations`, `ConversationsWith`, which filters by an attribute, `Members`, `Search` and `Reactions` walk the paged lists as iterators. `React` and `Unreact` add and remove a reaction, `CreateGroup` makes a group, once for each `ClientGroupID`, `MarkUnread` marks a conversation unread, and `ReportMessages` reports messages to lark's operators.
+- `Dial` connects over TLS unless `Insecure` is set. `Connect` takes the options of [trans/rpc](https://github.com/luminyra/trans) instead: with a discoverer, `Address` may be `disc:///lark`, and [obs/oteltrans](https://github.com/luminyra/obs) `Client` adds tracing, a default deadline, retries of idempotent methods and a breaker. `client.Chat` is the whole `ChatService`; `SendText` sends a text, `StartStream` writes one a piece at a time, and `History`, `Conversations`, `ConversationsWith`, which filters by an attribute, `Members`, `Search` and `Reactions` walk the paged lists as iterators. `React` and `Unreact` add and remove a reaction, `CreateGroup` makes a group, once for each `ClientGroupID`, `MarkUnread` marks a conversation unread, `Rules` reads the rules of the caller's app, and `ReportMessages` reports messages to lark's operators.
 - `AsUser` sends a ward access token, in place of one the context already carries. `As` names an app and a user or agent, and the client signs the identity with `IdentitySecret`, the way pier and quay do, so lark must list that secret in `auth.gateway_secrets`. Whoever holds it can act as any user of lark's apps: keep it to trusted backends.
 - `ClientConfig.AdminKey` sets the app's admin key, and `client.Admin` is `AdminService` called with it; `SetDirectAccess`, `CreateGroupFor`, which makes a group with its attributes for a user, and `SetAttributes` are its shortcuts. Without a key, `Admin` fails with `ErrNoAdminKey`.
 - `Events`, `Dove`, `NewConsumer` and `Subjects` receive lark's [events](#telling-other-backends) from NATS with the types of `lark/event`: a service of the platform subscribes with dove/nats to `lark.Subjects("", "")` and runs `lark.NewConsumer`; the backend of one app reads [the consumer made for it](https://github.com/luminyra/dove#let-an-app-read-its-own-events-alone) and names the app in `Events.AppID`.
@@ -580,6 +581,7 @@ The whole service, `lark.chat.v1.ChatService`, is also served over gRPC on `grpc
 | `POST /v1/conversations/{id}:report` | ReportMessages |
 | `POST /v1/conversations/{id}/streams`, `GET /v1/conversations/{id}/streams` | StartStream, ListStreams |
 | `POST /v1/conversations/{id}/streams/{stream_id}:append`, `:finish`, `:abort`, `GET /v1/conversations/{id}/streams/{stream_id}` | AppendStream, FinishStream, AbortStream, GetStream |
+| `GET /v1/rules` | GetRules, the [rules](#apps) and limits that the app's clients need |
 
 `GET /v1/conversations` takes `order=CONVERSATION_ORDER_PINNED_FIRST`, `include_summary=true` and `attribute_key=agent&attribute_value=helper`, and `GET /v1/conversations/{id}` takes `include_summary=true`.
 
@@ -747,13 +749,15 @@ Which apps of ward lark serves, and how, is in the database. Operators change it
 | `maxGroupMembers` | 1000 | Group size, 2 to 100,000. A group that is larger already keeps its members and takes no more |
 | `membersCanMentionAll` | off | Every member mentions everyone, not just the owner and admins |
 | `strictMentions` | off | Mention members only |
+| `limits` | as configured | What one user does, across replicas: `sendRate`, `typingRate`, `searchRate` and `reportRate`, each a `max` up to 1,000,000 per `windowSeconds`, 1 to 600; `dailyUploads` up to 1,000,000 and `dailyUploadBytes` up to 1 TiB; and `maxMentions` of a message, 1 to 500. Zero is no limit, but for `maxMentions`. Each that is left out is as in the [configuration](#configuration), which `defaultLimits` shows, also when that changes |
 | `recallWindowSeconds`, `editWindowSeconds` | 2 minutes, 24 hours | How long a sender may recall and edit. Zero is forever |
 | `moderatorsRecall` | on | A group's owner and admins recall anyone's message |
-| `limits` | as configured | What one user does, across replicas: `sendRate`, `typingRate`, `searchRate` and `reportRate`, each a `max` up to 1,000,000 per `windowSeconds`, 1 to 600; `dailyUploads` up to 1,000,000 and `dailyUploadBytes` up to 1 TiB; and `maxMentions` of a message, 1 to 500. Zero is no limit, but for `maxMentions`. Each that is left out is as in the [configuration](#configuration), which `defaultLimits` shows, also when that changes |
 | `reactions` | off, 10, 50 | [Reactions](#reactions), the emoji of one member, and different emoji of all members, on one message. Turn them on once every client knows the kind `REACTION` |
 | `reportsEnabled`, `reportKinds` | off, 7 kinds | [Reports](#reporting-messages), and up to 30 kinds: lower case letters, digits, `_` and `-` |
 | `reportCopyRetentionSeconds` | 90 days | How long a report's copies of messages, and its note, are kept once it is settled. A shorter time also deletes older copies |
 | `hidePreviews` | off | Notifications say neither who wrote nor what |
+
+Clients read those that decide what they offer with `GetRules`, as they are now: the times to recall and edit, who recalls, mentions everyone and adds members, the size of groups and `strictMentions`, with the size of a text, how many users one message mentions, and the `max_size` of each kind of upload, which is 0 without `storage`. Nobody is told when they change, so read them again now and then. lark checks every call itself.
 
 - **Who may change it.** An operator with one of `console.settings_roles`. Every operator may read it, without secrets. Give the role with care: who has it can make a key for an app's backend, and do with it all that `AdminService` allows.
 - **Two at a time.** What was read has a `revision`, which a save gives back. When somebody saved meanwhile, it fails with `LARK_SETTINGS_CHANGED`: read it again. A revision never comes back, not even when something was deleted and set up anew.

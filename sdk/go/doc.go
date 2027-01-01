@@ -11,6 +11,7 @@
 //   - CreateGroup makes a group, once for each ClientGroupID however often it
 //     is retried, MarkUnread marks a conversation unread, and ReportMessages
 //     reports messages to lark's operators.
+//   - Rules reads the rules and limits of the caller's app.
 //   - StartStream writes a text a piece at a time, such as an agent's
 //     answer, which members' devices watch grow: Stream numbers the pieces,
 //     so retried appends land once, and Finish posts the message.

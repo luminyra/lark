@@ -165,6 +165,10 @@ export class LarkClient {
     return this.#http.request('POST', `/v1/conversations/${segment(conversationId)}:setSilence`, rest, { signal })
   }
 
+  getRules(input: Lark.GetRulesRequest = {}, signal?: AbortSignal): Promise<Lark.Rules> {
+    return this.#http.request('GET', `/v1/rules`, input, { signal })
+  }
+
   createUpload(input: Lark.CreateUploadRequest, signal?: AbortSignal): Promise<Lark.CreateUploadResponse> {
     const { conversationId, ...rest } = input
     return this.#http.request('POST', `/v1/conversations/${segment(conversationId)}/uploads`, rest, { signal })
@@ -516,6 +520,24 @@ export namespace Lark {
   export interface SetGroupSilenceRequest {
     conversationId: string
     silenceAll?: boolean
+  }
+
+  export type GetRulesRequest = Record<string, never>
+
+  export interface Rules {
+    editWindowSeconds?: string
+    recallWindowSeconds?: string
+    moderatorsRecall?: boolean
+    membersCanMentionAll?: boolean
+    membersCanAdd?: boolean
+    maxGroupMembers?: number
+    strictMentions?: boolean
+    maxTextBytes?: number
+    maxMentions?: number
+    maxImageBytes?: string
+    maxFileBytes?: string
+    maxAudioBytes?: string
+    maxVideoBytes?: string
   }
 
   export interface CreateUploadRequest {

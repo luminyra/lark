@@ -90,6 +90,18 @@ func conversation(c chat.Conversation) *chatv1.Conversation {
 	}
 }
 
+// Rules converts the rules of an app for its users.
+func Rules(r chats.UserRules) *chatv1.Rules {
+	return &chatv1.Rules{
+		EditWindowSeconds: int64(r.EditWindow / time.Second), RecallWindowSeconds: int64(r.RecallWindow / time.Second),
+		ModeratorsRecall: r.ModeratorsRecall, MembersCanMentionAll: r.Groups.MembersCanMentionAll,
+		MembersCanAdd: r.Groups.MembersCanAdd && !r.AdminAdditions, MaxGroupMembers: count32(r.Groups.MaxMembers),
+		StrictMentions: r.StrictMentions, MaxTextBytes: count32(r.MaxTextBytes), MaxMentions: count32(r.MaxMentions),
+		MaxImageBytes: r.Uploads[chat.Image].MaxSize, MaxFileBytes: r.Uploads[chat.File].MaxSize,
+		MaxAudioBytes: r.Uploads[chat.Audio].MaxSize, MaxVideoBytes: r.Uploads[chat.Video].MaxSize,
+	}
+}
+
 // Conversations converts views.
 func Conversations(views []chat.View) []*chatv1.Conversation {
 	out := make([]*chatv1.Conversation, len(views))

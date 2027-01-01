@@ -348,6 +348,10 @@ func (s *Server) SetGroupSilence(ctx context.Context, r *chatv1.SetGroupSilenceR
 	return call(ctx, s.Auth, r, s.API.SetGroupSilence)
 }
 
+func (s *Server) GetRules(ctx context.Context, r *chatv1.GetRulesRequest) (*chatv1.Rules, error) {
+	return call(ctx, s.Auth, r, s.API.GetRules)
+}
+
 func (s *Server) CreateUpload(ctx context.Context, r *chatv1.CreateUploadRequest) (*chatv1.CreateUploadResponse, error) {
 	return call(ctx, s.Auth, r, s.API.CreateUpload)
 }

@@ -109,6 +109,9 @@ class LarkClient(
     suspend fun setGroupSilence(input: SetGroupSilenceRequest): Conversation =
         http.request("POST", "/v1/conversations/${segment(input.conversationId)}:setSilence", json(input, "conversationId"))
 
+    suspend fun getRules(input: GetRulesRequest = GetRulesRequest()): Rules =
+        http.request("GET", "/v1/rules", json(input))
+
     suspend fun createUpload(input: CreateUploadRequest): CreateUploadResponse =
         http.request("POST", "/v1/conversations/${segment(input.conversationId)}/uploads", json(input, "conversationId"))
 
@@ -605,6 +608,28 @@ data class SetGroupSilenceRequest(
     val silenceAll: Boolean? = null,
 ) {
     override fun toString(): String = "SetGroupSilenceRequest([redacted])"
+}
+
+@Serializable
+class GetRulesRequest
+
+@Serializable
+data class Rules(
+    val editWindowSeconds: String? = null,
+    val recallWindowSeconds: String? = null,
+    val moderatorsRecall: Boolean? = null,
+    val membersCanMentionAll: Boolean? = null,
+    val membersCanAdd: Boolean? = null,
+    val maxGroupMembers: Int? = null,
+    val strictMentions: Boolean? = null,
+    val maxTextBytes: Int? = null,
+    val maxMentions: Int? = null,
+    val maxImageBytes: String? = null,
+    val maxFileBytes: String? = null,
+    val maxAudioBytes: String? = null,
+    val maxVideoBytes: String? = null,
+) {
+    override fun toString(): String = "Rules([redacted])"
 }
 
 @Serializable
