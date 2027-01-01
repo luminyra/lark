@@ -164,7 +164,7 @@ const commandNode = 1023
 func keptWords(k persistence.Kept) string {
 	return words(amount{k.Conversations, "membership", "memberships"}, amount{k.Reports, "report with their ID", "reports with their ID"},
 		amount{k.Changes, "entry in their change log", "entries in their change log"}, amount{k.Name, "display name", "display names"},
-		amount{k.Groups, "record of a group they made", "records of groups they made"})
+		amount{k.Groups, "record of a group they made", "records of groups they made"}, amount{k.Settings, "record of notification settings", "records of notification settings"})
 }
 
 // words says what is kept of a user, or was deleted.

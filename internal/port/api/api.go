@@ -287,6 +287,22 @@ func (a *API) GetRules(_ context.Context, caller chats.Caller, _ *chatv1.GetRule
 	return wire.Rules(a.Chats.UserRules(caller)), nil
 }
 
+func (a *API) GetNotificationSettings(ctx context.Context, caller chats.Caller, _ *chatv1.GetNotificationSettingsRequest) (*chatv1.NotificationSettings, error) {
+	s, err := a.Chats.NotificationSettings(ctx, caller)
+	if err != nil {
+		return nil, err
+	}
+	return wire.NotificationSettings(s), nil
+}
+
+func (a *API) UpdateNotificationSettings(ctx context.Context, caller chats.Caller, r *chatv1.UpdateNotificationSettingsRequest) (*chatv1.NotificationSettings, error) {
+	s, err := a.Chats.UpdateNotificationSettings(ctx, caller, wire.NotificationSettingsInput(r.GetSettings()))
+	if err != nil {
+		return nil, err
+	}
+	return wire.NotificationSettings(s), nil
+}
+
 func (a *API) CreateUpload(ctx context.Context, caller chats.Caller, r *chatv1.CreateUploadRequest) (*chatv1.CreateUploadResponse, error) {
 	u, err := a.Chats.CreateUpload(ctx, caller, wire.UploadInput(r))
 	if err != nil {

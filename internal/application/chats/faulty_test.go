@@ -303,6 +303,20 @@ func (s faultyStore) UserName(ctx context.Context, app, user string) (string, er
 	return s.next.UserName(ctx, app, user)
 }
 
+func (s faultyStore) NotificationSettings(ctx context.Context, app string, users []string) (map[string]chat.NotificationSettings, error) {
+	if err := s.f.fail(); err != nil {
+		return nil, err
+	}
+	return s.next.NotificationSettings(ctx, app, users)
+}
+
+func (s faultyStore) PutNotificationSettings(ctx context.Context, app, user string, settings chat.NotificationSettings) error {
+	if err := s.f.fail(); err != nil {
+		return err
+	}
+	return s.next.PutNotificationSettings(ctx, app, user, settings)
+}
+
 func (s faultyStore) DeleteUser(ctx context.Context, app, user string, at time.Time) error {
 	if err := s.f.fail(); err != nil {
 		return err

@@ -188,6 +188,10 @@ func (h *Handler) Reply(ctx context.Context, req dove.Message) (dove.Message, er
 		out, err = handle(ctx, req, caller, h.API.ReportMessages)
 	case chatv1.Command_COMMAND_GET_RULES:
 		out, err = handle(ctx, req, caller, h.API.GetRules)
+	case chatv1.Command_COMMAND_GET_NOTIFICATION_SETTINGS:
+		out, err = handle(ctx, req, caller, h.API.GetNotificationSettings)
+	case chatv1.Command_COMMAND_UPDATE_NOTIFICATION_SETTINGS:
+		out, err = handle(ctx, req, caller, h.API.UpdateNotificationSettings)
 	default:
 		return dove.Message{}, errs.Wrap(ErrUnknownCommand, "method "+strconv.Itoa(method))
 	}

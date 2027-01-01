@@ -245,6 +245,9 @@ func (s *Store) DeleteUser(ctx context.Context, app, user string, at time.Time) 
 		if _, err := s.db.Exec(ctx, "DELETE FROM upload_quotas WHERE app_id = @app AND user_id = @u", cask.Args{"app": app, "u": user}); err != nil {
 			return err
 		}
+		if _, err := s.db.Exec(ctx, "DELETE FROM notification_settings WHERE app_id = @app AND user_id = @u", cask.Args{"app": app, "u": user}); err != nil {
+			return err
+		}
 		_, err := s.db.Exec(ctx, "DELETE FROM user_changes WHERE app_id = @app AND user_id = @u", cask.Args{"app": app, "u": user})
 		return err
 	})
@@ -257,6 +260,7 @@ func (s *Store) KnownUsers(ctx context.Context, app string) ([]string, error) {
 			SELECT user_id AS id FROM members WHERE app_id = @app
 			UNION SELECT user_id FROM users WHERE app_id = @app AND name <> ''
 			UNION SELECT user_id FROM user_changes WHERE app_id = @app
+			UNION SELECT user_id FROM notification_settings WHERE app_id = @app
 			UNION SELECT creator_id FROM client_groups WHERE app_id = @app
 			UNION SELECT reporter_id FROM reports WHERE app_id = @app
 			UNION SELECT user_id FROM report_users WHERE app_id = @app
@@ -270,6 +274,7 @@ type Kept struct {
 	Changes       int `db:"changes"`
 	Name          int `db:"name"`
 	Groups        int `db:"groups"`
+	Settings      int `db:"settings"`
 }
 
 // Kept returns how much there is of a user.
@@ -280,7 +285,8 @@ func (s *Store) Kept(ctx context.Context, app, user string) (Kept, error) {
 			UNION SELECT report_id FROM report_users WHERE app_id = @app AND user_id = @u) r) AS reports,
 		(SELECT count(*) FROM user_changes WHERE app_id = @app AND user_id = @u) AS changes,
 		(SELECT count(*) FROM users WHERE app_id = @app AND user_id = @u AND name <> '') AS name,
-		(SELECT count(*) FROM client_groups WHERE app_id = @app AND creator_id = @u) AS groups`, cask.Args{"app": app, "u": user})
+		(SELECT count(*) FROM client_groups WHERE app_id = @app AND creator_id = @u) AS groups,
+		(SELECT count(*) FROM notification_settings WHERE app_id = @app AND user_id = @u) AS settings`, cask.Args{"app": app, "u": user})
 }
 
 func (s *Store) DeleteUserMarksBefore(ctx context.Context, t time.Time) (int64, error) {

@@ -352,6 +352,14 @@ func (s *Server) GetRules(ctx context.Context, r *chatv1.GetRulesRequest) (*chat
 	return call(ctx, s.Auth, r, s.API.GetRules)
 }
 
+func (s *Server) GetNotificationSettings(ctx context.Context, r *chatv1.GetNotificationSettingsRequest) (*chatv1.NotificationSettings, error) {
+	return call(ctx, s.Auth, r, s.API.GetNotificationSettings)
+}
+
+func (s *Server) UpdateNotificationSettings(ctx context.Context, r *chatv1.UpdateNotificationSettingsRequest) (*chatv1.NotificationSettings, error) {
+	return call(ctx, s.Auth, r, s.API.UpdateNotificationSettings)
+}
+
 func (s *Server) CreateUpload(ctx context.Context, r *chatv1.CreateUploadRequest) (*chatv1.CreateUploadResponse, error) {
 	return call(ctx, s.Auth, r, s.API.CreateUpload)
 }

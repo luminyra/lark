@@ -253,8 +253,13 @@ type Store interface {
 	PutUser(ctx context.Context, app, user, name string, at time.Time) error
 	// UserName returns a user's display name, or "".
 	UserName(ctx context.Context, app, user string) (string, error)
-	// DeleteUser forgets a user, their change log and the client IDs of the
-	// groups they made. The log's head stays, so that its numbers never
+	// NotificationSettings returns the settings of push notifications of
+	// those of users who set any.
+	NotificationSettings(ctx context.Context, app string, users []string) (map[string]chat.NotificationSettings, error)
+	// PutNotificationSettings replaces those of user.
+	PutNotificationSettings(ctx context.Context, app, user string, settings chat.NotificationSettings) error
+	// DeleteUser forgets a user, their change log, their notification settings
+	// and the client IDs of the groups they made. The log's head stays, so that its numbers never
 	// repeat, and so does a mark that they were deleted at, for PutUser,
 	// until DeleteUserMarksBefore.
 	DeleteUser(ctx context.Context, app, user string, at time.Time) error

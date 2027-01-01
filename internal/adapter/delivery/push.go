@@ -29,6 +29,8 @@ type PushStore interface {
 	Members(ctx context.Context, conversation int64) ([]chat.Membership, error)
 	UserName(ctx context.Context, app, user string) (string, error)
 	Badges(ctx context.Context, app string, users []string) (map[string]int64, error)
+	// NotificationSettings has those of the users who set any.
+	NotificationSettings(ctx context.Context, app string, users []string) (map[string]chat.NotificationSettings, error)
 	Message(ctx context.Context, conversation, seq int64) (chat.Message, error)
 	// Superseded reports whether a later message that counts, and was not
 	// recalled, is in the conversation.
@@ -70,35 +72,6 @@ const DefaultMaxWait = time.Hour
 // happened since its message.
 const lateAfter = time.Minute
 
-// Texts are the words of notifications that cannot show a message's
-// content.
-type Texts struct {
-	// Hidden is the title of every notification when previews are
-	// hidden.
-	Hidden string `toml:"hidden" env:"HIDDEN" default:"New message"`
-	Image  string `toml:"image" env:"IMAGE" default:"[Image]"`
-	File   string `toml:"file" env:"FILE" default:"[File]"`
-	Audio  string `toml:"audio" env:"AUDIO" default:"[Voice message]"`
-	Video  string `toml:"video" env:"VIDEO" default:"[Video]"`
-	Custom string `toml:"custom" env:"CUSTOM" default:"[Message]"`
-}
-
-func (t Texts) of(kind chat.Kind) string {
-	switch kind {
-	case chat.Image:
-		return t.Image
-	case chat.File:
-		return t.File
-	case chat.Audio:
-		return t.Audio
-	case chat.Video:
-		return t.Video
-	case chat.Custom:
-		return t.Custom
-	}
-	return ""
-}
-
 // Session is a connection's user and session.
 type Session struct {
 	User    string `json:"user"`
@@ -123,7 +96,10 @@ type notice struct {
 // or that is not connected at all, gets the notification as well. Members who muted
 // the conversation get none, unless the message mentions them, by ID or
 // with everyone, and neither do the sender and Machines. PushKit tokens
-// (apns_voip) are for calls and get none either.
+// (apns_voip) are for calls and get none either. On top of that, each
+// recipient's own settings say which messages they hear of, what a
+// notification shows, whether it makes a sound and in which language its words
+// are.
 //
 // Each notification collapses with the conversation's earlier ones, and
 // its badge is the recipient's unread count over the conversations they
@@ -131,9 +107,9 @@ type notice struct {
 // dropped from the cache and reported to ward, which clears it; a
 // Retryable failure is staged again, keyed by the token, to be delivered
 // after a growing delay, up to MaxAttempts times. Before a retry goes
-// out, the recipient's membership is read again: one who left the
-// conversation, or muted it, meanwhile gets nothing, and the others get
-// their badge as it is then.
+// out, the recipient's membership and settings are read again: one who left
+// the conversation, muted it, or wants no such notification any more gets
+// nothing, and the others get it as their settings and badge are then.
 //
 // A notification that reached some recipients is never sent again as a
 // whole: a recipient whose push tokens cannot be looked up is retried
@@ -148,7 +124,8 @@ type notice struct {
 // goes out a minute or more after its message says what the message says then,
 // is dropped when that was recalled, and goes to nobody who has read it. When
 // there is a later message in the conversation, whose own notification follows,
-// it goes to those alone whom it mentions.
+// it goes to those alone whom it mentions, and to those who may not hear of the
+// later one because they want nothing of machines.
 type Push struct {
 	Store   PushStore
 	Targets TargetCache
@@ -269,14 +246,40 @@ func (p *Push) catchUp(ctx context.Context, e *chats.NotifyEvent) (late, error) 
 	if err != nil {
 		return late{}, err
 	}
-	e.Preview, e.Mentions, e.MentionAll = m.Content.Preview(), m.Content.Mentions, m.Content.MentionAll
+	e.Preview, e.FileName = m.Content.Preview(), m.Content.FileName()
+	e.Mentions, e.MentionAll = m.Content.Mentions, m.Content.MentionAll
 	superseded, err := p.Store.Superseded(ctx, e.ConversationID, e.Seq)
 	return late{is: true, superseded: superseded}, err
 }
 
-// passes reports whether m, a member, is not to hear of e because it is late.
-func (l late) passes(e chats.NotifyEvent, m chat.Membership) bool {
-	return l.is && (m.ReadSeq >= e.Seq || l.superseded && !e.Mentioned(m.UserID))
+// passes reports whether m, a member with the settings, is not to hear of e
+// because it is late.
+func (l late) passes(e chats.NotifyEvent, m chat.Membership, settings chat.NotificationSettings) bool {
+	return l.is && (m.ReadSeq >= e.Seq || l.superseded && !e.Mentioned(m.UserID) && !settings.MuteMachines)
+}
+
+// wants reports whether settings let user hear of e, direct as by direct.
+func (p *Push) wants(settings chat.NotificationSettings, e chats.NotifyEvent, direct bool, user string) bool {
+	return settings.Wants(direct, e.Mentioned(user), p.Machines.Is(e.SenderID))
+}
+
+// direct reports whether what is said in c can only be meant for the recipient:
+// in a direct conversation, and in a group whose other members are all machines.
+func (p *Push) direct(c chat.Conversation, members []chat.Membership) bool {
+	if !c.IsGroup() {
+		return true
+	}
+	people := 0
+	for _, m := range members {
+		if p.Machines.Is(m.UserID) {
+			continue
+		}
+		// The second person settles it, however large the group is.
+		if people++; people > 1 {
+			return false
+		}
+	}
+	return true
 }
 
 func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) error {
@@ -299,8 +302,9 @@ func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) 
 	if err != nil {
 		return err
 	}
-	var users []string
-	muted, machines, passed := 0, 0, 0
+	var candidates []chat.Membership
+	var ids []string
+	muted, machines, passed, unwanted := 0, 0, 0, 0
 	for _, m := range members {
 		switch {
 		case only != "" && m.UserID != only, m.UserID == e.SenderID, m.Floor() > e.Seq:
@@ -308,8 +312,24 @@ func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) 
 			machines++
 		case m.Muted && !e.Mentioned(m.UserID):
 			muted++
-		case since.passes(e.NotifyEvent, m):
+		default:
+			candidates, ids = append(candidates, m), append(ids, m.UserID)
+		}
+	}
+	var settings map[string]chat.NotificationSettings
+	if len(ids) > 0 {
+		if settings, err = p.Store.NotificationSettings(ctx, e.App, ids); err != nil {
+			return err
+		}
+	}
+	var users []string
+	direct := p.direct(c, members)
+	for _, m := range candidates {
+		switch own := settings[m.UserID]; {
+		case since.passes(e.NotifyEvent, m, own):
 			passed++
+		case !p.wants(own, e.NotifyEvent, direct, m.UserID):
+			unwanted++
 		default:
 			users = append(users, m.UserID)
 		}
@@ -317,6 +337,7 @@ func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) 
 	p.Metrics.Skipped(ctx, "muted", muted)
 	p.Metrics.Skipped(ctx, "machine", machines)
 	p.Metrics.Skipped(ctx, "stale", passed)
+	p.Metrics.Skipped(ctx, "settings", unwanted)
 	if len(users) == 0 {
 		return nil
 	}
@@ -324,7 +345,7 @@ func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) 
 	for _, s := range e.Foreground {
 		foreground[s] = true
 	}
-	n, err := p.notification(ctx, e.NotifyEvent, c)
+	name, err := p.senderName(ctx, e.NotifyEvent)
 	if err != nil {
 		return err
 	}
@@ -355,7 +376,7 @@ func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) 
 		case len(f.targets) == 0:
 			p.Metrics.Skipped(ctx, f.skipped, 1)
 		default:
-			n := n
+			n := p.notification(e.NotifyEvent, c, name, user, settings[user])
 			n.Badge = new(int(badges[user]))
 			sent, err := p.handle(ctx, &e.NotifyEvent, user, n, attempt, sender.Send(ctx, n, f.targets...))
 			if sent {
@@ -375,37 +396,56 @@ func (p *Push) deliver(ctx context.Context, e notice, only string, attempt int) 
 	return err
 }
 
-// notification is what the members of c see of e: for a direct
-// conversation, the sender's name over the content, and for a group, the
-// group's name over the sender's name and the content.
-func (p *Push) notification(ctx context.Context, e chats.NotifyEvent, c chat.Conversation) (beam.Notification, error) {
+// hidden reports whether nobody in app is to see names and content.
+func (p *Push) hidden(app string) bool { return p.HidePreviews != nil && p.HidePreviews(app) }
+
+// senderName returns the name of who sent e, "" when there is none, or nobody
+// is to see it.
+func (p *Push) senderName(ctx context.Context, e chats.NotifyEvent) (string, error) {
+	if p.hidden(e.App) {
+		return "", nil
+	}
+	return p.Store.UserName(ctx, e.App, e.SenderID)
+}
+
+// notification is what user sees of e, sent by name, as their settings say: for
+// a direct conversation, the sender's name over the content, and for a group,
+// the group's name over the sender's name and the content. IDs mean nothing to
+// people, so a sender without a name is left out.
+func (p *Push) notification(e chats.NotifyEvent, c chat.Conversation, name, user string, settings chat.NotificationSettings) beam.Notification {
 	id := strconv.FormatInt(e.ConversationID, 10)
 	n := beam.Notification{
 		Sound: "default", Thread: "c" + id, Collapse: "c" + id, Category: "message",
 		TTL: cmp.Or(p.TTL, 24*time.Hour), MutableContent: true,
 		Data: map[string]string{"conversation_id": id, "seq": strconv.FormatInt(e.Seq, 10)},
 	}
-	if p.HidePreviews != nil && p.HidePreviews(e.App) {
-		n.Title = p.Texts.Hidden
-		return n, nil
+	if settings.Silent {
+		n.Sound = ""
 	}
-	name, err := p.Store.UserName(ctx, e.App, e.SenderID)
-	if err != nil {
-		return n, err
+	texts := p.Texts.in(settings.Language)
+	if settings.Preview == chat.PreviewHidden || p.hidden(e.App) {
+		n.Title = texts.Hidden
+		return n
 	}
-	name = cmp.Or(name, e.SenderID)
-	body := cmp.Or(e.Preview, p.Texts.of(e.Kind))
+	n.Title, n.Body = cmp.Or(name, texts.Hidden), texts.Sent
+	if settings.Preview != chat.PreviewSender {
+		n.Body = cmp.Or(texts.content(e), texts.Sent)
+	}
 	if c.IsGroup() {
-		n.Title, n.Body = cmp.Or(c.Name, p.Texts.Hidden), name+": "+body
-	} else {
-		n.Title, n.Body = name, body
+		n.Title = cmp.Or(c.Name, texts.Hidden)
+		if name != "" {
+			n.Body = name + ": " + n.Body
+		}
 	}
-	return n, nil
+	if e.Mentioned(user) {
+		n.Body = texts.Mention + " " + n.Body
+	}
+	return n
 }
 
-// senderName is the beam provider that sends to a target: the APNs
+// providerName is the beam provider that sends to a target: the APNs
 // sandbox has its own.
-func senderName(t ward.Target) string {
+func providerName(t ward.Target) string {
 	if t.Provider == "apns" && t.Environment == "sandbox" {
 		return "apns_sandbox"
 	}
@@ -447,7 +487,7 @@ func (p *Push) find(ctx context.Context, app, user string, foreground map[Sessio
 		case foreground[Session{User: user, Session: t.SessionID}]:
 			f.skipped = "online"
 		default:
-			f.targets = append(f.targets, beam.Target{Provider: senderName(t), Token: t.Token})
+			f.targets = append(f.targets, beam.Target{Provider: providerName(t), Token: t.Token})
 		}
 	}
 	return f
@@ -554,22 +594,22 @@ func (p *Push) retry(ctx context.Context, payload []byte) error {
 		if err != nil || since.gone {
 			return err
 		}
-		badge, ok, err := p.recipient(ctx, *e, r.User, since)
+		c, err := p.Store.Conversation(ctx, e.App, e.ConversationID)
+		if errors.Is(err, chat.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		settings, badge, ok, err := p.recipient(ctx, *e, c, r.User, since)
 		if err != nil || !ok {
 			return err
 		}
-		if since.is {
-			c, err := p.Store.Conversation(ctx, e.App, e.ConversationID)
-			if errors.Is(err, chat.ErrNotFound) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if r.Notification, err = p.notification(ctx, *e, c); err != nil {
-				return err
-			}
+		name, err := p.senderName(ctx, *e)
+		if err != nil {
+			return err
 		}
+		r.Notification = p.notification(*e, c, name, r.User, settings)
 		r.Notification.Badge = new(int(badge))
 	}
 	// A retry goes to one token: if staging its next one fails, the relay
@@ -578,21 +618,30 @@ func (p *Push) retry(ctx context.Context, payload []byte) error {
 	return err
 }
 
-// recipient reads again whether user is to hear of e, as deliver decides,
-// and their badge if so.
-func (p *Push) recipient(ctx context.Context, e chats.NotifyEvent, user string, since late) (badge int64, ok bool, err error) {
+// recipient reads again whether user is to hear of e, a message of c, as
+// deliver decides, and their settings and badge if so.
+func (p *Push) recipient(ctx context.Context, e chats.NotifyEvent, c chat.Conversation, user string, since late) (own chat.NotificationSettings, badge int64, ok bool, err error) {
 	members, err := p.Store.Members(ctx, e.ConversationID)
 	if err != nil {
-		return 0, false, err
+		return own, 0, false, err
 	}
+	settings, err := p.Store.NotificationSettings(ctx, e.App, []string{user})
+	if err != nil {
+		return own, 0, false, err
+	}
+	own = settings[user]
 	i := slices.IndexFunc(members, func(m chat.Membership) bool { return m.UserID == user })
-	if i < 0 || members[i].Floor() > e.Seq || members[i].Muted && !e.Mentioned(user) || since.passes(e, members[i]) {
+	if i < 0 || members[i].Floor() > e.Seq || members[i].Muted && !e.Mentioned(user) || since.passes(e, members[i], own) {
 		p.Metrics.Skipped(ctx, "stale", 1)
-		return 0, false, nil
+		return own, 0, false, nil
+	}
+	if !p.wants(own, e, p.direct(c, members), user) {
+		p.Metrics.Skipped(ctx, "settings", 1)
+		return own, 0, false, nil
 	}
 	badges, err := p.Store.Badges(ctx, e.App, []string{user})
 	if err != nil {
-		return 0, false, err
+		return own, 0, false, err
 	}
-	return badges[user], true, nil
+	return own, badges[user], true, nil
 }

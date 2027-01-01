@@ -72,6 +72,8 @@ type commands struct {
 	recordUser        writ.Command[RecordUser, struct{}]
 	reportMessages    writ.Command[ReportMessages, Reported]
 
+	updateNotificationSettings writ.Command[UpdateNotificationSettings, chat.NotificationSettings]
+
 	// The operators' commands.
 	operatorSilenceGroup  writ.Command[OperatorSilenceGroup, struct{}]
 	operatorSilenceMember writ.Command[OperatorSilenceMember, chat.Membership]
@@ -136,6 +138,9 @@ func (s *Service) build() {
 		expireStream:      writ.NewCommand("chats.ExpireStream", expireStreamHandler{s}, chain()...),
 		removeDeletedUser: writ.NewCommand("chats.RemoveDeletedUser", removeDeletedUserHandler{s}, chain()...),
 		recordUser:        writ.NewCommand("chats.RecordUser", recordUserHandler{s}, chain()...),
+
+		updateNotificationSettings: writ.NewCommand("chats.UpdateNotificationSettings", updateNotificationSettingsHandler{s}, chain(valid)...),
+
 		// The limit comes last, so that a report that is refused as it stands
 		// costs the caller nothing.
 		reportMessages: writ.NewCommand("chats.ReportMessages", report, chain(valid, before[ReportMessages, Reported](report.prepare), reports)...),

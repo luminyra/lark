@@ -57,6 +57,9 @@ func TestDraftValidate(t *testing.T) {
 }
 
 func TestContent(t *testing.T) {
+	if got := (Content{Attachment: &Attachment{Name: "a.pdf"}}).FileName(); got != "a.pdf" {
+		t.Errorf("FileName() = %q", got)
+	}
 	cases := []struct {
 		c       Content
 		preview string
@@ -71,6 +74,9 @@ func TestContent(t *testing.T) {
 	for _, c := range cases {
 		if got := c.c.Preview(); got != c.preview {
 			t.Errorf("Preview() = %q, want %q", got, c.preview)
+		}
+		if c.c.FileName() != "" {
+			t.Errorf("FileName() = %q", c.c.FileName())
 		}
 		if got := len(c.c.Texts()); got != c.texts {
 			t.Errorf("Texts() has %d, want %d", got, c.texts)

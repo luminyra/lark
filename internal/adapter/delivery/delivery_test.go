@@ -60,6 +60,15 @@ type store struct {
 	message    chat.Message
 	messageErr error
 	superseded bool
+
+	settings      map[string]chat.NotificationSettings
+	settingsErr   error
+	settingsCalls int
+}
+
+func (s *store) NotificationSettings(context.Context, string, []string) (map[string]chat.NotificationSettings, error) {
+	s.settingsCalls++
+	return s.settings, s.settingsErr
 }
 
 func (s *store) Members(context.Context, int64) ([]chat.Membership, error) { return s.members, s.err }
@@ -361,7 +370,7 @@ func newPush(s *store, c *cache, b *sender, u *unregisterer, staged *[]dove.Mess
 			*staged = append(*staged, m)
 			return nil
 		},
-		Texts: Texts{Hidden: "New", Image: "[I]", File: "[F]", Audio: "[A]", Video: "[V]", Custom: "[C]"},
+		Texts: Texts{Hidden: "New", Image: "[I]", File: "[F]", Audio: "[A]", Video: "[V]", Custom: "[C]", Sent: "sent", Mention: "[@]"},
 		Now:   func() time.Time { return now },
 	}
 }
@@ -480,12 +489,12 @@ func TestPush(t *testing.T) {
 
 	// A group shows its name, and hidden previews hide everything.
 	s.conv = chat.Conversation{ID: 1, Type: chat.Group, Name: "Team"}
-	n, err := p.notification(ctx, chats.NotifyEvent{SenderID: "zed", Kind: chat.Text, Preview: "hi"}, s.conv)
-	if err != nil || n.Title != "Team" || n.Body != "zed: hi" {
-		t.Fatalf("group notification %+v, %v", n, err)
+	n := p.notification(chats.NotifyEvent{SenderID: "zed", Kind: chat.Text, Preview: "hi"}, s.conv, "Zed", "b", chat.NotificationSettings{})
+	if n.Title != "Team" || n.Body != "Zed: hi" {
+		t.Fatalf("group notification %+v", n)
 	}
 	p.HidePreviews = func(string) bool { return true }
-	if n, _ := p.notification(ctx, chats.NotifyEvent{Preview: "secret"}, s.conv); n.Title != "New" || n.Body != "" {
+	if n := p.notification(chats.NotifyEvent{Preview: "secret", MentionAll: true}, s.conv, "Zed", "b", chat.NotificationSettings{Preview: chat.PreviewFull}); n.Title != "New" || n.Body != "" {
 		t.Fatalf("hidden notification %+v", n)
 	}
 	p.HidePreviews = nil
@@ -522,15 +531,16 @@ func TestPush(t *testing.T) {
 		"members":      func() { s.err = errDown },
 		"name":         func() { s.nameErr = errDown },
 		"badge":        func() { s.badgeEr = errDown },
+		"settings":     func() { s.settingsErr = errDown },
 	} {
-		s.convErr, s.err, s.nameErr, c.err, s.badgeEr = nil, nil, nil, nil, nil
+		s.convErr, s.err, s.nameErr, c.err, s.badgeEr, s.settingsErr = nil, nil, nil, nil, nil, nil
 		s.members = members("a", "b")
 		breakIt()
 		if err := p.Publish(ctx, msg(t, TopicNotify, event)); !errors.Is(err, errDown) {
 			t.Errorf("%s failure: %v", name, err)
 		}
 	}
-	s.convErr, s.err, s.nameErr, c.err, s.badgeEr = nil, nil, nil, nil, nil
+	s.convErr, s.err, s.nameErr, c.err, s.badgeEr, s.settingsErr = nil, nil, nil, nil, nil, nil
 	p.Stage = func(context.Context, dove.Message) error { return errDown }
 	p.MaxAttempts = 0
 	// t2 got it: the retry of flaky that cannot be staged is given up

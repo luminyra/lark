@@ -282,6 +282,14 @@ func (c Content) Preview() string {
 	return ""
 }
 
+// FileName returns the name of the attachment, if it has one.
+func (c Content) FileName() string {
+	if c.Attachment == nil {
+		return ""
+	}
+	return c.Attachment.Name
+}
+
 // Texts returns the texts of the content that a word filter checks, by
 // field.
 func (c *Content) Texts() map[string]*string {

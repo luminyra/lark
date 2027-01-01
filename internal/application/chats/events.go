@@ -64,8 +64,11 @@ type NotifyEvent struct {
 	Kind           chat.Kind `json:"kind"`
 	// Preview is the text a notification may show, empty when the
 	// operator hides message content.
-	Preview string    `json:"preview,omitempty"`
-	At      time.Time `json:"at"`
+	Preview string `json:"preview,omitempty"`
+	// FileName is the name of an attached file, empty when Preview has to be,
+	// and in events staged before it was added.
+	FileName string    `json:"file_name,omitempty"`
+	At       time.Time `json:"at"`
 	// Mentions and MentionAll are the message's: a mentioned member gets
 	// the notification even with the conversation muted.
 	Mentions   []string `json:"mentions,omitempty"`

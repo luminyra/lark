@@ -326,9 +326,18 @@ Frames are addressed to `<app>:<user>`, the key pier registers each connection u
 Each recipient's sessions get a notification unless they have a connection with the app in the foreground. Members that are machines, whose IDs start with one of `users.machine_prefixes`, get none, mentioned or not, and lark never asks ward for their tokens; see [Agents as members](#agents-as-members). The delivery relay decides it from the same lookup of routes that carried the frame, so each device gets the frame, the notification or, connected in the background, both. Muted members get none, unless the message mentions them by ID or with `mention_all`; the sender never does. An edit that adds a mention sends nothing, as edits never notify. A mentioned user who is not a member gets no notification: lark only notifies members.
 
 - **Tokens** come from ward's push targets, read with the app's secret key and cached for `ward.targets_ttl`, a minute by default. ward's `session.ended` and `session.push_tokens_changed` events drop the user's cached tokens on every replica.
-- **Content** is the sender's name and the text, or a word from `push.texts` for attachments, with the group's name as the title in groups. The app's `hidePreviews` sends `push.texts.hidden` instead.
+- **Content** is the sender's name and the text, with the group's name as the title in groups. An attachment is a word for its kind, followed by the name of a file, or the caption of another: `[File] report.pdf`. A message that mentions the recipient says so first. A sender whose name ward did not tell is left out, as their ID says nothing to people. The app's `hidePreviews` sends the words for a new message and nothing else.
+- **Each user's settings.** `UpdateNotificationSettings` replaces the caller's own settings, which hold on all of their devices, and `GetNotificationSettings` reads them. Muting a conversation goes first, and these come on top:
+
+  | Field | Without one | Does |
+  | --- | --- | --- |
+  | `level` | `ALL` | `MENTIONS` leaves direct conversations, groups whose other members are all [machines](#agents-as-members), and what mentions the user, by ID or with `mention_all`. Such a group counts as direct from its members of the moment, until a second person joins. `NONE` leaves nothing, mentions included |
+  | `preview` | `FULL` | `SENDER` shows who wrote, and the group, but not what. `HIDDEN` shows only that there is a message |
+  | `silent` | off | Notifications make no sound on Apple devices. On Android, the app's channel decides, and Windows plays its own |
+  | `muteMachines` | off | No notifications of what [machines](#agents-as-members) send, unless it mentions the user |
+  | `language` | empty | The language of lark's own words, as a BCP 47 tag. lark has Chinese, in simplified characters, English and Japanese. Empty, or another language, takes `push.texts` |
 - **Collapsing.** Notifications of one conversation share a collapse key and a thread, so each replaces the last on the device, and the badge is the user's unread count over the conversations they did not mute, where one [marked unread](#unread-counts) without unread messages counts as one.
-- **Failures.** A token that its service reports as unregistered is dropped and reported to ward, which deletes it. A retryable failure is staged again for that token, to be sent after a growing delay, or the delay the service asked for, up to `push.max_attempts` times. The push outbox holds it until then. Before a retry goes out, lark reads the recipient's membership again: one who left or muted the conversation meanwhile gets nothing, and the others get their badge as it is then.
+- **Failures.** A token that its service reports as unregistered is dropped and reported to ward, which deletes it. A retryable failure is staged again for that token, to be sent after a growing delay, or the delay the service asked for, up to `push.max_attempts` times. The push outbox holds it until then. Before a retry goes out, lark reads the recipient's membership and settings again: one who left or muted the conversation, or wants no such notification any more, gets nothing, and the others get it as their settings and badge are then.
 
 Each app has its own APNs, APNs sandbox, FCM and WNS credentials, which [operators set](#push-services). A token of a provider the app does not configure gets nothing.
 
@@ -341,7 +350,7 @@ A member is any ID of the user form, up to 128 bytes without spaces. People are 
 
 Both are added with `AdminService.AddMembers`, or by a member who may add, and send, stream, read, mark read and are mentioned like users, the app's `strictMentions` included. `users.machine_prefixes`, `["machine_"]` by default, names the prefixes of machines' IDs: add your backend's, such as `"agent:"`. Machines get frames on any connection they have but no push notifications, and lark asks ward for no push tokens for them. A machine ID that no prefix matches still gets no notification, since ward has no tokens for it, but costs a lookup of ward per message and counts as `no_targets`.
 
-When ward deletes a machine, lark removes it from its conversations as it does a deleted user. A deleted user's own agents stay members until ward deletes them too, or the backend or an owner removes them; so do your backend's own IDs, of which ward tells nothing. Push notifications name a machine's messages by its display name at ward, and those of your backend's own IDs by the ID.
+When ward deletes a machine, lark removes it from its conversations as it does a deleted user. A deleted user's own agents stay members until ward deletes them too, or the backend or an owner removes them; so do your backend's own IDs, of which ward tells nothing. Push notifications name a machine's messages by its display name at ward, and those of your backend's own IDs by nobody.
 
 ## Hearing from ward
 
@@ -349,7 +358,7 @@ ward publishes every change to an app's users and sessions to the JetStream stre
 
 | Consumer | Subjects | Shared by | lark |
 | --- | --- | --- | --- |
-| `ward.events.group`, `lark` | `ward.events.*.user.>` | All replicas, durable | `user.created`, `user.updated`: keeps the user's display name, for notifications. `user.deleted`: removes the user from their conversations and from [reports](#reporting-messages), and with `users.on_delete: anonymize` also clears their ID from their messages |
+| `ward.events.group`, `lark` | `ward.events.*.user.>` | All replicas, durable | `user.created`, `user.updated`: keeps the user's display name, for notifications. `user.deleted`: removes the user from their conversations and from [reports](#reporting-messages), forgets their notification settings, and with `users.on_delete: anonymize` also clears their ID from their messages |
 | `<group>-machines`, `lark-machines` | `ward.events.*.machine.>` | All replicas, durable | `machine.created`, `machine.updated` and `machine.deleted`: the same for ward's [machines](#agents-as-members) |
 | `<group>-apps`, `lark-apps` | `ward.events.*.app.>` | All replicas, durable | `app.deleted`: deletes everything of the app |
 | `<group>-sessions-v2`, `lark-sessions-v2` | `ward.events.*.session.>` | All replicas, durable | `session.ended`, `session.push_tokens_changed` invalidate cached targets on all replicas |
@@ -513,6 +522,8 @@ The protobuf definitions are in [api/proto/lark/chat/v1](api/proto/lark/chat/v1)
 | `0x00010027` | UnhideConversation | `UnhideConversationRequest` → `UnhideConversationResponse` |
 | `0x00010028` | ReportMessages | `ReportMessagesRequest` → `ReportMessagesResponse` |
 | `0x00010029` | GetRules | `GetRulesRequest` → `Rules` |
+| `0x0001002a` | GetNotificationSettings | `GetNotificationSettingsRequest` → `NotificationSettings` |
+| `0x0001002b` | UpdateNotificationSettings | `UpdateNotificationSettingsRequest` → `NotificationSettings` |
 
 `AdminService` is not among them: see [AdminService](#adminservice).
 
@@ -582,6 +593,7 @@ The whole service, `lark.chat.v1.ChatService`, is also served over gRPC on `grpc
 | `POST /v1/conversations/{id}/streams`, `GET /v1/conversations/{id}/streams` | StartStream, ListStreams |
 | `POST /v1/conversations/{id}/streams/{stream_id}:append`, `:finish`, `:abort`, `GET /v1/conversations/{id}/streams/{stream_id}` | AppendStream, FinishStream, AbortStream, GetStream |
 | `GET /v1/rules` | GetRules, the [rules](#apps) and limits that the app's clients need |
+| `GET`, `PUT /v1/notificationSettings` | GetNotificationSettings, UpdateNotificationSettings: the caller's own settings of [push notifications](#push-notifications). The body of `PUT` is the settings |
 
 `GET /v1/conversations` takes `order=CONVERSATION_ORDER_PINNED_FIRST`, `include_summary=true` and `attribute_key=agent&attribute_value=helper`, and `GET /v1/conversations/{id}` takes `include_summary=true`.
 
@@ -828,7 +840,7 @@ lark reloads the configuration on `SIGHUP`, and when the Consul key changes. It 
 | `delivery.full_push_limit` | `200` | Largest group that gets messages in full |
 | `delivery.interval`, `push.interval` | `200ms`, `500ms` | How often the relays poll the outboxes, besides being woken on commit: the delay of events another replica's relay left, and of push retries that came due |
 | `delivery.concurrency`, `push.concurrency` | `4`, `4` | Outbox lanes each relay forwards in parallel, each lane in order and on a database connection of its own |
-| `push.texts` | English | Notification wording |
+| `push.texts` | English | Notification wording for users who set no language, or one that lark has no words of: `hidden`, `image`, `file`, `audio`, `video`, `custom`, `sent` and `mention` |
 | `push.allow_networks` | none | The internal networks that a push service of an app may be in, such as that of a proxy. lark calls only public addresses otherwise |
 | `push.ttl`, `push.max_attempts` | `24h`, `5` | How long services keep a notification, and how often lark tries |
 | `push.max_wait` | `1h` | How long after its message a notification waits for [push settings that can be used](#push-services) |
@@ -926,6 +938,7 @@ The backlog of 500,000 messages took a minute to index without the rests: betwee
 | `user_changes` | Each user's numbered change log, kept for `sync.retention` |
 | `user_logs` | The newest number of each user's change log |
 | `users` | Display names from ward's events |
+| `notification_settings` | Each user's settings of push notifications, for those who set any |
 | `id_nodes` | The snowflake node leases |
 | `lark_delivery*`, `lark_push*`, `lark_events*` | The outboxes of frames, push notifications and events, kept for `delivery.retention`, `push.retention` and `events.retention` once relayed |
 
@@ -960,7 +973,7 @@ lark connects when NATS comes, also for the first time, and opens its streams an
 | `lark_delivery_fanout` | `frame` | Users one delivery addressed; streams' frames are `delta` and `stream` |
 | `lark_delivery_frames_total` | `frame`, `result` | Deliveries handed to the router |
 | `lark_push_results_total` | `provider`, `status` | `sent`, `unregistered`, `retryable` or `failed` |
-| `lark_push_skipped_total` | `reason` | `online`, `muted`, `machine`, `no_targets`, `expired` for a whole notification that waited longer than `push.max_wait`, or `stale` for one whose recipient left, muted or read the conversation meanwhile, or whose message was recalled or followed by another |
+| `lark_push_skipped_total` | `reason` | `online`, `muted`, `machine`, `no_targets`, `expired` for a whole notification that waited longer than `push.max_wait`, or `stale` for one whose recipient left, muted or read the conversation meanwhile, or whose message was recalled or followed by another. `settings` for one whose recipient's own settings leave it out |
 | `messaging_client_connected` | `messaging_system="nats"` | Whether lark is connected to NATS, 1 or 0 |
 | `lark_sync_duration_seconds` | `transport`, `result` | Syncs |
 | `lark_search_duration_seconds` | `transport`, `result` | Searches |

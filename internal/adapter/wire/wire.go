@@ -102,6 +102,31 @@ func Rules(r chats.UserRules) *chatv1.Rules {
 	}
 }
 
+// NotificationSettings converts a user's settings of push notifications.
+func NotificationSettings(s chat.NotificationSettings) *chatv1.NotificationSettings {
+	return &chatv1.NotificationSettings{
+		Level: chatv1.NotificationLevel(s.Level), Preview: chatv1.NotificationPreview(s.Preview),
+		Silent: s.Silent, MuteMachines: s.MuteMachines, Language: s.Language,
+	}
+}
+
+// NotificationSettingsInput converts those of a request.
+func NotificationSettingsInput(s *chatv1.NotificationSettings) chat.NotificationSettings {
+	return chat.NotificationSettings{
+		Level: known[chat.NotificationLevel](s.GetLevel()), Preview: known[chat.NotificationPreview](s.GetPreview()),
+		Silent: s.GetSilent(), MuteMachines: s.GetMuteMachines(), Language: s.GetLanguage(),
+	}
+}
+
+// known is chat.Enum for an enum whose 0 is a default: a number out of range
+// is -1, for validation to refuse, and not the default.
+func known[E ~int8, N ~int32](n N) E {
+	if e := chat.Enum[E](n); e != 0 || n == 0 {
+		return e
+	}
+	return -1
+}
+
 // Conversations converts views.
 func Conversations(views []chat.View) []*chatv1.Conversation {
 	out := make([]*chatv1.Conversation, len(views))

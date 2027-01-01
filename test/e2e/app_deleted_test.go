@@ -50,8 +50,9 @@ func TestAppDeleted(t *testing.T) {
 	e.must("alice", "s", chatv1.Command_COMMAND_REPORT_MESSAGES, &chatv1.ReportMessagesRequest{ConversationId: g.GetConversationId(), Seqs: []int64{bad.GetSeq()}, Kind: "spam"}, &reported)
 	e.event("user.updated", map[string]any{"userId": "bob", "user": map[string]any{"userId": "bob", "displayName": "Bob"}})
 	eventually(t, "bob's name", func() bool { return of(appID)["users"] > 0 })
+	e.must("alice", "s", chatv1.Command_COMMAND_UPDATE_NOTIFICATION_SETTINGS, &chatv1.UpdateNotificationSettingsRequest{}, &chatv1.NotificationSettings{})
 	before, other := of(appID), of("app-2")
-	if before["conversations"] != 1 || before["reports"] != 1 || before["user_changes"] == 0 || other["apps"] != 1 {
+	if before["conversations"] != 1 || before["reports"] != 1 || before["user_changes"] == 0 || before["notification_settings"] != 1 || other["apps"] != 1 {
 		t.Fatalf("before: %v, %v", before, other)
 	}
 

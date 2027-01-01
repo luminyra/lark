@@ -6,6 +6,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Notification settings of each user.** `GetNotificationSettings` and `UpdateNotificationSettings`, `GET` and `PUT /v1/notificationSettings` and commands `0x0001002a` and `0x0001002b` over pier, hold which messages a user is notified of, what a notification shows, whether it makes a sound, whether machines' messages count and the language of lark's words, of which it has Chinese, English and Japanese. The level `MENTIONS` counts a group whose other members are all machines, such as a user with their agents, as a direct conversation. Who never set any is notified of the same messages as before. The Go client has them as `NotificationSettings` and `UpdateNotificationSettings`, the others as `getNotificationSettings` and `updateNotificationSettings`. Migration `0003_notification_settings.sql` adds their table.
+- `push.texts.sent` and `push.texts.mention`. An earlier version does not start with them in its file: take them out before going back to one.
+- `lark_push_skipped_total` has the reason `settings`.
+
+### Changed
+
+- Notifications of attachments say the kind and then the name of a file, or the caption of another, as in `[File] report.pdf`. Before, a caption stood alone and a file's name was not shown.
+- Notifications of a message that mentions the recipient begin with `push.texts.mention`.
+- Notifications no longer show the ID of a sender whose name lark does not know: they go without one.
+
+### Dependencies
+
+- lark and sdk/go need the next version of `lark/api`, which has the new methods.
+
 ## [0.24.0, sdk/go 0.2.0, sdk/kotlin 0.3.0, sdk/swift 0.2.0, sdk/typescript 0.2.0] - 2027-01-01
 
 Released as `v0.24.0`, `sdk/go/v0.2.0`, `sdk/kotlin/v0.3.0`, `sdk/swift/v0.2.0` and `sdk/typescript/v0.2.0`.

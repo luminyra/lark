@@ -203,7 +203,7 @@ func (s *Service) post(ctx context.Context, c *chat.Conversation, m chat.Message
 			Mentions: m.Content.Mentions, MentionAll: m.Content.MentionAll,
 		}
 		if !s.app(c.App).HidePreviews {
-			event.Notify.Preview = m.Content.Preview()
+			event.Notify.Preview, event.Notify.FileName = m.Content.Preview(), m.Content.FileName()
 		}
 	}
 	if err := s.o.Events.Message(ctx, event); err != nil {

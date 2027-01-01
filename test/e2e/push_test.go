@@ -55,7 +55,7 @@ func TestOfflinePush(t *testing.T) {
 	e.push.mu.Lock()
 	n := e.push.sent[0].Notification
 	e.push.mu.Unlock()
-	if n.Title != "Team" || n.Body != "alice: lunch?" || n.Badge == nil || *n.Badge != 1 || n.Collapse != fmt.Sprintf("c%d", g.GetConversationId()) || n.Data["seq"] != "2" {
+	if n.Title != "Team" || n.Body != "lunch?" || n.Badge == nil || *n.Badge != 1 || n.Collapse != fmt.Sprintf("c%d", g.GetConversationId()) || n.Data["seq"] != "2" {
 		t.Fatalf("notification %+v", n)
 	}
 
@@ -97,7 +97,7 @@ func TestOfflinePush(t *testing.T) {
 	e.push.tokens(t, 3)
 	select {
 	case s := <-e.push.notify:
-		if s.Token != "tok-b1" || s.Notification.Body != "alice: !" {
+		if s.Token != "tok-b1" || s.Notification.Body != "!" {
 			t.Fatalf("retry %+v", s)
 		}
 	case <-time.After(15 * time.Second):

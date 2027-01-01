@@ -264,7 +264,8 @@ func (s Settings) DeleteApp(ctx context.Context, id string) error {
 func (s Settings) AppUsed(ctx context.Context, id string) (bool, error) {
 	return value[bool](ctx, s.Store, `SELECT EXISTS (SELECT 1 FROM conversations WHERE app_id = $1) OR EXISTS (SELECT 1 FROM client_groups WHERE app_id = $1)
 		OR EXISTS (SELECT 1 FROM direct_access WHERE app_id = $1) OR EXISTS (SELECT 1 FROM reports WHERE app_id = $1)
-		OR EXISTS (SELECT 1 FROM user_changes WHERE app_id = $1) OR EXISTS (SELECT 1 FROM user_logs WHERE app_id = $1)`, id)
+		OR EXISTS (SELECT 1 FROM user_changes WHERE app_id = $1) OR EXISTS (SELECT 1 FROM user_logs WHERE app_id = $1)
+		OR EXISTS (SELECT 1 FROM notification_settings WHERE app_id = $1)`, id)
 }
 
 // EmptyApp implements settings.Store. The messages go before their conversations,
@@ -278,7 +279,7 @@ func (s Settings) EmptyApp(ctx context.Context, id string, limit int) (int, erro
 		return int(n), err
 	}
 	for _, table := range []string{
-		"members", "conversations", "client_groups", "direct_access", "reports", "report_users", "user_changes", "user_logs", "users", "message_days", "upload_quotas",
+		"members", "conversations", "client_groups", "direct_access", "reports", "report_users", "user_changes", "user_logs", "users", "message_days", "upload_quotas", "notification_settings",
 	} {
 		//nolint:gosec // table is one of the constants above
 		n, err := s.exec(ctx, "DELETE FROM "+table+" WHERE ctid = ANY (ARRAY(SELECT ctid FROM "+table+" WHERE app_id = $1 LIMIT $2))", id, limit)
