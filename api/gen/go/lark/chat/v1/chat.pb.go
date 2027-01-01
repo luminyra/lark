@@ -4445,6 +4445,196 @@ func (x *ReportMessagesResponse) GetDuplicate() bool {
 	return false
 }
 
+type GetRulesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetRulesRequest) Reset() {
+	*x = GetRulesRequest{}
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[75]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetRulesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetRulesRequest) ProtoMessage() {}
+
+func (x *GetRulesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[75]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetRulesRequest.ProtoReflect.Descriptor instead.
+func (*GetRulesRequest) Descriptor() ([]byte, []int) {
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{75}
+}
+
+// Rules are what an app lets its users do. Operators change those of the app
+// while lark runs, so read them again now and then.
+type Rules struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How long after sending a sender may edit a text, and recall a message.
+	// Zero is always.
+	EditWindowSeconds   int64 `protobuf:"varint,1,opt,name=edit_window_seconds,json=editWindowSeconds,proto3" json:"edit_window_seconds,omitempty"`
+	RecallWindowSeconds int64 `protobuf:"varint,2,opt,name=recall_window_seconds,json=recallWindowSeconds,proto3" json:"recall_window_seconds,omitempty"`
+	// Whether a group's owner and admins may recall any message, at any time.
+	ModeratorsRecall bool `protobuf:"varint,3,opt,name=moderators_recall,json=moderatorsRecall,proto3" json:"moderators_recall,omitempty"`
+	// Whether members who are not admins may mention everyone in a group.
+	MembersCanMentionAll bool `protobuf:"varint,4,opt,name=members_can_mention_all,json=membersCanMentionAll,proto3" json:"members_can_mention_all,omitempty"`
+	// Whether members who are not admins may add others to a group. False also
+	// when only the app's backend adds members.
+	MembersCanAdd bool `protobuf:"varint,5,opt,name=members_can_add,json=membersCanAdd,proto3" json:"members_can_add,omitempty"`
+	// The most members of a group, the owner included.
+	MaxGroupMembers int32 `protobuf:"varint,6,opt,name=max_group_members,json=maxGroupMembers,proto3" json:"max_group_members,omitempty"`
+	// Whether a message may mention only members of its conversation.
+	StrictMentions bool `protobuf:"varint,7,opt,name=strict_mentions,json=strictMentions,proto3" json:"strict_mentions,omitempty"`
+	// The most bytes of a text or a caption, in UTF-8.
+	MaxTextBytes int32 `protobuf:"varint,8,opt,name=max_text_bytes,json=maxTextBytes,proto3" json:"max_text_bytes,omitempty"`
+	// The most users that a message mentions by ID.
+	MaxMentions int32 `protobuf:"varint,9,opt,name=max_mentions,json=maxMentions,proto3" json:"max_mentions,omitempty"`
+	// The most bytes of an attachment of each kind. Zero is none: lark has no
+	// storage for attachments.
+	MaxImageBytes int64 `protobuf:"varint,10,opt,name=max_image_bytes,json=maxImageBytes,proto3" json:"max_image_bytes,omitempty"`
+	MaxFileBytes  int64 `protobuf:"varint,11,opt,name=max_file_bytes,json=maxFileBytes,proto3" json:"max_file_bytes,omitempty"`
+	MaxAudioBytes int64 `protobuf:"varint,12,opt,name=max_audio_bytes,json=maxAudioBytes,proto3" json:"max_audio_bytes,omitempty"`
+	MaxVideoBytes int64 `protobuf:"varint,13,opt,name=max_video_bytes,json=maxVideoBytes,proto3" json:"max_video_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Rules) Reset() {
+	*x = Rules{}
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[76]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Rules) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Rules) ProtoMessage() {}
+
+func (x *Rules) ProtoReflect() protoreflect.Message {
+	mi := &file_lark_chat_v1_chat_proto_msgTypes[76]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Rules.ProtoReflect.Descriptor instead.
+func (*Rules) Descriptor() ([]byte, []int) {
+	return file_lark_chat_v1_chat_proto_rawDescGZIP(), []int{76}
+}
+
+func (x *Rules) GetEditWindowSeconds() int64 {
+	if x != nil {
+		return x.EditWindowSeconds
+	}
+	return 0
+}
+
+func (x *Rules) GetRecallWindowSeconds() int64 {
+	if x != nil {
+		return x.RecallWindowSeconds
+	}
+	return 0
+}
+
+func (x *Rules) GetModeratorsRecall() bool {
+	if x != nil {
+		return x.ModeratorsRecall
+	}
+	return false
+}
+
+func (x *Rules) GetMembersCanMentionAll() bool {
+	if x != nil {
+		return x.MembersCanMentionAll
+	}
+	return false
+}
+
+func (x *Rules) GetMembersCanAdd() bool {
+	if x != nil {
+		return x.MembersCanAdd
+	}
+	return false
+}
+
+func (x *Rules) GetMaxGroupMembers() int32 {
+	if x != nil {
+		return x.MaxGroupMembers
+	}
+	return 0
+}
+
+func (x *Rules) GetStrictMentions() bool {
+	if x != nil {
+		return x.StrictMentions
+	}
+	return false
+}
+
+func (x *Rules) GetMaxTextBytes() int32 {
+	if x != nil {
+		return x.MaxTextBytes
+	}
+	return 0
+}
+
+func (x *Rules) GetMaxMentions() int32 {
+	if x != nil {
+		return x.MaxMentions
+	}
+	return 0
+}
+
+func (x *Rules) GetMaxImageBytes() int64 {
+	if x != nil {
+		return x.MaxImageBytes
+	}
+	return 0
+}
+
+func (x *Rules) GetMaxFileBytes() int64 {
+	if x != nil {
+		return x.MaxFileBytes
+	}
+	return 0
+}
+
+func (x *Rules) GetMaxAudioBytes() int64 {
+	if x != nil {
+		return x.MaxAudioBytes
+	}
+	return 0
+}
+
+func (x *Rules) GetMaxVideoBytes() int64 {
+	if x != nil {
+		return x.MaxVideoBytes
+	}
+	return 0
+}
+
 var File_lark_chat_v1_chat_proto protoreflect.FileDescriptor
 
 const file_lark_chat_v1_chat_proto_rawDesc = "" +
@@ -4732,7 +4922,23 @@ const file_lark_chat_v1_chat_proto_rawDesc = "" +
 	"\x04note\x18\x04 \x01(\tR\x04note\"S\n" +
 	"\x16ReportMessagesResponse\x12\x1b\n" +
 	"\treport_id\x18\x01 \x01(\x03R\breportId\x12\x1c\n" +
-	"\tduplicate\x18\x02 \x01(\bR\tduplicate*U\n" +
+	"\tduplicate\x18\x02 \x01(\bR\tduplicate\"\x11\n" +
+	"\x0fGetRulesRequest\"\xb3\x04\n" +
+	"\x05Rules\x12.\n" +
+	"\x13edit_window_seconds\x18\x01 \x01(\x03R\x11editWindowSeconds\x122\n" +
+	"\x15recall_window_seconds\x18\x02 \x01(\x03R\x13recallWindowSeconds\x12+\n" +
+	"\x11moderators_recall\x18\x03 \x01(\bR\x10moderatorsRecall\x125\n" +
+	"\x17members_can_mention_all\x18\x04 \x01(\bR\x14membersCanMentionAll\x12&\n" +
+	"\x0fmembers_can_add\x18\x05 \x01(\bR\rmembersCanAdd\x12*\n" +
+	"\x11max_group_members\x18\x06 \x01(\x05R\x0fmaxGroupMembers\x12'\n" +
+	"\x0fstrict_mentions\x18\a \x01(\bR\x0estrictMentions\x12$\n" +
+	"\x0emax_text_bytes\x18\b \x01(\x05R\fmaxTextBytes\x12!\n" +
+	"\fmax_mentions\x18\t \x01(\x05R\vmaxMentions\x12&\n" +
+	"\x0fmax_image_bytes\x18\n" +
+	" \x01(\x03R\rmaxImageBytes\x12$\n" +
+	"\x0emax_file_bytes\x18\v \x01(\x03R\fmaxFileBytes\x12&\n" +
+	"\x0fmax_audio_bytes\x18\f \x01(\x03R\rmaxAudioBytes\x12&\n" +
+	"\x0fmax_video_bytes\x18\r \x01(\x03R\rmaxVideoBytes*U\n" +
 	"\tDirection\x12\x19\n" +
 	"\x15DIRECTION_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11DIRECTION_FORWARD\x10\x01\x12\x16\n" +
@@ -4749,7 +4955,7 @@ const file_lark_chat_v1_chat_proto_rawDesc = "" +
 	"\fUploadMethod\x12\x1d\n" +
 	"\x19UPLOAD_METHOD_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11UPLOAD_METHOD_PUT\x10\x01\x12\x16\n" +
-	"\x12UPLOAD_METHOD_POST\x10\x022\x9f/\n" +
+	"\x12UPLOAD_METHOD_POST\x10\x022\xf6/\n" +
 	"\vChatService\x12\xa2\x01\n" +
 	"\vSendMessage\x12 .lark.chat.v1.SendMessageRequest\x1a!.lark.chat.v1.SendMessageResponse\"N\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x02D:\x01*Z\x11:\x01*\"\f/v1/messages\",/v1/conversations/{conversation_id}/messages\x12\x8f\x01\n" +
 	"\fPullMessages\x12!.lark.chat.v1.PullMessagesRequest\x1a\".lark.chat.v1.PullMessagesResponse\"8\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x02.\x12,/v1/conversations/{conversation_id}/messages\x12\xb9\x01\n" +
@@ -4784,7 +4990,8 @@ const file_lark_chat_v1_chat_proto_rawDesc = "" +
 	"\rSetMemberRole\x12\".lark.chat.v1.SetMemberRoleRequest\x1a#.lark.chat.v1.SetMemberRoleResponse\"L\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x02B:\x01*\"=/v1/conversations/{conversation_id}/members/{user_id}:setRole\x12\xaa\x01\n" +
 	"\x11TransferOwnership\x12&.lark.chat.v1.TransferOwnershipRequest\x1a'.lark.chat.v1.TransferOwnershipResponse\"D\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x02::\x01*\"5/v1/conversations/{conversation_id}:transferOwnership\x12\xaf\x01\n" +
 	"\x10SetMemberSilence\x12%.lark.chat.v1.SetMemberSilenceRequest\x1a&.lark.chat.v1.SetMemberSilenceResponse\"L\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x02B:\x01*\"=/v1/conversations/{conversation_id}/members/{user_id}:silence\x12\x92\x01\n" +
-	"\x0fSetGroupSilence\x12$.lark.chat.v1.SetGroupSilenceRequest\x1a\x1a.lark.chat.v1.Conversation\"=\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x023:\x01*\"./v1/conversations/{conversation_id}:setSilence\x12\x91\x01\n" +
+	"\x0fSetGroupSilence\x12$.lark.chat.v1.SetGroupSilenceRequest\x1a\x1a.lark.chat.v1.Conversation\"=\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x023:\x01*\"./v1/conversations/{conversation_id}:setSilence\x12U\n" +
+	"\bGetRules\x12\x1d.lark.chat.v1.GetRulesRequest\x1a\x13.lark.chat.v1.Rules\"\x15\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x02\v\x12\t/v1/rules\x12\x91\x01\n" +
 	"\fCreateUpload\x12!.lark.chat.v1.CreateUploadRequest\x1a\".lark.chat.v1.CreateUploadResponse\":\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x020:\x01*\"+/v1/conversations/{conversation_id}/uploads\x12\x96\x01\n" +
 	"\x0eGetDownloadURL\x12#.lark.chat.v1.GetDownloadURLRequest\x1a$.lark.chat.v1.GetDownloadURLResponse\"9\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x02/\x12-/v1/conversations/{conversation_id}/downloads\x12\x8e\x01\n" +
 	"\vStartStream\x12 .lark.chat.v1.StartStreamRequest\x1a!.lark.chat.v1.StartStreamResponse\":\x9a\xff\x1a\x00\x82\xd3\xe4\x93\x020:\x01*\"+/v1/conversations/{conversation_id}/streams\x12\xa4\x01\n" +
@@ -4807,7 +5014,7 @@ func file_lark_chat_v1_chat_proto_rawDescGZIP() []byte {
 }
 
 var file_lark_chat_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_lark_chat_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 77)
+var file_lark_chat_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 79)
 var file_lark_chat_v1_chat_proto_goTypes = []any{
 	(Direction)(0),                          // 0: lark.chat.v1.Direction
 	(SearchField)(0),                        // 1: lark.chat.v1.SearchField
@@ -4888,61 +5095,63 @@ var file_lark_chat_v1_chat_proto_goTypes = []any{
 	(*GetStreamRequest)(nil),                // 76: lark.chat.v1.GetStreamRequest
 	(*ReportMessagesRequest)(nil),           // 77: lark.chat.v1.ReportMessagesRequest
 	(*ReportMessagesResponse)(nil),          // 78: lark.chat.v1.ReportMessagesResponse
-	nil,                                     // 79: lark.chat.v1.CreateUploadResponse.HeadersEntry
-	nil,                                     // 80: lark.chat.v1.CreateUploadResponse.FieldsEntry
-	(MessageKind)(0),                        // 81: lark.chat.v1.MessageKind
-	(*Attachment)(nil),                      // 82: lark.chat.v1.Attachment
-	(*Custom)(nil),                          // 83: lark.chat.v1.Custom
-	(*Message)(nil),                         // 84: lark.chat.v1.Message
-	(*timestamppb.Timestamp)(nil),           // 85: google.protobuf.Timestamp
-	(*Change)(nil),                          // 86: lark.chat.v1.Change
-	(*ConversationActivity)(nil),            // 87: lark.chat.v1.ConversationActivity
-	(*ReactionCount)(nil),                   // 88: lark.chat.v1.ReactionCount
-	(*Reaction)(nil),                        // 89: lark.chat.v1.Reaction
-	(*Conversation)(nil),                    // 90: lark.chat.v1.Conversation
-	(*Member)(nil),                          // 91: lark.chat.v1.Member
-	(Role)(0),                               // 92: lark.chat.v1.Role
-	(*Stream)(nil),                          // 93: lark.chat.v1.Stream
+	(*GetRulesRequest)(nil),                 // 79: lark.chat.v1.GetRulesRequest
+	(*Rules)(nil),                           // 80: lark.chat.v1.Rules
+	nil,                                     // 81: lark.chat.v1.CreateUploadResponse.HeadersEntry
+	nil,                                     // 82: lark.chat.v1.CreateUploadResponse.FieldsEntry
+	(MessageKind)(0),                        // 83: lark.chat.v1.MessageKind
+	(*Attachment)(nil),                      // 84: lark.chat.v1.Attachment
+	(*Custom)(nil),                          // 85: lark.chat.v1.Custom
+	(*Message)(nil),                         // 86: lark.chat.v1.Message
+	(*timestamppb.Timestamp)(nil),           // 87: google.protobuf.Timestamp
+	(*Change)(nil),                          // 88: lark.chat.v1.Change
+	(*ConversationActivity)(nil),            // 89: lark.chat.v1.ConversationActivity
+	(*ReactionCount)(nil),                   // 90: lark.chat.v1.ReactionCount
+	(*Reaction)(nil),                        // 91: lark.chat.v1.Reaction
+	(*Conversation)(nil),                    // 92: lark.chat.v1.Conversation
+	(*Member)(nil),                          // 93: lark.chat.v1.Member
+	(Role)(0),                               // 94: lark.chat.v1.Role
+	(*Stream)(nil),                          // 95: lark.chat.v1.Stream
 }
 var file_lark_chat_v1_chat_proto_depIdxs = []int32{
-	81, // 0: lark.chat.v1.SendMessageRequest.kind:type_name -> lark.chat.v1.MessageKind
-	82, // 1: lark.chat.v1.SendMessageRequest.attachment:type_name -> lark.chat.v1.Attachment
-	83, // 2: lark.chat.v1.SendMessageRequest.custom:type_name -> lark.chat.v1.Custom
-	84, // 3: lark.chat.v1.SendMessageResponse.message:type_name -> lark.chat.v1.Message
+	83, // 0: lark.chat.v1.SendMessageRequest.kind:type_name -> lark.chat.v1.MessageKind
+	84, // 1: lark.chat.v1.SendMessageRequest.attachment:type_name -> lark.chat.v1.Attachment
+	85, // 2: lark.chat.v1.SendMessageRequest.custom:type_name -> lark.chat.v1.Custom
+	86, // 3: lark.chat.v1.SendMessageResponse.message:type_name -> lark.chat.v1.Message
 	0,  // 4: lark.chat.v1.PullMessagesRequest.direction:type_name -> lark.chat.v1.Direction
-	84, // 5: lark.chat.v1.PullMessagesResponse.messages:type_name -> lark.chat.v1.Message
-	81, // 6: lark.chat.v1.SearchMessagesRequest.kinds:type_name -> lark.chat.v1.MessageKind
-	85, // 7: lark.chat.v1.SearchMessagesRequest.start_time:type_name -> google.protobuf.Timestamp
-	85, // 8: lark.chat.v1.SearchMessagesRequest.end_time:type_name -> google.protobuf.Timestamp
+	86, // 5: lark.chat.v1.PullMessagesResponse.messages:type_name -> lark.chat.v1.Message
+	83, // 6: lark.chat.v1.SearchMessagesRequest.kinds:type_name -> lark.chat.v1.MessageKind
+	87, // 7: lark.chat.v1.SearchMessagesRequest.start_time:type_name -> google.protobuf.Timestamp
+	87, // 8: lark.chat.v1.SearchMessagesRequest.end_time:type_name -> google.protobuf.Timestamp
 	10, // 9: lark.chat.v1.SearchMessagesResponse.hits:type_name -> lark.chat.v1.SearchHit
-	84, // 10: lark.chat.v1.SearchHit.message:type_name -> lark.chat.v1.Message
+	86, // 10: lark.chat.v1.SearchHit.message:type_name -> lark.chat.v1.Message
 	11, // 11: lark.chat.v1.SearchHit.highlights:type_name -> lark.chat.v1.Highlight
 	1,  // 12: lark.chat.v1.Highlight.field:type_name -> lark.chat.v1.SearchField
-	86, // 13: lark.chat.v1.SyncResponse.changes:type_name -> lark.chat.v1.Change
-	87, // 14: lark.chat.v1.SyncResponse.conversations:type_name -> lark.chat.v1.ConversationActivity
-	84, // 15: lark.chat.v1.RecallMessageResponse.event:type_name -> lark.chat.v1.Message
-	84, // 16: lark.chat.v1.EditMessageResponse.event:type_name -> lark.chat.v1.Message
-	84, // 17: lark.chat.v1.AddReactionResponse.event:type_name -> lark.chat.v1.Message
-	88, // 18: lark.chat.v1.AddReactionResponse.reactions:type_name -> lark.chat.v1.ReactionCount
-	84, // 19: lark.chat.v1.RemoveReactionResponse.event:type_name -> lark.chat.v1.Message
-	88, // 20: lark.chat.v1.RemoveReactionResponse.reactions:type_name -> lark.chat.v1.ReactionCount
-	89, // 21: lark.chat.v1.ListReactionsResponse.reactions:type_name -> lark.chat.v1.Reaction
+	88, // 13: lark.chat.v1.SyncResponse.changes:type_name -> lark.chat.v1.Change
+	89, // 14: lark.chat.v1.SyncResponse.conversations:type_name -> lark.chat.v1.ConversationActivity
+	86, // 15: lark.chat.v1.RecallMessageResponse.event:type_name -> lark.chat.v1.Message
+	86, // 16: lark.chat.v1.EditMessageResponse.event:type_name -> lark.chat.v1.Message
+	86, // 17: lark.chat.v1.AddReactionResponse.event:type_name -> lark.chat.v1.Message
+	90, // 18: lark.chat.v1.AddReactionResponse.reactions:type_name -> lark.chat.v1.ReactionCount
+	86, // 19: lark.chat.v1.RemoveReactionResponse.event:type_name -> lark.chat.v1.Message
+	90, // 20: lark.chat.v1.RemoveReactionResponse.reactions:type_name -> lark.chat.v1.ReactionCount
+	91, // 21: lark.chat.v1.ListReactionsResponse.reactions:type_name -> lark.chat.v1.Reaction
 	2,  // 22: lark.chat.v1.ListConversationsRequest.order:type_name -> lark.chat.v1.ConversationOrder
-	90, // 23: lark.chat.v1.ListConversationsResponse.conversations:type_name -> lark.chat.v1.Conversation
-	85, // 24: lark.chat.v1.SetPinnedResponse.pin_time:type_name -> google.protobuf.Timestamp
-	91, // 25: lark.chat.v1.ListMembersResponse.members:type_name -> lark.chat.v1.Member
-	92, // 26: lark.chat.v1.SetMemberRoleRequest.role:type_name -> lark.chat.v1.Role
-	85, // 27: lark.chat.v1.SetMemberSilenceRequest.until:type_name -> google.protobuf.Timestamp
-	81, // 28: lark.chat.v1.CreateUploadRequest.kind:type_name -> lark.chat.v1.MessageKind
+	92, // 23: lark.chat.v1.ListConversationsResponse.conversations:type_name -> lark.chat.v1.Conversation
+	87, // 24: lark.chat.v1.SetPinnedResponse.pin_time:type_name -> google.protobuf.Timestamp
+	93, // 25: lark.chat.v1.ListMembersResponse.members:type_name -> lark.chat.v1.Member
+	94, // 26: lark.chat.v1.SetMemberRoleRequest.role:type_name -> lark.chat.v1.Role
+	87, // 27: lark.chat.v1.SetMemberSilenceRequest.until:type_name -> google.protobuf.Timestamp
+	83, // 28: lark.chat.v1.CreateUploadRequest.kind:type_name -> lark.chat.v1.MessageKind
 	3,  // 29: lark.chat.v1.CreateUploadRequest.method:type_name -> lark.chat.v1.UploadMethod
-	79, // 30: lark.chat.v1.CreateUploadResponse.headers:type_name -> lark.chat.v1.CreateUploadResponse.HeadersEntry
-	80, // 31: lark.chat.v1.CreateUploadResponse.fields:type_name -> lark.chat.v1.CreateUploadResponse.FieldsEntry
-	85, // 32: lark.chat.v1.CreateUploadResponse.expire_time:type_name -> google.protobuf.Timestamp
-	85, // 33: lark.chat.v1.GetDownloadURLResponse.expire_time:type_name -> google.protobuf.Timestamp
-	93, // 34: lark.chat.v1.StartStreamResponse.stream:type_name -> lark.chat.v1.Stream
-	85, // 35: lark.chat.v1.AppendStreamResponse.expire_time:type_name -> google.protobuf.Timestamp
-	84, // 36: lark.chat.v1.FinishStreamResponse.message:type_name -> lark.chat.v1.Message
-	93, // 37: lark.chat.v1.ListStreamsResponse.streams:type_name -> lark.chat.v1.Stream
+	81, // 30: lark.chat.v1.CreateUploadResponse.headers:type_name -> lark.chat.v1.CreateUploadResponse.HeadersEntry
+	82, // 31: lark.chat.v1.CreateUploadResponse.fields:type_name -> lark.chat.v1.CreateUploadResponse.FieldsEntry
+	87, // 32: lark.chat.v1.CreateUploadResponse.expire_time:type_name -> google.protobuf.Timestamp
+	87, // 33: lark.chat.v1.GetDownloadURLResponse.expire_time:type_name -> google.protobuf.Timestamp
+	95, // 34: lark.chat.v1.StartStreamResponse.stream:type_name -> lark.chat.v1.Stream
+	87, // 35: lark.chat.v1.AppendStreamResponse.expire_time:type_name -> google.protobuf.Timestamp
+	86, // 36: lark.chat.v1.FinishStreamResponse.message:type_name -> lark.chat.v1.Message
+	95, // 37: lark.chat.v1.ListStreamsResponse.streams:type_name -> lark.chat.v1.Stream
 	4,  // 38: lark.chat.v1.ChatService.SendMessage:input_type -> lark.chat.v1.SendMessageRequest
 	6,  // 39: lark.chat.v1.ChatService.PullMessages:input_type -> lark.chat.v1.PullMessagesRequest
 	8,  // 40: lark.chat.v1.ChatService.SearchMessages:input_type -> lark.chat.v1.SearchMessagesRequest
@@ -4975,56 +5184,58 @@ var file_lark_chat_v1_chat_proto_depIdxs = []int32{
 	58, // 67: lark.chat.v1.ChatService.TransferOwnership:input_type -> lark.chat.v1.TransferOwnershipRequest
 	60, // 68: lark.chat.v1.ChatService.SetMemberSilence:input_type -> lark.chat.v1.SetMemberSilenceRequest
 	62, // 69: lark.chat.v1.ChatService.SetGroupSilence:input_type -> lark.chat.v1.SetGroupSilenceRequest
-	63, // 70: lark.chat.v1.ChatService.CreateUpload:input_type -> lark.chat.v1.CreateUploadRequest
-	65, // 71: lark.chat.v1.ChatService.GetDownloadURL:input_type -> lark.chat.v1.GetDownloadURLRequest
-	67, // 72: lark.chat.v1.ChatService.StartStream:input_type -> lark.chat.v1.StartStreamRequest
-	69, // 73: lark.chat.v1.ChatService.AppendStream:input_type -> lark.chat.v1.AppendStreamRequest
-	71, // 74: lark.chat.v1.ChatService.FinishStream:input_type -> lark.chat.v1.FinishStreamRequest
-	73, // 75: lark.chat.v1.ChatService.AbortStream:input_type -> lark.chat.v1.AbortStreamRequest
-	74, // 76: lark.chat.v1.ChatService.ListStreams:input_type -> lark.chat.v1.ListStreamsRequest
-	76, // 77: lark.chat.v1.ChatService.GetStream:input_type -> lark.chat.v1.GetStreamRequest
-	5,  // 78: lark.chat.v1.ChatService.SendMessage:output_type -> lark.chat.v1.SendMessageResponse
-	7,  // 79: lark.chat.v1.ChatService.PullMessages:output_type -> lark.chat.v1.PullMessagesResponse
-	9,  // 80: lark.chat.v1.ChatService.SearchMessages:output_type -> lark.chat.v1.SearchMessagesResponse
-	13, // 81: lark.chat.v1.ChatService.MarkRead:output_type -> lark.chat.v1.MarkReadResponse
-	15, // 82: lark.chat.v1.ChatService.MarkUnread:output_type -> lark.chat.v1.MarkUnreadResponse
-	17, // 83: lark.chat.v1.ChatService.ClearHistory:output_type -> lark.chat.v1.ClearHistoryResponse
-	19, // 84: lark.chat.v1.ChatService.Typing:output_type -> lark.chat.v1.TypingResponse
-	21, // 85: lark.chat.v1.ChatService.Sync:output_type -> lark.chat.v1.SyncResponse
-	78, // 86: lark.chat.v1.ChatService.ReportMessages:output_type -> lark.chat.v1.ReportMessagesResponse
-	23, // 87: lark.chat.v1.ChatService.RecallMessage:output_type -> lark.chat.v1.RecallMessageResponse
-	25, // 88: lark.chat.v1.ChatService.EditMessage:output_type -> lark.chat.v1.EditMessageResponse
-	27, // 89: lark.chat.v1.ChatService.AddReaction:output_type -> lark.chat.v1.AddReactionResponse
-	29, // 90: lark.chat.v1.ChatService.RemoveReaction:output_type -> lark.chat.v1.RemoveReactionResponse
-	31, // 91: lark.chat.v1.ChatService.ListReactions:output_type -> lark.chat.v1.ListReactionsResponse
-	90, // 92: lark.chat.v1.ChatService.CreateDirectConversation:output_type -> lark.chat.v1.Conversation
-	90, // 93: lark.chat.v1.ChatService.CreateGroup:output_type -> lark.chat.v1.Conversation
-	90, // 94: lark.chat.v1.ChatService.GetConversation:output_type -> lark.chat.v1.Conversation
-	36, // 95: lark.chat.v1.ChatService.ListConversations:output_type -> lark.chat.v1.ListConversationsResponse
-	90, // 96: lark.chat.v1.ChatService.UpdateGroup:output_type -> lark.chat.v1.Conversation
-	39, // 97: lark.chat.v1.ChatService.DisbandGroup:output_type -> lark.chat.v1.DisbandGroupResponse
-	41, // 98: lark.chat.v1.ChatService.HideConversation:output_type -> lark.chat.v1.HideConversationResponse
-	43, // 99: lark.chat.v1.ChatService.UnhideConversation:output_type -> lark.chat.v1.UnhideConversationResponse
-	45, // 100: lark.chat.v1.ChatService.SetMuted:output_type -> lark.chat.v1.SetMutedResponse
-	47, // 101: lark.chat.v1.ChatService.SetPinned:output_type -> lark.chat.v1.SetPinnedResponse
-	49, // 102: lark.chat.v1.ChatService.ListMembers:output_type -> lark.chat.v1.ListMembersResponse
-	51, // 103: lark.chat.v1.ChatService.AddMembers:output_type -> lark.chat.v1.AddMembersResponse
-	53, // 104: lark.chat.v1.ChatService.RemoveMember:output_type -> lark.chat.v1.RemoveMemberResponse
-	55, // 105: lark.chat.v1.ChatService.LeaveConversation:output_type -> lark.chat.v1.LeaveConversationResponse
-	57, // 106: lark.chat.v1.ChatService.SetMemberRole:output_type -> lark.chat.v1.SetMemberRoleResponse
-	59, // 107: lark.chat.v1.ChatService.TransferOwnership:output_type -> lark.chat.v1.TransferOwnershipResponse
-	61, // 108: lark.chat.v1.ChatService.SetMemberSilence:output_type -> lark.chat.v1.SetMemberSilenceResponse
-	90, // 109: lark.chat.v1.ChatService.SetGroupSilence:output_type -> lark.chat.v1.Conversation
-	64, // 110: lark.chat.v1.ChatService.CreateUpload:output_type -> lark.chat.v1.CreateUploadResponse
-	66, // 111: lark.chat.v1.ChatService.GetDownloadURL:output_type -> lark.chat.v1.GetDownloadURLResponse
-	68, // 112: lark.chat.v1.ChatService.StartStream:output_type -> lark.chat.v1.StartStreamResponse
-	70, // 113: lark.chat.v1.ChatService.AppendStream:output_type -> lark.chat.v1.AppendStreamResponse
-	72, // 114: lark.chat.v1.ChatService.FinishStream:output_type -> lark.chat.v1.FinishStreamResponse
-	93, // 115: lark.chat.v1.ChatService.AbortStream:output_type -> lark.chat.v1.Stream
-	75, // 116: lark.chat.v1.ChatService.ListStreams:output_type -> lark.chat.v1.ListStreamsResponse
-	93, // 117: lark.chat.v1.ChatService.GetStream:output_type -> lark.chat.v1.Stream
-	78, // [78:118] is the sub-list for method output_type
-	38, // [38:78] is the sub-list for method input_type
+	79, // 70: lark.chat.v1.ChatService.GetRules:input_type -> lark.chat.v1.GetRulesRequest
+	63, // 71: lark.chat.v1.ChatService.CreateUpload:input_type -> lark.chat.v1.CreateUploadRequest
+	65, // 72: lark.chat.v1.ChatService.GetDownloadURL:input_type -> lark.chat.v1.GetDownloadURLRequest
+	67, // 73: lark.chat.v1.ChatService.StartStream:input_type -> lark.chat.v1.StartStreamRequest
+	69, // 74: lark.chat.v1.ChatService.AppendStream:input_type -> lark.chat.v1.AppendStreamRequest
+	71, // 75: lark.chat.v1.ChatService.FinishStream:input_type -> lark.chat.v1.FinishStreamRequest
+	73, // 76: lark.chat.v1.ChatService.AbortStream:input_type -> lark.chat.v1.AbortStreamRequest
+	74, // 77: lark.chat.v1.ChatService.ListStreams:input_type -> lark.chat.v1.ListStreamsRequest
+	76, // 78: lark.chat.v1.ChatService.GetStream:input_type -> lark.chat.v1.GetStreamRequest
+	5,  // 79: lark.chat.v1.ChatService.SendMessage:output_type -> lark.chat.v1.SendMessageResponse
+	7,  // 80: lark.chat.v1.ChatService.PullMessages:output_type -> lark.chat.v1.PullMessagesResponse
+	9,  // 81: lark.chat.v1.ChatService.SearchMessages:output_type -> lark.chat.v1.SearchMessagesResponse
+	13, // 82: lark.chat.v1.ChatService.MarkRead:output_type -> lark.chat.v1.MarkReadResponse
+	15, // 83: lark.chat.v1.ChatService.MarkUnread:output_type -> lark.chat.v1.MarkUnreadResponse
+	17, // 84: lark.chat.v1.ChatService.ClearHistory:output_type -> lark.chat.v1.ClearHistoryResponse
+	19, // 85: lark.chat.v1.ChatService.Typing:output_type -> lark.chat.v1.TypingResponse
+	21, // 86: lark.chat.v1.ChatService.Sync:output_type -> lark.chat.v1.SyncResponse
+	78, // 87: lark.chat.v1.ChatService.ReportMessages:output_type -> lark.chat.v1.ReportMessagesResponse
+	23, // 88: lark.chat.v1.ChatService.RecallMessage:output_type -> lark.chat.v1.RecallMessageResponse
+	25, // 89: lark.chat.v1.ChatService.EditMessage:output_type -> lark.chat.v1.EditMessageResponse
+	27, // 90: lark.chat.v1.ChatService.AddReaction:output_type -> lark.chat.v1.AddReactionResponse
+	29, // 91: lark.chat.v1.ChatService.RemoveReaction:output_type -> lark.chat.v1.RemoveReactionResponse
+	31, // 92: lark.chat.v1.ChatService.ListReactions:output_type -> lark.chat.v1.ListReactionsResponse
+	92, // 93: lark.chat.v1.ChatService.CreateDirectConversation:output_type -> lark.chat.v1.Conversation
+	92, // 94: lark.chat.v1.ChatService.CreateGroup:output_type -> lark.chat.v1.Conversation
+	92, // 95: lark.chat.v1.ChatService.GetConversation:output_type -> lark.chat.v1.Conversation
+	36, // 96: lark.chat.v1.ChatService.ListConversations:output_type -> lark.chat.v1.ListConversationsResponse
+	92, // 97: lark.chat.v1.ChatService.UpdateGroup:output_type -> lark.chat.v1.Conversation
+	39, // 98: lark.chat.v1.ChatService.DisbandGroup:output_type -> lark.chat.v1.DisbandGroupResponse
+	41, // 99: lark.chat.v1.ChatService.HideConversation:output_type -> lark.chat.v1.HideConversationResponse
+	43, // 100: lark.chat.v1.ChatService.UnhideConversation:output_type -> lark.chat.v1.UnhideConversationResponse
+	45, // 101: lark.chat.v1.ChatService.SetMuted:output_type -> lark.chat.v1.SetMutedResponse
+	47, // 102: lark.chat.v1.ChatService.SetPinned:output_type -> lark.chat.v1.SetPinnedResponse
+	49, // 103: lark.chat.v1.ChatService.ListMembers:output_type -> lark.chat.v1.ListMembersResponse
+	51, // 104: lark.chat.v1.ChatService.AddMembers:output_type -> lark.chat.v1.AddMembersResponse
+	53, // 105: lark.chat.v1.ChatService.RemoveMember:output_type -> lark.chat.v1.RemoveMemberResponse
+	55, // 106: lark.chat.v1.ChatService.LeaveConversation:output_type -> lark.chat.v1.LeaveConversationResponse
+	57, // 107: lark.chat.v1.ChatService.SetMemberRole:output_type -> lark.chat.v1.SetMemberRoleResponse
+	59, // 108: lark.chat.v1.ChatService.TransferOwnership:output_type -> lark.chat.v1.TransferOwnershipResponse
+	61, // 109: lark.chat.v1.ChatService.SetMemberSilence:output_type -> lark.chat.v1.SetMemberSilenceResponse
+	92, // 110: lark.chat.v1.ChatService.SetGroupSilence:output_type -> lark.chat.v1.Conversation
+	80, // 111: lark.chat.v1.ChatService.GetRules:output_type -> lark.chat.v1.Rules
+	64, // 112: lark.chat.v1.ChatService.CreateUpload:output_type -> lark.chat.v1.CreateUploadResponse
+	66, // 113: lark.chat.v1.ChatService.GetDownloadURL:output_type -> lark.chat.v1.GetDownloadURLResponse
+	68, // 114: lark.chat.v1.ChatService.StartStream:output_type -> lark.chat.v1.StartStreamResponse
+	70, // 115: lark.chat.v1.ChatService.AppendStream:output_type -> lark.chat.v1.AppendStreamResponse
+	72, // 116: lark.chat.v1.ChatService.FinishStream:output_type -> lark.chat.v1.FinishStreamResponse
+	95, // 117: lark.chat.v1.ChatService.AbortStream:output_type -> lark.chat.v1.Stream
+	75, // 118: lark.chat.v1.ChatService.ListStreams:output_type -> lark.chat.v1.ListStreamsResponse
+	95, // 119: lark.chat.v1.ChatService.GetStream:output_type -> lark.chat.v1.Stream
+	79, // [79:120] is the sub-list for method output_type
+	38, // [38:79] is the sub-list for method input_type
 	38, // [38:38] is the sub-list for extension type_name
 	38, // [38:38] is the sub-list for extension extendee
 	0,  // [0:38] is the sub-list for field type_name
@@ -5043,7 +5254,7 @@ func file_lark_chat_v1_chat_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lark_chat_v1_chat_proto_rawDesc), len(file_lark_chat_v1_chat_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   77,
+			NumMessages:   79,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

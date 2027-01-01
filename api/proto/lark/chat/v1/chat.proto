@@ -339,6 +339,14 @@ service ChatService {
     option (trans.v1.access) = {};
   }
 
+  // GetRules returns the rules and limits of the caller's app, as they are
+  // now, for a client to offer only what lark accepts. lark checks every
+  // call against them all the same. Also over pier.
+  rpc GetRules(GetRulesRequest) returns (Rules) {
+    option (google.api.http) = {get: "/v1/rules"};
+    option (trans.v1.access) = {};
+  }
+
   // CreateUpload presigns an upload of an attachment to object storage.
   rpc CreateUpload(CreateUploadRequest) returns (CreateUploadResponse) {
     option (google.api.http) = {
@@ -960,4 +968,36 @@ message ReportMessagesResponse {
   int64 report_id = 1;
   // The caller has an open report of the same messages, which this is.
   bool duplicate = 2;
+}
+
+message GetRulesRequest {}
+
+// Rules are what an app lets its users do. Operators change those of the app
+// while lark runs, so read them again now and then.
+message Rules {
+  // How long after sending a sender may edit a text, and recall a message.
+  // Zero is always.
+  int64 edit_window_seconds = 1;
+  int64 recall_window_seconds = 2;
+  // Whether a group's owner and admins may recall any message, at any time.
+  bool moderators_recall = 3;
+  // Whether members who are not admins may mention everyone in a group.
+  bool members_can_mention_all = 4;
+  // Whether members who are not admins may add others to a group. False also
+  // when only the app's backend adds members.
+  bool members_can_add = 5;
+  // The most members of a group, the owner included.
+  int32 max_group_members = 6;
+  // Whether a message may mention only members of its conversation.
+  bool strict_mentions = 7;
+  // The most bytes of a text or a caption, in UTF-8.
+  int32 max_text_bytes = 8;
+  // The most users that a message mentions by ID.
+  int32 max_mentions = 9;
+  // The most bytes of an attachment of each kind. Zero is none: lark has no
+  // storage for attachments.
+  int64 max_image_bytes = 10;
+  int64 max_file_bytes = 11;
+  int64 max_audio_bytes = 12;
+  int64 max_video_bytes = 13;
 }

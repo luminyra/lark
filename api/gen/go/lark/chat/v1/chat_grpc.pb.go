@@ -51,6 +51,7 @@ const (
 	ChatService_TransferOwnership_FullMethodName        = "/lark.chat.v1.ChatService/TransferOwnership"
 	ChatService_SetMemberSilence_FullMethodName         = "/lark.chat.v1.ChatService/SetMemberSilence"
 	ChatService_SetGroupSilence_FullMethodName          = "/lark.chat.v1.ChatService/SetGroupSilence"
+	ChatService_GetRules_FullMethodName                 = "/lark.chat.v1.ChatService/GetRules"
 	ChatService_CreateUpload_FullMethodName             = "/lark.chat.v1.ChatService/CreateUpload"
 	ChatService_GetDownloadURL_FullMethodName           = "/lark.chat.v1.ChatService/GetDownloadURL"
 	ChatService_StartStream_FullMethodName              = "/lark.chat.v1.ChatService/StartStream"
@@ -178,6 +179,10 @@ type ChatServiceClient interface {
 	// SetGroupSilence leaves speaking in a group to its owner and admins, or
 	// lets every member speak again. The owner only. Also over pier.
 	SetGroupSilence(ctx context.Context, in *SetGroupSilenceRequest, opts ...grpc.CallOption) (*Conversation, error)
+	// GetRules returns the rules and limits of the caller's app, as they are
+	// now, for a client to offer only what lark accepts. lark checks every
+	// call against them all the same. Also over pier.
+	GetRules(ctx context.Context, in *GetRulesRequest, opts ...grpc.CallOption) (*Rules, error)
 	// CreateUpload presigns an upload of an attachment to object storage.
 	CreateUpload(ctx context.Context, in *CreateUploadRequest, opts ...grpc.CallOption) (*CreateUploadResponse, error)
 	// GetDownloadURL presigns a download of an attachment of a conversation
@@ -540,6 +545,16 @@ func (c *chatServiceClient) SetGroupSilence(ctx context.Context, in *SetGroupSil
 	return out, nil
 }
 
+func (c *chatServiceClient) GetRules(ctx context.Context, in *GetRulesRequest, opts ...grpc.CallOption) (*Rules, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Rules)
+	err := c.cc.Invoke(ctx, ChatService_GetRules_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *chatServiceClient) CreateUpload(ctx context.Context, in *CreateUploadRequest, opts ...grpc.CallOption) (*CreateUploadResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CreateUploadResponse)
@@ -737,6 +752,10 @@ type ChatServiceServer interface {
 	// SetGroupSilence leaves speaking in a group to its owner and admins, or
 	// lets every member speak again. The owner only. Also over pier.
 	SetGroupSilence(context.Context, *SetGroupSilenceRequest) (*Conversation, error)
+	// GetRules returns the rules and limits of the caller's app, as they are
+	// now, for a client to offer only what lark accepts. lark checks every
+	// call against them all the same. Also over pier.
+	GetRules(context.Context, *GetRulesRequest) (*Rules, error)
 	// CreateUpload presigns an upload of an attachment to object storage.
 	CreateUpload(context.Context, *CreateUploadRequest) (*CreateUploadResponse, error)
 	// GetDownloadURL presigns a download of an attachment of a conversation
@@ -874,6 +893,9 @@ func (UnimplementedChatServiceServer) SetMemberSilence(context.Context, *SetMemb
 }
 func (UnimplementedChatServiceServer) SetGroupSilence(context.Context, *SetGroupSilenceRequest) (*Conversation, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetGroupSilence not implemented")
+}
+func (UnimplementedChatServiceServer) GetRules(context.Context, *GetRulesRequest) (*Rules, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRules not implemented")
 }
 func (UnimplementedChatServiceServer) CreateUpload(context.Context, *CreateUploadRequest) (*CreateUploadResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateUpload not implemented")
@@ -1496,6 +1518,24 @@ func _ChatService_SetGroupSilence_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ChatService_GetRules_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRulesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).GetRules(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_GetRules_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).GetRules(ctx, req.(*GetRulesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ChatService_CreateUpload_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateUploadRequest)
 	if err := dec(in); err != nil {
@@ -1774,6 +1814,10 @@ var ChatService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetGroupSilence",
 			Handler:    _ChatService_SetGroupSilence_Handler,
+		},
+		{
+			MethodName: "GetRules",
+			Handler:    _ChatService_GetRules_Handler,
 		},
 		{
 			MethodName: "CreateUpload",

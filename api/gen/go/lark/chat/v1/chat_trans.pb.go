@@ -53,6 +53,7 @@ func RegisterChatServiceTrans(gw *rest.Gateway, impl ChatServiceServer) error {
 			rest.Unary("POST /v1/conversations/{conversation_id}:transferOwnership", client.TransferOwnership, rest.Body("*")),
 			rest.Unary("POST /v1/conversations/{conversation_id}/members/{user_id}:silence", client.SetMemberSilence, rest.Body("*")),
 			rest.Unary("POST /v1/conversations/{conversation_id}:setSilence", client.SetGroupSilence, rest.Body("*")),
+			rest.Unary("GET /v1/rules", client.GetRules),
 			rest.Unary("POST /v1/conversations/{conversation_id}/uploads", client.CreateUpload, rest.Body("*")),
 			rest.Unary("GET /v1/conversations/{conversation_id}/downloads", client.GetDownloadURL),
 			rest.Unary("POST /v1/conversations/{conversation_id}/streams", client.StartStream, rest.Body("*")),

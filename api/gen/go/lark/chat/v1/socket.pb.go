@@ -110,6 +110,8 @@ const (
 	Command_COMMAND_UNHIDE_CONVERSATION Command = 65575 // 0x00010027
 	// ReportMessagesRequest, answered with ReportMessagesResponse.
 	Command_COMMAND_REPORT_MESSAGES Command = 65576 // 0x00010028
+	// GetRulesRequest, answered with Rules.
+	Command_COMMAND_GET_RULES Command = 65577 // 0x00010029
 	// MessagePush: a message or event of a conversation, with its seq.
 	Command_COMMAND_MESSAGE_PUSH Command = 98305 // 0x00018001
 	// ConversationNotice: a large group has new messages up to max_seq.
@@ -170,6 +172,7 @@ var (
 		65574: "COMMAND_MARK_UNREAD",
 		65575: "COMMAND_UNHIDE_CONVERSATION",
 		65576: "COMMAND_REPORT_MESSAGES",
+		65577: "COMMAND_GET_RULES",
 		98305: "COMMAND_MESSAGE_PUSH",
 		98306: "COMMAND_CONVERSATION_NOTICE",
 		98307: "COMMAND_READ_RECEIPT",
@@ -220,6 +223,7 @@ var (
 		"COMMAND_MARK_UNREAD":                65574,
 		"COMMAND_UNHIDE_CONVERSATION":        65575,
 		"COMMAND_REPORT_MESSAGES":            65576,
+		"COMMAND_GET_RULES":                  65577,
 		"COMMAND_MESSAGE_PUSH":               98305,
 		"COMMAND_CONVERSATION_NOTICE":        98306,
 		"COMMAND_READ_RECEIPT":               98307,
@@ -756,7 +760,7 @@ const file_lark_chat_v1_socket_proto_rawDesc = "" +
 	"\vexpire_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"expireTime\"<\n" +
 	"\fStreamNotice\x12,\n" +
-	"\x06stream\x18\x01 \x01(\v2\x14.lark.chat.v1.StreamR\x06stream*\x8c\v\n" +
+	"\x06stream\x18\x01 \x01(\v2\x14.lark.chat.v1.StreamR\x06stream*\xa5\v\n" +
 	"\aCommand\x12\x17\n" +
 	"\x13COMMAND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x14COMMAND_SEND_MESSAGE\x10\x81\x80\x04\x12\x17\n" +
@@ -798,7 +802,8 @@ const file_lark_chat_v1_socket_proto_rawDesc = "" +
 	"\x16COMMAND_LIST_REACTIONS\x10\xa5\x80\x04\x12\x19\n" +
 	"\x13COMMAND_MARK_UNREAD\x10\xa6\x80\x04\x12!\n" +
 	"\x1bCOMMAND_UNHIDE_CONVERSATION\x10\xa7\x80\x04\x12\x1d\n" +
-	"\x17COMMAND_REPORT_MESSAGES\x10\xa8\x80\x04\x12\x1a\n" +
+	"\x17COMMAND_REPORT_MESSAGES\x10\xa8\x80\x04\x12\x17\n" +
+	"\x11COMMAND_GET_RULES\x10\xa9\x80\x04\x12\x1a\n" +
 	"\x14COMMAND_MESSAGE_PUSH\x10\x81\x80\x06\x12!\n" +
 	"\x1bCOMMAND_CONVERSATION_NOTICE\x10\x82\x80\x06\x12\x1a\n" +
 	"\x14COMMAND_READ_RECEIPT\x10\x83\x80\x06\x12\x1b\n" +

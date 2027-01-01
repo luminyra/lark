@@ -96,6 +96,8 @@ enum Command {
   COMMAND_UNHIDE_CONVERSATION = 65575; // 0x00010027
   // ReportMessagesRequest, answered with ReportMessagesResponse.
   COMMAND_REPORT_MESSAGES = 65576; // 0x00010028
+  // GetRulesRequest, answered with Rules.
+  COMMAND_GET_RULES = 65577; // 0x00010029
 
   // Pushes, 0x00018xxx.
 
