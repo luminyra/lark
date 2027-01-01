@@ -112,6 +112,10 @@ const (
 	Command_COMMAND_REPORT_MESSAGES Command = 65576 // 0x00010028
 	// GetRulesRequest, answered with Rules.
 	Command_COMMAND_GET_RULES Command = 65577 // 0x00010029
+	// GetNotificationSettingsRequest, answered with NotificationSettings.
+	Command_COMMAND_GET_NOTIFICATION_SETTINGS Command = 65578 // 0x0001002a
+	// UpdateNotificationSettingsRequest, answered with NotificationSettings.
+	Command_COMMAND_UPDATE_NOTIFICATION_SETTINGS Command = 65579 // 0x0001002b
 	// MessagePush: a message or event of a conversation, with its seq.
 	Command_COMMAND_MESSAGE_PUSH Command = 98305 // 0x00018001
 	// ConversationNotice: a large group has new messages up to max_seq.
@@ -173,6 +177,8 @@ var (
 		65575: "COMMAND_UNHIDE_CONVERSATION",
 		65576: "COMMAND_REPORT_MESSAGES",
 		65577: "COMMAND_GET_RULES",
+		65578: "COMMAND_GET_NOTIFICATION_SETTINGS",
+		65579: "COMMAND_UPDATE_NOTIFICATION_SETTINGS",
 		98305: "COMMAND_MESSAGE_PUSH",
 		98306: "COMMAND_CONVERSATION_NOTICE",
 		98307: "COMMAND_READ_RECEIPT",
@@ -182,55 +188,57 @@ var (
 		98311: "COMMAND_STREAM_NOTICE",
 	}
 	Command_value = map[string]int32{
-		"COMMAND_UNSPECIFIED":                0,
-		"COMMAND_SEND_MESSAGE":               65537,
-		"COMMAND_MARK_READ":                  65538,
-		"COMMAND_TYPING":                     65539,
-		"COMMAND_SYNC":                       65540,
-		"COMMAND_PULL_MESSAGES":              65541,
-		"COMMAND_RECALL_MESSAGE":             65542,
-		"COMMAND_EDIT_MESSAGE":               65543,
-		"COMMAND_CREATE_DIRECT_CONVERSATION": 65544,
-		"COMMAND_CREATE_GROUP":               65545,
-		"COMMAND_GET_CONVERSATION":           65546,
-		"COMMAND_LIST_CONVERSATIONS":         65547,
-		"COMMAND_UPDATE_GROUP":               65548,
-		"COMMAND_DISBAND_GROUP":              65549,
-		"COMMAND_HIDE_CONVERSATION":          65550,
-		"COMMAND_SET_MUTED":                  65551,
-		"COMMAND_LIST_MEMBERS":               65552,
-		"COMMAND_ADD_MEMBERS":                65553,
-		"COMMAND_REMOVE_MEMBER":              65554,
-		"COMMAND_LEAVE_CONVERSATION":         65555,
-		"COMMAND_SET_MEMBER_ROLE":            65556,
-		"COMMAND_TRANSFER_OWNERSHIP":         65557,
-		"COMMAND_CREATE_UPLOAD":              65558,
-		"COMMAND_GET_DOWNLOAD_URL":           65559,
-		"COMMAND_SET_MEMBER_SILENCE":         65560,
-		"COMMAND_SET_GROUP_SILENCE":          65561,
-		"COMMAND_CLEAR_HISTORY":              65562,
-		"COMMAND_SET_PINNED":                 65563,
-		"COMMAND_START_STREAM":               65564,
-		"COMMAND_APPEND_STREAM":              65565,
-		"COMMAND_FINISH_STREAM":              65566,
-		"COMMAND_ABORT_STREAM":               65567,
-		"COMMAND_LIST_STREAMS":               65568,
-		"COMMAND_GET_STREAM":                 65569,
-		"COMMAND_SEARCH_MESSAGES":            65570,
-		"COMMAND_ADD_REACTION":               65571,
-		"COMMAND_REMOVE_REACTION":            65572,
-		"COMMAND_LIST_REACTIONS":             65573,
-		"COMMAND_MARK_UNREAD":                65574,
-		"COMMAND_UNHIDE_CONVERSATION":        65575,
-		"COMMAND_REPORT_MESSAGES":            65576,
-		"COMMAND_GET_RULES":                  65577,
-		"COMMAND_MESSAGE_PUSH":               98305,
-		"COMMAND_CONVERSATION_NOTICE":        98306,
-		"COMMAND_READ_RECEIPT":               98307,
-		"COMMAND_TYPING_NOTICE":              98308,
-		"COMMAND_CHANGE_NOTICE":              98309,
-		"COMMAND_STREAM_DELTA":               98310,
-		"COMMAND_STREAM_NOTICE":              98311,
+		"COMMAND_UNSPECIFIED":                  0,
+		"COMMAND_SEND_MESSAGE":                 65537,
+		"COMMAND_MARK_READ":                    65538,
+		"COMMAND_TYPING":                       65539,
+		"COMMAND_SYNC":                         65540,
+		"COMMAND_PULL_MESSAGES":                65541,
+		"COMMAND_RECALL_MESSAGE":               65542,
+		"COMMAND_EDIT_MESSAGE":                 65543,
+		"COMMAND_CREATE_DIRECT_CONVERSATION":   65544,
+		"COMMAND_CREATE_GROUP":                 65545,
+		"COMMAND_GET_CONVERSATION":             65546,
+		"COMMAND_LIST_CONVERSATIONS":           65547,
+		"COMMAND_UPDATE_GROUP":                 65548,
+		"COMMAND_DISBAND_GROUP":                65549,
+		"COMMAND_HIDE_CONVERSATION":            65550,
+		"COMMAND_SET_MUTED":                    65551,
+		"COMMAND_LIST_MEMBERS":                 65552,
+		"COMMAND_ADD_MEMBERS":                  65553,
+		"COMMAND_REMOVE_MEMBER":                65554,
+		"COMMAND_LEAVE_CONVERSATION":           65555,
+		"COMMAND_SET_MEMBER_ROLE":              65556,
+		"COMMAND_TRANSFER_OWNERSHIP":           65557,
+		"COMMAND_CREATE_UPLOAD":                65558,
+		"COMMAND_GET_DOWNLOAD_URL":             65559,
+		"COMMAND_SET_MEMBER_SILENCE":           65560,
+		"COMMAND_SET_GROUP_SILENCE":            65561,
+		"COMMAND_CLEAR_HISTORY":                65562,
+		"COMMAND_SET_PINNED":                   65563,
+		"COMMAND_START_STREAM":                 65564,
+		"COMMAND_APPEND_STREAM":                65565,
+		"COMMAND_FINISH_STREAM":                65566,
+		"COMMAND_ABORT_STREAM":                 65567,
+		"COMMAND_LIST_STREAMS":                 65568,
+		"COMMAND_GET_STREAM":                   65569,
+		"COMMAND_SEARCH_MESSAGES":              65570,
+		"COMMAND_ADD_REACTION":                 65571,
+		"COMMAND_REMOVE_REACTION":              65572,
+		"COMMAND_LIST_REACTIONS":               65573,
+		"COMMAND_MARK_UNREAD":                  65574,
+		"COMMAND_UNHIDE_CONVERSATION":          65575,
+		"COMMAND_REPORT_MESSAGES":              65576,
+		"COMMAND_GET_RULES":                    65577,
+		"COMMAND_GET_NOTIFICATION_SETTINGS":    65578,
+		"COMMAND_UPDATE_NOTIFICATION_SETTINGS": 65579,
+		"COMMAND_MESSAGE_PUSH":                 98305,
+		"COMMAND_CONVERSATION_NOTICE":          98306,
+		"COMMAND_READ_RECEIPT":                 98307,
+		"COMMAND_TYPING_NOTICE":                98308,
+		"COMMAND_CHANGE_NOTICE":                98309,
+		"COMMAND_STREAM_DELTA":                 98310,
+		"COMMAND_STREAM_NOTICE":                98311,
 	}
 )
 
@@ -760,7 +768,7 @@ const file_lark_chat_v1_socket_proto_rawDesc = "" +
 	"\vexpire_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"expireTime\"<\n" +
 	"\fStreamNotice\x12,\n" +
-	"\x06stream\x18\x01 \x01(\v2\x14.lark.chat.v1.StreamR\x06stream*\xa5\v\n" +
+	"\x06stream\x18\x01 \x01(\v2\x14.lark.chat.v1.StreamR\x06stream*\xfa\v\n" +
 	"\aCommand\x12\x17\n" +
 	"\x13COMMAND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x14COMMAND_SEND_MESSAGE\x10\x81\x80\x04\x12\x17\n" +
@@ -803,7 +811,9 @@ const file_lark_chat_v1_socket_proto_rawDesc = "" +
 	"\x13COMMAND_MARK_UNREAD\x10\xa6\x80\x04\x12!\n" +
 	"\x1bCOMMAND_UNHIDE_CONVERSATION\x10\xa7\x80\x04\x12\x1d\n" +
 	"\x17COMMAND_REPORT_MESSAGES\x10\xa8\x80\x04\x12\x17\n" +
-	"\x11COMMAND_GET_RULES\x10\xa9\x80\x04\x12\x1a\n" +
+	"\x11COMMAND_GET_RULES\x10\xa9\x80\x04\x12'\n" +
+	"!COMMAND_GET_NOTIFICATION_SETTINGS\x10\xaa\x80\x04\x12*\n" +
+	"$COMMAND_UPDATE_NOTIFICATION_SETTINGS\x10\xab\x80\x04\x12\x1a\n" +
 	"\x14COMMAND_MESSAGE_PUSH\x10\x81\x80\x06\x12!\n" +
 	"\x1bCOMMAND_CONVERSATION_NOTICE\x10\x82\x80\x06\x12\x1a\n" +
 	"\x14COMMAND_READ_RECEIPT\x10\x83\x80\x06\x12\x1b\n" +

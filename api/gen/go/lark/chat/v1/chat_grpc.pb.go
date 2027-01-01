@@ -19,47 +19,49 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ChatService_SendMessage_FullMethodName              = "/lark.chat.v1.ChatService/SendMessage"
-	ChatService_PullMessages_FullMethodName             = "/lark.chat.v1.ChatService/PullMessages"
-	ChatService_SearchMessages_FullMethodName           = "/lark.chat.v1.ChatService/SearchMessages"
-	ChatService_MarkRead_FullMethodName                 = "/lark.chat.v1.ChatService/MarkRead"
-	ChatService_MarkUnread_FullMethodName               = "/lark.chat.v1.ChatService/MarkUnread"
-	ChatService_ClearHistory_FullMethodName             = "/lark.chat.v1.ChatService/ClearHistory"
-	ChatService_Typing_FullMethodName                   = "/lark.chat.v1.ChatService/Typing"
-	ChatService_Sync_FullMethodName                     = "/lark.chat.v1.ChatService/Sync"
-	ChatService_ReportMessages_FullMethodName           = "/lark.chat.v1.ChatService/ReportMessages"
-	ChatService_RecallMessage_FullMethodName            = "/lark.chat.v1.ChatService/RecallMessage"
-	ChatService_EditMessage_FullMethodName              = "/lark.chat.v1.ChatService/EditMessage"
-	ChatService_AddReaction_FullMethodName              = "/lark.chat.v1.ChatService/AddReaction"
-	ChatService_RemoveReaction_FullMethodName           = "/lark.chat.v1.ChatService/RemoveReaction"
-	ChatService_ListReactions_FullMethodName            = "/lark.chat.v1.ChatService/ListReactions"
-	ChatService_CreateDirectConversation_FullMethodName = "/lark.chat.v1.ChatService/CreateDirectConversation"
-	ChatService_CreateGroup_FullMethodName              = "/lark.chat.v1.ChatService/CreateGroup"
-	ChatService_GetConversation_FullMethodName          = "/lark.chat.v1.ChatService/GetConversation"
-	ChatService_ListConversations_FullMethodName        = "/lark.chat.v1.ChatService/ListConversations"
-	ChatService_UpdateGroup_FullMethodName              = "/lark.chat.v1.ChatService/UpdateGroup"
-	ChatService_DisbandGroup_FullMethodName             = "/lark.chat.v1.ChatService/DisbandGroup"
-	ChatService_HideConversation_FullMethodName         = "/lark.chat.v1.ChatService/HideConversation"
-	ChatService_UnhideConversation_FullMethodName       = "/lark.chat.v1.ChatService/UnhideConversation"
-	ChatService_SetMuted_FullMethodName                 = "/lark.chat.v1.ChatService/SetMuted"
-	ChatService_SetPinned_FullMethodName                = "/lark.chat.v1.ChatService/SetPinned"
-	ChatService_ListMembers_FullMethodName              = "/lark.chat.v1.ChatService/ListMembers"
-	ChatService_AddMembers_FullMethodName               = "/lark.chat.v1.ChatService/AddMembers"
-	ChatService_RemoveMember_FullMethodName             = "/lark.chat.v1.ChatService/RemoveMember"
-	ChatService_LeaveConversation_FullMethodName        = "/lark.chat.v1.ChatService/LeaveConversation"
-	ChatService_SetMemberRole_FullMethodName            = "/lark.chat.v1.ChatService/SetMemberRole"
-	ChatService_TransferOwnership_FullMethodName        = "/lark.chat.v1.ChatService/TransferOwnership"
-	ChatService_SetMemberSilence_FullMethodName         = "/lark.chat.v1.ChatService/SetMemberSilence"
-	ChatService_SetGroupSilence_FullMethodName          = "/lark.chat.v1.ChatService/SetGroupSilence"
-	ChatService_GetRules_FullMethodName                 = "/lark.chat.v1.ChatService/GetRules"
-	ChatService_CreateUpload_FullMethodName             = "/lark.chat.v1.ChatService/CreateUpload"
-	ChatService_GetDownloadURL_FullMethodName           = "/lark.chat.v1.ChatService/GetDownloadURL"
-	ChatService_StartStream_FullMethodName              = "/lark.chat.v1.ChatService/StartStream"
-	ChatService_AppendStream_FullMethodName             = "/lark.chat.v1.ChatService/AppendStream"
-	ChatService_FinishStream_FullMethodName             = "/lark.chat.v1.ChatService/FinishStream"
-	ChatService_AbortStream_FullMethodName              = "/lark.chat.v1.ChatService/AbortStream"
-	ChatService_ListStreams_FullMethodName              = "/lark.chat.v1.ChatService/ListStreams"
-	ChatService_GetStream_FullMethodName                = "/lark.chat.v1.ChatService/GetStream"
+	ChatService_SendMessage_FullMethodName                = "/lark.chat.v1.ChatService/SendMessage"
+	ChatService_PullMessages_FullMethodName               = "/lark.chat.v1.ChatService/PullMessages"
+	ChatService_SearchMessages_FullMethodName             = "/lark.chat.v1.ChatService/SearchMessages"
+	ChatService_MarkRead_FullMethodName                   = "/lark.chat.v1.ChatService/MarkRead"
+	ChatService_MarkUnread_FullMethodName                 = "/lark.chat.v1.ChatService/MarkUnread"
+	ChatService_ClearHistory_FullMethodName               = "/lark.chat.v1.ChatService/ClearHistory"
+	ChatService_Typing_FullMethodName                     = "/lark.chat.v1.ChatService/Typing"
+	ChatService_Sync_FullMethodName                       = "/lark.chat.v1.ChatService/Sync"
+	ChatService_ReportMessages_FullMethodName             = "/lark.chat.v1.ChatService/ReportMessages"
+	ChatService_RecallMessage_FullMethodName              = "/lark.chat.v1.ChatService/RecallMessage"
+	ChatService_EditMessage_FullMethodName                = "/lark.chat.v1.ChatService/EditMessage"
+	ChatService_AddReaction_FullMethodName                = "/lark.chat.v1.ChatService/AddReaction"
+	ChatService_RemoveReaction_FullMethodName             = "/lark.chat.v1.ChatService/RemoveReaction"
+	ChatService_ListReactions_FullMethodName              = "/lark.chat.v1.ChatService/ListReactions"
+	ChatService_CreateDirectConversation_FullMethodName   = "/lark.chat.v1.ChatService/CreateDirectConversation"
+	ChatService_CreateGroup_FullMethodName                = "/lark.chat.v1.ChatService/CreateGroup"
+	ChatService_GetConversation_FullMethodName            = "/lark.chat.v1.ChatService/GetConversation"
+	ChatService_ListConversations_FullMethodName          = "/lark.chat.v1.ChatService/ListConversations"
+	ChatService_UpdateGroup_FullMethodName                = "/lark.chat.v1.ChatService/UpdateGroup"
+	ChatService_DisbandGroup_FullMethodName               = "/lark.chat.v1.ChatService/DisbandGroup"
+	ChatService_HideConversation_FullMethodName           = "/lark.chat.v1.ChatService/HideConversation"
+	ChatService_UnhideConversation_FullMethodName         = "/lark.chat.v1.ChatService/UnhideConversation"
+	ChatService_SetMuted_FullMethodName                   = "/lark.chat.v1.ChatService/SetMuted"
+	ChatService_SetPinned_FullMethodName                  = "/lark.chat.v1.ChatService/SetPinned"
+	ChatService_ListMembers_FullMethodName                = "/lark.chat.v1.ChatService/ListMembers"
+	ChatService_AddMembers_FullMethodName                 = "/lark.chat.v1.ChatService/AddMembers"
+	ChatService_RemoveMember_FullMethodName               = "/lark.chat.v1.ChatService/RemoveMember"
+	ChatService_LeaveConversation_FullMethodName          = "/lark.chat.v1.ChatService/LeaveConversation"
+	ChatService_SetMemberRole_FullMethodName              = "/lark.chat.v1.ChatService/SetMemberRole"
+	ChatService_TransferOwnership_FullMethodName          = "/lark.chat.v1.ChatService/TransferOwnership"
+	ChatService_SetMemberSilence_FullMethodName           = "/lark.chat.v1.ChatService/SetMemberSilence"
+	ChatService_SetGroupSilence_FullMethodName            = "/lark.chat.v1.ChatService/SetGroupSilence"
+	ChatService_GetRules_FullMethodName                   = "/lark.chat.v1.ChatService/GetRules"
+	ChatService_GetNotificationSettings_FullMethodName    = "/lark.chat.v1.ChatService/GetNotificationSettings"
+	ChatService_UpdateNotificationSettings_FullMethodName = "/lark.chat.v1.ChatService/UpdateNotificationSettings"
+	ChatService_CreateUpload_FullMethodName               = "/lark.chat.v1.ChatService/CreateUpload"
+	ChatService_GetDownloadURL_FullMethodName             = "/lark.chat.v1.ChatService/GetDownloadURL"
+	ChatService_StartStream_FullMethodName                = "/lark.chat.v1.ChatService/StartStream"
+	ChatService_AppendStream_FullMethodName               = "/lark.chat.v1.ChatService/AppendStream"
+	ChatService_FinishStream_FullMethodName               = "/lark.chat.v1.ChatService/FinishStream"
+	ChatService_AbortStream_FullMethodName                = "/lark.chat.v1.ChatService/AbortStream"
+	ChatService_ListStreams_FullMethodName                = "/lark.chat.v1.ChatService/ListStreams"
+	ChatService_GetStream_FullMethodName                  = "/lark.chat.v1.ChatService/GetStream"
 )
 
 // ChatServiceClient is the client API for ChatService service.
@@ -183,6 +185,12 @@ type ChatServiceClient interface {
 	// now, for a client to offer only what lark accepts. lark checks every
 	// call against them all the same. Also over pier.
 	GetRules(ctx context.Context, in *GetRulesRequest, opts ...grpc.CallOption) (*Rules, error)
+	// GetNotificationSettings returns which push notifications the caller gets
+	// and what they show. Also over pier.
+	GetNotificationSettings(ctx context.Context, in *GetNotificationSettingsRequest, opts ...grpc.CallOption) (*NotificationSettings, error)
+	// UpdateNotificationSettings replaces the caller's settings, on all of their
+	// devices, and returns them as they are then. Also over pier.
+	UpdateNotificationSettings(ctx context.Context, in *UpdateNotificationSettingsRequest, opts ...grpc.CallOption) (*NotificationSettings, error)
 	// CreateUpload presigns an upload of an attachment to object storage.
 	CreateUpload(ctx context.Context, in *CreateUploadRequest, opts ...grpc.CallOption) (*CreateUploadResponse, error)
 	// GetDownloadURL presigns a download of an attachment of a conversation
@@ -555,6 +563,26 @@ func (c *chatServiceClient) GetRules(ctx context.Context, in *GetRulesRequest, o
 	return out, nil
 }
 
+func (c *chatServiceClient) GetNotificationSettings(ctx context.Context, in *GetNotificationSettingsRequest, opts ...grpc.CallOption) (*NotificationSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NotificationSettings)
+	err := c.cc.Invoke(ctx, ChatService_GetNotificationSettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatServiceClient) UpdateNotificationSettings(ctx context.Context, in *UpdateNotificationSettingsRequest, opts ...grpc.CallOption) (*NotificationSettings, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NotificationSettings)
+	err := c.cc.Invoke(ctx, ChatService_UpdateNotificationSettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *chatServiceClient) CreateUpload(ctx context.Context, in *CreateUploadRequest, opts ...grpc.CallOption) (*CreateUploadResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CreateUploadResponse)
@@ -756,6 +784,12 @@ type ChatServiceServer interface {
 	// now, for a client to offer only what lark accepts. lark checks every
 	// call against them all the same. Also over pier.
 	GetRules(context.Context, *GetRulesRequest) (*Rules, error)
+	// GetNotificationSettings returns which push notifications the caller gets
+	// and what they show. Also over pier.
+	GetNotificationSettings(context.Context, *GetNotificationSettingsRequest) (*NotificationSettings, error)
+	// UpdateNotificationSettings replaces the caller's settings, on all of their
+	// devices, and returns them as they are then. Also over pier.
+	UpdateNotificationSettings(context.Context, *UpdateNotificationSettingsRequest) (*NotificationSettings, error)
 	// CreateUpload presigns an upload of an attachment to object storage.
 	CreateUpload(context.Context, *CreateUploadRequest) (*CreateUploadResponse, error)
 	// GetDownloadURL presigns a download of an attachment of a conversation
@@ -896,6 +930,12 @@ func (UnimplementedChatServiceServer) SetGroupSilence(context.Context, *SetGroup
 }
 func (UnimplementedChatServiceServer) GetRules(context.Context, *GetRulesRequest) (*Rules, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetRules not implemented")
+}
+func (UnimplementedChatServiceServer) GetNotificationSettings(context.Context, *GetNotificationSettingsRequest) (*NotificationSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetNotificationSettings not implemented")
+}
+func (UnimplementedChatServiceServer) UpdateNotificationSettings(context.Context, *UpdateNotificationSettingsRequest) (*NotificationSettings, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UpdateNotificationSettings not implemented")
 }
 func (UnimplementedChatServiceServer) CreateUpload(context.Context, *CreateUploadRequest) (*CreateUploadResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateUpload not implemented")
@@ -1536,6 +1576,42 @@ func _ChatService_GetRules_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ChatService_GetNotificationSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetNotificationSettingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).GetNotificationSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_GetNotificationSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).GetNotificationSettings(ctx, req.(*GetNotificationSettingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatService_UpdateNotificationSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateNotificationSettingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatServiceServer).UpdateNotificationSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatService_UpdateNotificationSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatServiceServer).UpdateNotificationSettings(ctx, req.(*UpdateNotificationSettingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ChatService_CreateUpload_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateUploadRequest)
 	if err := dec(in); err != nil {
@@ -1818,6 +1894,14 @@ var ChatService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetRules",
 			Handler:    _ChatService_GetRules_Handler,
+		},
+		{
+			MethodName: "GetNotificationSettings",
+			Handler:    _ChatService_GetNotificationSettings_Handler,
+		},
+		{
+			MethodName: "UpdateNotificationSettings",
+			Handler:    _ChatService_UpdateNotificationSettings_Handler,
 		},
 		{
 			MethodName: "CreateUpload",

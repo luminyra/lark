@@ -98,6 +98,10 @@ enum Command {
   COMMAND_REPORT_MESSAGES = 65576; // 0x00010028
   // GetRulesRequest, answered with Rules.
   COMMAND_GET_RULES = 65577; // 0x00010029
+  // GetNotificationSettingsRequest, answered with NotificationSettings.
+  COMMAND_GET_NOTIFICATION_SETTINGS = 65578; // 0x0001002a
+  // UpdateNotificationSettingsRequest, answered with NotificationSettings.
+  COMMAND_UPDATE_NOTIFICATION_SETTINGS = 65579; // 0x0001002b
 
   // Pushes, 0x00018xxx.
 

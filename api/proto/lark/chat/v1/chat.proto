@@ -347,6 +347,23 @@ service ChatService {
     option (trans.v1.access) = {};
   }
 
+  // GetNotificationSettings returns which push notifications the caller gets
+  // and what they show. Also over pier.
+  rpc GetNotificationSettings(GetNotificationSettingsRequest) returns (NotificationSettings) {
+    option (google.api.http) = {get: "/v1/notificationSettings"};
+    option (trans.v1.access) = {};
+  }
+
+  // UpdateNotificationSettings replaces the caller's settings, on all of their
+  // devices, and returns them as they are then. Also over pier.
+  rpc UpdateNotificationSettings(UpdateNotificationSettingsRequest) returns (NotificationSettings) {
+    option (google.api.http) = {
+      put: "/v1/notificationSettings"
+      body: "settings"
+    };
+    option (trans.v1.access) = {};
+  }
+
   // CreateUpload presigns an upload of an attachment to object storage.
   rpc CreateUpload(CreateUploadRequest) returns (CreateUploadResponse) {
     option (google.api.http) = {
@@ -1000,4 +1017,56 @@ message Rules {
   int64 max_file_bytes = 11;
   int64 max_audio_bytes = 12;
   int64 max_video_bytes = 13;
+}
+
+message GetNotificationSettingsRequest {}
+
+message UpdateNotificationSettingsRequest {
+  // All of the settings: what is left out takes its default.
+  NotificationSettings settings = 1;
+}
+
+// NotificationLevel is which messages a user gets push notifications of. A
+// conversation they muted notifies them only of what mentions them, whatever
+// the level.
+enum NotificationLevel {
+  // ALL, in an update.
+  NOTIFICATION_LEVEL_UNSPECIFIED = 0;
+  // Every message. The default.
+  NOTIFICATION_LEVEL_ALL = 1;
+  // Direct conversations, groups whose other members are all machines, such as
+  // agents, and messages in other groups that mention the user, by ID or with
+  // everyone.
+  NOTIFICATION_LEVEL_MENTIONS = 2;
+  // None, not even those that mention the user.
+  NOTIFICATION_LEVEL_NONE = 3;
+}
+
+// NotificationPreview is what a push notification shows of a message. An app
+// that hides previews shows everybody HIDDEN.
+enum NotificationPreview {
+  // FULL, in an update.
+  NOTIFICATION_PREVIEW_UNSPECIFIED = 0;
+  // The sender, the group and the content. The default.
+  NOTIFICATION_PREVIEW_FULL = 1;
+  // The sender and the group, without the content.
+  NOTIFICATION_PREVIEW_SENDER = 2;
+  // Only that there is a new message.
+  NOTIFICATION_PREVIEW_HIDDEN = 3;
+}
+
+// NotificationSettings are a user's own settings of push notifications, which
+// hold on all of their devices.
+message NotificationSettings {
+  NotificationLevel level = 1;
+  NotificationPreview preview = 2;
+  // Notifications come without a sound.
+  bool silent = 3;
+  // No notifications of messages that machines send, such as agents, unless
+  // they mention the user.
+  bool mute_machines = 4;
+  // The language of the words that lark adds, as a BCP 47 tag such as
+  // "zh-Hans". lark has Chinese, English and Japanese. Empty, or another
+  // language, is the wording of lark's configuration.
+  string language = 5;
 }
