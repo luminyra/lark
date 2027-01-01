@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.25.0, sdk/go 0.3.0, sdk/kotlin 0.4.0, sdk/swift 0.3.0, sdk/typescript 0.3.0] - 2027-01-01
+
+Released as `v0.25.0`, `sdk/go/v0.3.0`, `sdk/kotlin/v0.4.0`, `sdk/swift/v0.3.0` and `sdk/typescript/v0.3.0`.
+
 ### Added
 
 - **Notification settings of each user.** `GetNotificationSettings` and `UpdateNotificationSettings`, `GET` and `PUT /v1/notificationSettings` and commands `0x0001002a` and `0x0001002b` over pier, hold which messages a user is notified of, what a notification shows, whether it makes a sound, whether machines' messages count and the language of lark's words, of which it has Chinese, English and Japanese. The level `MENTIONS` counts a group whose other members are all machines, such as a user with their agents, as a direct conversation. Who never set any is notified of the same messages as before. The Go client has them as `NotificationSettings` and `UpdateNotificationSettings`, the others as `getNotificationSettings` and `updateNotificationSettings`. Migration `0003_notification_settings.sql` adds their table.
@@ -20,7 +24,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Dependencies
 
-- lark and sdk/go need the next version of `lark/api`, which has the new methods.
+- lark and sdk/go require `lark/api v0.9.0`.
 
 ## [api 0.9.0] - 2027-01-01
 

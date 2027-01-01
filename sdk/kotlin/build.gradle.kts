@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "dev.luminyra"
-version = "0.3.0"
+version = "0.4.0"
 
 kotlin {
     jvm { compilerOptions.jvmTarget = JvmTarget.JVM_17 }
