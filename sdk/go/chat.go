@@ -86,6 +86,19 @@ func (c *Client) Rules(ctx context.Context) (*chatv1.Rules, error) {
 	return c.Chat.GetRules(ctx, &chatv1.GetRulesRequest{})
 }
 
+// NotificationSettings returns which push notifications the caller gets and
+// what they show.
+func (c *Client) NotificationSettings(ctx context.Context) (*chatv1.NotificationSettings, error) {
+	return c.Chat.GetNotificationSettings(ctx, &chatv1.GetNotificationSettingsRequest{})
+}
+
+// UpdateNotificationSettings replaces all of the caller's notification
+// settings, and returns them as they are then. What s leaves out takes its
+// default.
+func (c *Client) UpdateNotificationSettings(ctx context.Context, s *chatv1.NotificationSettings) (*chatv1.NotificationSettings, error) {
+	return c.Chat.UpdateNotificationSettings(ctx, &chatv1.UpdateNotificationSettingsRequest{Settings: s})
+}
+
 // MarkUnread marks a conversation unread for the caller, on all their
 // devices, until they mark it read or send a message in it. A retry is
 // harmless.

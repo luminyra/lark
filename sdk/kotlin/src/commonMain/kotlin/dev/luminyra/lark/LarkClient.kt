@@ -112,6 +112,12 @@ class LarkClient(
     suspend fun getRules(input: GetRulesRequest = GetRulesRequest()): Rules =
         http.request("GET", "/v1/rules", json(input))
 
+    suspend fun getNotificationSettings(input: GetNotificationSettingsRequest = GetNotificationSettingsRequest()): NotificationSettings =
+        http.request("GET", "/v1/notificationSettings", json(input))
+
+    suspend fun updateNotificationSettings(input: UpdateNotificationSettingsRequest): NotificationSettings =
+        http.request("PUT", "/v1/notificationSettings", json(input.settings))
+
     suspend fun createUpload(input: CreateUploadRequest): CreateUploadResponse =
         http.request("POST", "/v1/conversations/${segment(input.conversationId)}/uploads", json(input, "conversationId"))
 
@@ -633,6 +639,27 @@ data class Rules(
 }
 
 @Serializable
+class GetNotificationSettingsRequest
+
+@Serializable
+data class NotificationSettings(
+    val level: NotificationLevel? = null,
+    val preview: NotificationPreview? = null,
+    val silent: Boolean? = null,
+    val muteMachines: Boolean? = null,
+    val language: String? = null,
+) {
+    override fun toString(): String = "NotificationSettings([redacted])"
+}
+
+@Serializable
+data class UpdateNotificationSettingsRequest(
+    val settings: NotificationSettings,
+) {
+    override fun toString(): String = "UpdateNotificationSettingsRequest([redacted])"
+}
+
+@Serializable
 data class CreateUploadRequest(
     val conversationId: String,
     val kind: MessageKind? = null,
@@ -1000,6 +1027,34 @@ value class Role(val name: String) {
         val ROLE_OWNER = Role("ROLE_OWNER")
         val ROLE_ADMIN = Role("ROLE_ADMIN")
         val ROLE_MEMBER = Role("ROLE_MEMBER")
+    }
+}
+
+@Serializable
+@JvmInline
+value class NotificationLevel(val name: String) {
+    override fun toString(): String = name
+
+    /** The values this version knows. A newer server may send others. */
+    companion object {
+        val NOTIFICATION_LEVEL_UNSPECIFIED = NotificationLevel("NOTIFICATION_LEVEL_UNSPECIFIED")
+        val NOTIFICATION_LEVEL_ALL = NotificationLevel("NOTIFICATION_LEVEL_ALL")
+        val NOTIFICATION_LEVEL_MENTIONS = NotificationLevel("NOTIFICATION_LEVEL_MENTIONS")
+        val NOTIFICATION_LEVEL_NONE = NotificationLevel("NOTIFICATION_LEVEL_NONE")
+    }
+}
+
+@Serializable
+@JvmInline
+value class NotificationPreview(val name: String) {
+    override fun toString(): String = name
+
+    /** The values this version knows. A newer server may send others. */
+    companion object {
+        val NOTIFICATION_PREVIEW_UNSPECIFIED = NotificationPreview("NOTIFICATION_PREVIEW_UNSPECIFIED")
+        val NOTIFICATION_PREVIEW_FULL = NotificationPreview("NOTIFICATION_PREVIEW_FULL")
+        val NOTIFICATION_PREVIEW_SENDER = NotificationPreview("NOTIFICATION_PREVIEW_SENDER")
+        val NOTIFICATION_PREVIEW_HIDDEN = NotificationPreview("NOTIFICATION_PREVIEW_HIDDEN")
     }
 }
 

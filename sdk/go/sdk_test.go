@@ -121,6 +121,14 @@ func (c *chat) GetRules(context.Context, *chatv1.GetRulesRequest) (*chatv1.Rules
 	return &chatv1.Rules{EditWindowSeconds: 60}, nil
 }
 
+func (c *chat) GetNotificationSettings(context.Context, *chatv1.GetNotificationSettingsRequest) (*chatv1.NotificationSettings, error) {
+	return &chatv1.NotificationSettings{Language: "en"}, nil
+}
+
+func (c *chat) UpdateNotificationSettings(_ context.Context, req *chatv1.UpdateNotificationSettingsRequest) (*chatv1.NotificationSettings, error) {
+	return req.GetSettings(), nil
+}
+
 func (c *chat) MarkUnread(_ context.Context, req *chatv1.MarkUnreadRequest) (*chatv1.MarkUnreadResponse, error) {
 	if req.GetConversationId() == 404 {
 		return nil, errors.New("no such conversation")
@@ -470,6 +478,12 @@ func TestGroups(t *testing.T) {
 	}
 	if rules, err := c.Rules(ctx); err != nil || rules.GetEditWindowSeconds() != 60 {
 		t.Errorf("rules: %v %v", rules, err)
+	}
+	if s, err := c.NotificationSettings(ctx); err != nil || s.GetLanguage() != "en" {
+		t.Errorf("notification settings: %v %v", s, err)
+	}
+	if s, err := c.UpdateNotificationSettings(ctx, &chatv1.NotificationSettings{Silent: true}); err != nil || !s.GetSilent() {
+		t.Errorf("updated notification settings: %v %v", s, err)
 	}
 	if err := c.MarkUnread(ctx, 1); err != nil {
 		t.Error(err)

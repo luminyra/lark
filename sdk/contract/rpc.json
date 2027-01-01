@@ -3,7 +3,7 @@
   "targets": ["typescript", "swift", "kotlin"],
   "services": {
     "chat/v1/chat": {
-      "ChatService": "SendMessage PullMessages SearchMessages MarkRead MarkUnread ClearHistory Typing Sync ReportMessages RecallMessage EditMessage AddReaction RemoveReaction ListReactions CreateDirectConversation CreateGroup GetConversation ListConversations UpdateGroup DisbandGroup HideConversation UnhideConversation SetMuted SetPinned ListMembers AddMembers RemoveMember LeaveConversation SetMemberRole TransferOwnership SetMemberSilence SetGroupSilence GetRules CreateUpload GetDownloadURL StartStream AppendStream FinishStream AbortStream ListStreams GetStream"
+      "ChatService": "SendMessage PullMessages SearchMessages MarkRead MarkUnread ClearHistory Typing Sync ReportMessages RecallMessage EditMessage AddReaction RemoveReaction ListReactions CreateDirectConversation CreateGroup GetConversation ListConversations UpdateGroup DisbandGroup HideConversation UnhideConversation SetMuted SetPinned ListMembers AddMembers RemoveMember LeaveConversation SetMemberRole TransferOwnership SetMemberSilence SetGroupSilence GetRules GetNotificationSettings UpdateNotificationSettings CreateUpload GetDownloadURL StartStream AppendStream FinishStream AbortStream ListStreams GetStream"
     }
   },
   "required": {

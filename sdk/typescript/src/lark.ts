@@ -169,6 +169,14 @@ export class LarkClient {
     return this.#http.request('GET', `/v1/rules`, input, { signal })
   }
 
+  getNotificationSettings(input: Lark.GetNotificationSettingsRequest = {}, signal?: AbortSignal): Promise<Lark.NotificationSettings> {
+    return this.#http.request('GET', `/v1/notificationSettings`, input, { signal })
+  }
+
+  updateNotificationSettings(input: Lark.UpdateNotificationSettingsRequest, signal?: AbortSignal): Promise<Lark.NotificationSettings> {
+    return this.#http.request('PUT', `/v1/notificationSettings`, input.settings, { signal })
+  }
+
   createUpload(input: Lark.CreateUploadRequest, signal?: AbortSignal): Promise<Lark.CreateUploadResponse> {
     const { conversationId, ...rest } = input
     return this.#http.request('POST', `/v1/conversations/${segment(conversationId)}/uploads`, rest, { signal })
@@ -540,6 +548,20 @@ export namespace Lark {
     maxVideoBytes?: string
   }
 
+  export type GetNotificationSettingsRequest = Record<string, never>
+
+  export interface NotificationSettings {
+    level?: NotificationLevel
+    preview?: NotificationPreview
+    silent?: boolean
+    muteMachines?: boolean
+    language?: string
+  }
+
+  export interface UpdateNotificationSettingsRequest {
+    settings: NotificationSettings
+  }
+
   export interface CreateUploadRequest {
     conversationId: string
     kind?: MessageKind
@@ -808,6 +830,10 @@ export namespace Lark {
   }
 
   export type Role = 'ROLE_UNSPECIFIED' | 'ROLE_OWNER' | 'ROLE_ADMIN' | 'ROLE_MEMBER'
+
+  export type NotificationLevel = 'NOTIFICATION_LEVEL_UNSPECIFIED' | 'NOTIFICATION_LEVEL_ALL' | 'NOTIFICATION_LEVEL_MENTIONS' | 'NOTIFICATION_LEVEL_NONE'
+
+  export type NotificationPreview = 'NOTIFICATION_PREVIEW_UNSPECIFIED' | 'NOTIFICATION_PREVIEW_FULL' | 'NOTIFICATION_PREVIEW_SENDER' | 'NOTIFICATION_PREVIEW_HIDDEN'
 
   export type UploadMethod = 'UPLOAD_METHOD_UNSPECIFIED' | 'UPLOAD_METHOD_PUT' | 'UPLOAD_METHOD_POST'
 

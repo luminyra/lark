@@ -13,7 +13,7 @@ function recording(...responses) {
 }
 
 test('only the reviewed user methods are exposed', () => {
-  assert.equal(Object.getOwnPropertyNames(LarkClient.prototype).length - 1, 41)
+  assert.equal(Object.getOwnPropertyNames(LarkClient.prototype).length - 1, 43)
 })
 
 test('binds the HTTP path, body, credentials and abort signal', async () => {

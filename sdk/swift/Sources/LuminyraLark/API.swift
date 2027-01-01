@@ -134,6 +134,14 @@ extension LarkClient {
         return try await request("GET", "/v1/rules", input)
     }
 
+    public func getNotificationSettings(_ input: Lark.GetNotificationSettingsRequest = .init()) async throws -> Lark.NotificationSettings {
+        return try await request("GET", "/v1/notificationSettings", input)
+    }
+
+    public func updateNotificationSettings(_ input: Lark.UpdateNotificationSettingsRequest) async throws -> Lark.NotificationSettings {
+        return try await request("PUT", "/v1/notificationSettings", input.settings)
+    }
+
     public func createUpload(_ input: Lark.CreateUploadRequest) async throws -> Lark.CreateUploadResponse {
         return try await request("POST", "/v1/conversations/\(segment(input.conversationId))/uploads", input, excluding: ["conversationId"])
     }
@@ -1029,6 +1037,42 @@ extension Lark {
         }
     }
 
+    public struct GetNotificationSettingsRequest: Codable, Sendable {
+        public init() {}
+    }
+
+    public struct NotificationSettings: Codable, Sendable {
+        public var level: NotificationLevel?
+        public var preview: NotificationPreview?
+        public var silent: Bool?
+        public var muteMachines: Bool?
+        public var language: String?
+
+        public init(
+            level: NotificationLevel? = nil,
+            preview: NotificationPreview? = nil,
+            silent: Bool? = nil,
+            muteMachines: Bool? = nil,
+            language: String? = nil
+        ) {
+            self.level = level
+            self.preview = preview
+            self.silent = silent
+            self.muteMachines = muteMachines
+            self.language = language
+        }
+    }
+
+    public struct UpdateNotificationSettingsRequest: Codable, Sendable {
+        public var settings: NotificationSettings
+
+        public init(
+            settings: NotificationSettings
+        ) {
+            self.settings = settings
+        }
+    }
+
     public struct CreateUploadRequest: Codable, Sendable {
         public var conversationId: String
         public var kind: MessageKind?
@@ -1771,6 +1815,64 @@ extension Lark {
             case .owner: "ROLE_OWNER"
             case .admin: "ROLE_ADMIN"
             case .member: "ROLE_MEMBER"
+            case .unknown(let value): value
+            }
+        }
+    }
+
+    public enum NotificationLevel: RawRepresentable, Codable, Hashable, Sendable {
+        case unspecified
+        case all
+        case mentions
+        case none
+        /// A value newer than this client, as the server sent it.
+        case unknown(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "NOTIFICATION_LEVEL_UNSPECIFIED": self = .unspecified
+            case "NOTIFICATION_LEVEL_ALL": self = .all
+            case "NOTIFICATION_LEVEL_MENTIONS": self = .mentions
+            case "NOTIFICATION_LEVEL_NONE": self = .none
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .unspecified: "NOTIFICATION_LEVEL_UNSPECIFIED"
+            case .all: "NOTIFICATION_LEVEL_ALL"
+            case .mentions: "NOTIFICATION_LEVEL_MENTIONS"
+            case .none: "NOTIFICATION_LEVEL_NONE"
+            case .unknown(let value): value
+            }
+        }
+    }
+
+    public enum NotificationPreview: RawRepresentable, Codable, Hashable, Sendable {
+        case unspecified
+        case full
+        case sender
+        case hidden
+        /// A value newer than this client, as the server sent it.
+        case unknown(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "NOTIFICATION_PREVIEW_UNSPECIFIED": self = .unspecified
+            case "NOTIFICATION_PREVIEW_FULL": self = .full
+            case "NOTIFICATION_PREVIEW_SENDER": self = .sender
+            case "NOTIFICATION_PREVIEW_HIDDEN": self = .hidden
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .unspecified: "NOTIFICATION_PREVIEW_UNSPECIFIED"
+            case .full: "NOTIFICATION_PREVIEW_FULL"
+            case .sender: "NOTIFICATION_PREVIEW_SENDER"
+            case .hidden: "NOTIFICATION_PREVIEW_HIDDEN"
             case .unknown(let value): value
             }
         }
