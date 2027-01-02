@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 
 	chatv1 "github.com/luminyra/lark/api/gen/go/lark/chat/v1"
 	"github.com/luminyra/seal/pass"
@@ -35,9 +36,11 @@ func TokenFirst(auth Auth, refuse func(http.ResponseWriter, *http.Request, error
 		}
 		for _, c := range check {
 			if _, err := c(metadata.NewIncomingContext(r.Context(), md), nil, method, func(context.Context, any) (any, error) { return nil, nil }); err != nil {
-				// What is left of the body is not waited for.
+				// What is left of the body is not waited for. The server reads
+				// it before it closes the connection, unless its time is up.
 				w.Header().Set("Connection", "close")
 				refuse(w, r, err)
+				_ = http.NewResponseController(w).SetReadDeadline(time.Now())
 				return
 			}
 		}

@@ -4,10 +4,12 @@ package e2e
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -235,8 +237,8 @@ func TestNobodysBody(t *testing.T) {
 		}
 		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
-		if _, err := r.ReadByte(); err == nil {
-			t.Fatal("the connection goes on")
+		if _, err := r.ReadByte(); err == nil || errors.Is(err, os.ErrDeadlineExceeded) || time.Since(t0) > 2*time.Second {
+			t.Fatalf("the connection goes on: %v after %s", err, time.Since(t0))
 		}
 	}
 	// Who has a token gets the time that a body may take, and no more.

@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The connection of a request refused for its token closes at once, without waiting for the rest of the body.
+
 ## [0.25.0, sdk/go 0.3.0, sdk/kotlin 0.4.0, sdk/swift 0.3.0, sdk/typescript 0.3.0] - 2027-01-01
 
 Released as `v0.25.0`, `sdk/go/v0.3.0`, `sdk/kotlin/v0.4.0`, `sdk/swift/v0.3.0` and `sdk/typescript/v0.3.0`.
