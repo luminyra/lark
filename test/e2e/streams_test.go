@@ -65,6 +65,7 @@ func (e *env) signed(user string) metadata.MD {
 // TestStreamsOverEveryTransport writes a stream over pier, HTTP and gRPC
 // and checks what the members' devices see, in order.
 func TestStreamsOverEveryTransport(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{extra: "\n[events]\nenabled = true\ninterval = \"100ms\"\n"})
 	g := e.group("alice", "bob")
 	id := g.GetConversationId()
@@ -217,6 +218,7 @@ func TestStreamsOverEveryTransport(t *testing.T) {
 // TestStreamsExpire leaves a stream idle and checks that devices hear it
 // expire.
 func TestStreamsExpire(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{extra: "\n[streams]\nidle_timeout = \"300ms\"\nsweep = \"50ms\"\nmax_active = 1\n"})
 	g := e.group("alice", "bob")
 	id := g.GetConversationId()

@@ -143,6 +143,7 @@ func (e *env) say(user string, conversation int64, id, text string) string {
 // An app of ward is added, called at once and on another replica, changed,
 // turned off and deleted, and no answer but one has its key.
 func TestAppSettings(t *testing.T) {
+	t.Parallel()
 	d := openDesk(t, settings{})
 	for id, want := range map[string]string{"": invalid, "a/b": invalid, "nobody": invalid, consoleApp: invalid, appID: "LARK_APP_EXISTS"} {
 		_, err := d.CreateApp(d.setter, &adminv1.CreateAppRequest{AppId: id})
@@ -248,6 +249,7 @@ func TestAppSettings(t *testing.T) {
 // An app's own limits take the place of the configuration's at once, and leave
 // it when they are taken away.
 func TestLimitsInUse(t *testing.T) {
+	t.Parallel()
 	d := openDesk(t, settings{})
 	id := d.group("alice", "bob").GetConversationId()
 	was := d.app(appID)
@@ -282,6 +284,7 @@ func TestLimitsInUse(t *testing.T) {
 
 // What operators change holds at once for the app's users, and only for them.
 func TestRulesInUse(t *testing.T) {
+	t.Parallel()
 	d := openDesk(t, settings{})
 	g := d.group("alice", "bob", "carol")
 	id := g.GetConversationId()
@@ -363,6 +366,7 @@ func TestRulesInUse(t *testing.T) {
 // Push services are set up while lark runs, their secrets are never shown, and
 // none goes to an address that it was not entered for.
 func TestPushSettings(t *testing.T) {
+	t.Parallel()
 	var asked atomic.Value
 	asked.Store("")
 	tokens := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -475,6 +479,7 @@ func TestPushSettings(t *testing.T) {
 
 // Word lists are checked when they are saved, and hold at once.
 func TestWordListSettings(t *testing.T) {
+	t.Parallel()
 	d := openDesk(t, settings{})
 	const mask, off, reject = adminv1.WordListMode_WORD_LIST_MODE_MASK, adminv1.WordListMode_WORD_LIST_MODE_OFF, adminv1.WordListMode_WORD_LIST_MODE_REJECT
 	now := got[*adminv1.WordList](t)(d.GetWordList(d.viewer, &adminv1.GetWordListRequest{AppId: appID}))
@@ -503,6 +508,7 @@ func TestWordListSettings(t *testing.T) {
 // What cannot be used of one app holds nothing else back: it goes on as before,
 // or alone stands still when there is no before, and a save repairs it.
 func TestBrokenSettings(t *testing.T) {
+	t.Parallel()
 	d := openDesk(t, settings{})
 	id := d.group("alice", "bob").GetConversationId()
 	d.sql(`UPDATE apps SET settings = '{"max_group_members": "x"}' WHERE app_id = $1`, appID)
@@ -573,6 +579,7 @@ func TestBrokenSettings(t *testing.T) {
 
 // Of those who save at the same time, one does, and the others are told.
 func TestSettingsAtOnce(t *testing.T) {
+	t.Parallel()
 	d := openDesk(t, settings{})
 	now := d.app(appID)
 	var saved, refused atomic.Int32
@@ -599,6 +606,7 @@ func TestSettingsAtOnce(t *testing.T) {
 // A new key of [secrets] seals everything again at the start, and with the wrong
 // one lark starts and says so.
 func TestRotateSecrets(t *testing.T) {
+	t.Parallel()
 	d := openDesk(t, settings{})
 	got[*adminv1.PushSettings](t)(d.SavePush(d.setter, &adminv1.SavePushRequest{
 		AppId: appID, Enabled: true, Settings: map[string]string{"wns.client_id": "c", "wns.tenant_id": "t"}, Secrets: map[string]string{"wns.client_secret": "s"},
@@ -638,6 +646,7 @@ func TestRotateSecrets(t *testing.T) {
 
 // lark import says what it would do and does it once, all or nothing.
 func TestImport(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	dir := t.TempDir()
 	vars := map[string]string{} // of the environment.

@@ -31,6 +31,7 @@ func (p *pusher) tokens(t testing.TB, n int) []string {
 }
 
 func TestOfflinePush(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	e.ward.setTargets("bob",
 		target("b1", "apns", "tok-b1", "production"),
@@ -106,6 +107,7 @@ func TestOfflinePush(t *testing.T) {
 }
 
 func TestPushTextsAndNames(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	e.ward.setTargets("bob", target("b1", "fcm", "tok-b1", ""))
 	if status := e.webhook("user.updated", map[string]any{"user": map[string]any{"userId": "alice", "displayName": "Alice A."}}); status != http.StatusNoContent {
@@ -129,6 +131,7 @@ func TestPushTextsAndNames(t *testing.T) {
 }
 
 func TestWebhooks(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	e.ward.setTargets("bob", target("b1", "fcm", "old", ""))
 	g := e.group("alice", "bob", "carol")
@@ -187,6 +190,7 @@ func TestWebhooks(t *testing.T) {
 }
 
 func TestDeletedUsersAnonymized(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{onDelete: "anonymize"})
 	var first chatv1.SendMessageResponse
 	e.must("bob", "b1", chatv1.Command_COMMAND_SEND_MESSAGE, &chatv1.SendMessageRequest{
@@ -203,6 +207,7 @@ func TestDeletedUsersAnonymized(t *testing.T) {
 }
 
 func TestWardEvents(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	e.ward.setTargets("bob", target("b1", "fcm", "old", ""))
 	g := e.group("alice", "bob", "carol")

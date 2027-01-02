@@ -25,6 +25,7 @@ func reason(problem map[string]any) string {
 }
 
 func TestGroups(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	g := e.group("alice", "bob", "carol")
 	if g.GetType() != chatv1.ConversationType_CONVERSATION_TYPE_GROUP || g.GetMemberCount() != 3 || g.GetOwnerId() != "alice" ||
@@ -162,6 +163,7 @@ func TestGroups(t *testing.T) {
 }
 
 func TestMembershipChangesReachDevices(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	dave := e.connect("dave", "d1")
 	g := e.group("alice", "bob")
@@ -193,6 +195,7 @@ func TestMembershipChangesReachDevices(t *testing.T) {
 }
 
 func TestLargeGroupsGetNotices(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{fullPushLimit: 2})
 	bob := e.connect("bob", "b1")
 	g := e.group("alice", "bob", "carol")

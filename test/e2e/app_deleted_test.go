@@ -14,6 +14,7 @@ import (
 // Everything of an app goes that ward deleted, used or not, and nothing of
 // another; what ward still has stays, whatever an event says of it.
 func TestAppDeleted(t *testing.T) {
+	t.Parallel()
 	e := start(t, withConsole())
 	of := func(app string) map[string]int {
 		t.Helper()

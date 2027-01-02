@@ -18,6 +18,7 @@ const (
 // same reason in the audit, and so does what a removal that was cut short left.
 // Nothing goes that ward has, or while ward does not answer.
 func TestSweep(t *testing.T) {
+	t.Parallel()
 	e := start(t, withConsole())
 	exec := func(query string, args ...any) {
 		t.Helper()

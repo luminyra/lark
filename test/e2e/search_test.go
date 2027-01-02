@@ -13,6 +13,7 @@ import (
 
 // TestSearchOverEveryTransport searches over pier and both HTTP routes.
 func TestSearchOverEveryTransport(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{extra: "\n[search]\nenabled = true\ninterval = \"100ms\"\n"})
 	id := e.group("alice", "bob").GetConversationId()
 	other := e.group("alice", "bob").GetConversationId()
@@ -50,6 +51,7 @@ func TestSearchOverEveryTransport(t *testing.T) {
 }
 
 func TestSearchLimits(t *testing.T) {
+	t.Parallel()
 	off := start(t, settings{})
 	if err := off.call("bob", "b1", chatv1.Command_COMMAND_SEARCH_MESSAGES, &chatv1.SearchMessagesRequest{Query: "x"}, nil); code(err) != "LARK_SEARCH_UNAVAILABLE" {
 		t.Fatalf("off: %v", err)

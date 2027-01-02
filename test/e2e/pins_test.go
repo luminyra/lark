@@ -14,6 +14,7 @@ import (
 // TestPinsAndSummaries pins over pier, lists pinned first with summaries
 // over HTTP, and follows a pin to bob's other device by sync.
 func TestPinsAndSummaries(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	var ids []int64
 	for _, peer := range []string{"carol", "dave", "erin"} {

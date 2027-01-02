@@ -16,6 +16,7 @@ import (
 // TestStrangersAreRefused calls every method as a user who is not a member,
 // over both transports.
 func TestStrangersAreRefused(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{extra: "\n[search]\nenabled = true\n\n[reactions]\nenabled = true\n"})
 	g := e.group("alice", "bob")
 	id := g.GetConversationId()
@@ -94,6 +95,7 @@ func TestStrangersAreRefused(t *testing.T) {
 // TestGatewayIdentity calls lark as quay forwards HTTP requests, with a
 // signed identity and no token, and refuses identities nobody signed.
 func TestGatewayIdentity(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	e.viaGateway = true
 	g := e.group("alice", "bob")

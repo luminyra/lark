@@ -19,6 +19,7 @@ const reactionsOn = "\n[reactions]\nenabled = true\nmax_per_user = 2\n\n[events]
 // what the other members' devices are pushed, pull and sync, and what a
 // backend hears.
 func TestReactionsOverEveryTransport(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{extra: reactionsOn})
 	id := e.group("alice", "bob").GetConversationId()
 	alice, second := e.connect("alice", "a1"), e.connect("bob", "b2")
@@ -118,6 +119,7 @@ func TestReactionsOverEveryTransport(t *testing.T) {
 }
 
 func TestReactionsOff(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	id := e.group("alice", "bob").GetConversationId()
 	m := e.send("alice", "a1", id, "m1", "tea?")

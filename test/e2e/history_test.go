@@ -14,6 +14,7 @@ import (
 // TestClearHistoryOverEveryTransport clears bob's history over pier and
 // HTTP and checks what he reads, syncs and is pushed after.
 func TestClearHistoryOverEveryTransport(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	g := e.group("alice", "bob")
 	id := g.GetConversationId()

@@ -31,6 +31,7 @@ func grpcReason(err error) string {
 // key and checks that every transport refuses the pair the same way, and
 // that app-2 sees none of it.
 func TestAdminDecidesDirectAccess(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	var direct chatv1.Conversation
 	e.must("alice", "a1", chatv1.Command_COMMAND_CREATE_DIRECT_CONVERSATION, &chatv1.CreateDirectConversationRequest{PeerId: "bob"}, &direct)
@@ -100,6 +101,7 @@ func TestAdminDecidesDirectAccess(t *testing.T) {
 // TestAdminServiceRefusesOthers checks that only admin keys reach
 // AdminService, and that admin keys reach nothing else.
 func TestAdminServiceRefusesOthers(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	req := &chatv1.GetDirectAccessRequest{UserId: "alice", PeerId: "bob"}
 	forged := "lark_AAAAAAAAAAAA_" + strings.Repeat("a", 38)

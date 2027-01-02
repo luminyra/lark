@@ -18,6 +18,7 @@ import (
 // TestSilenceOverEveryTransport silences a member over pier and the group
 // over HTTP, and checks that pier and HTTP refuse the silenced alike.
 func TestSilenceOverEveryTransport(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	g := e.group("alice", "bob", "carol")
 	id := g.GetConversationId()
@@ -96,6 +97,7 @@ func TestSilenceOverEveryTransport(t *testing.T) {
 // TestAdminOnlyAdditions runs app-1 with group_additions = "admin": users
 // cannot add members, AdminService can.
 func TestAdminOnlyAdditions(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{app: `group_additions = "admin"`})
 	if status, problem := e.api("alice", http.MethodPost, "/v1/conversations:group", &chatv1.CreateGroupRequest{Name: "Team", MemberIds: []string{"bob"}}, nil); status != http.StatusForbidden || reason(problem) != "LARK_FORBIDDEN" {
 		t.Fatalf("create with members: %d %v", status, problem)

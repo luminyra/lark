@@ -15,6 +15,7 @@ import (
 // TestMarkUnread marks a conversation unread over pier and HTTP, and
 // follows the mark to bob's other device, his badge, and its end.
 func TestMarkUnread(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	team := e.group("alice", "bob").GetConversationId()
 	other := e.group("alice", "bob").GetConversationId()

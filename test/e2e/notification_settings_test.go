@@ -13,6 +13,7 @@ import (
 // A user's settings decide what their notifications are like, over HTTP as over
 // pier, and go with the user.
 func TestNotificationSettings(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	const path = "/v1/notificationSettings"
 	read := func() *chatv1.NotificationSettings {

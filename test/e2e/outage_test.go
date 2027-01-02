@@ -130,6 +130,7 @@ func (e *env) connected(t *testing.T, value string) {
 // over HTTP, limited as ever, and what goes to devices, push services and
 // other backends, and comes from ward, waits.
 func TestNATSOutages(t *testing.T) {
+	t.Parallel()
 	way := newRelay(t)
 	e := start(t, settings{way: way, sendRate: 3, deliveryInterval: "200ms", extra: "\n[events]\nenabled = true\ninterval = \"200ms\"\n"})
 	e.connected(t, "0")

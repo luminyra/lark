@@ -102,6 +102,7 @@ func (e *env) ask(token, method, path string, in, out proto.Message) (int, strin
 // TestConsoleAccess calls every method of the console's service as everyone
 // who might try, and the other services with an operator's token.
 func TestConsoleAccess(t *testing.T) {
+	t.Parallel()
 	e := start(t, withConsole())
 	conn := e.dial()
 	code := func(ctx context.Context, token, method string) codes.Code {
@@ -212,6 +213,7 @@ func TestConsoleAccess(t *testing.T) {
 // TestConsoleOff checks that without console.app there is no such service,
 // and that apps without reports take none.
 func TestConsoleOff(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer "+e.operator("root", "lark.admin"))
 	if _, err := adminv1.NewAdminServiceClient(e.dial()).GetOperator(ctx, &adminv1.GetOperatorRequest{}); err == nil {
@@ -230,6 +232,7 @@ func TestConsoleOff(t *testing.T) {
 // TestConsoleGroups looks through an app's groups and changes them, and
 // checks that the members' devices hear of each change.
 func TestConsoleGroups(t *testing.T) {
+	t.Parallel()
 	s := withConsole()
 	s.extra += "\n[events]\nenabled = true\n"
 	e := start(t, s)
@@ -358,6 +361,7 @@ func TestConsoleGroups(t *testing.T) {
 // what a message says, but that of opening the report, which is recorded and
 // holds the reported messages alone.
 func TestReportsEndToEnd(t *testing.T) {
+	t.Parallel()
 	s := withConsole()
 	s.extra += "\n[events]\nenabled = true\n"
 	s.limits = "report_rate = 4\nreport_window = \"1h\""
@@ -528,6 +532,7 @@ func TestReportsEndToEnd(t *testing.T) {
 // TestOverview reads an overview of the last 30 days. Counting the messages,
 // which lark does every minute, has a test of its own in the console package.
 func TestOverview(t *testing.T) {
+	t.Parallel()
 	e := start(t, withConsole())
 	viewer := e.operator("eve", "lark.viewer")
 	g := e.group("alice", "bob")

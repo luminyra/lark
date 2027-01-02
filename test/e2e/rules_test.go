@@ -13,6 +13,7 @@ import (
 
 // Users read the rules of their app as they are now, and nobody else does.
 func TestGetRules(t *testing.T) {
+	t.Parallel()
 	d := openDesk(t, settings{extra: "\n[uploads.image]\nmax_size = 1000\n"})
 	read := func() *chatv1.Rules {
 		t.Helper()

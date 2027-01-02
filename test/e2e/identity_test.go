@@ -109,6 +109,7 @@ func refusedHTTP(t *testing.T, e *env, client *http.Client) bool {
 // nobody else, and lark reads ward's keys and push tokens with its own
 // certificate. Requests over pier and the internal listener are as before.
 func TestIdentity(t *testing.T) {
+	t.Parallel()
 	p := newPlatform(t)
 	e := start(t, settings{ward: p.identity("ward"), extra: p.section(`callers = ["quay", "shop"]`)})
 	quay, shop, other := p.identity("quay"), p.identity("shop"), p.identity("weir")
@@ -172,6 +173,7 @@ func TestIdentity(t *testing.T) {
 // too, and a service token of ward names the service then: one that callers
 // does not name is refused, whichever way it proves itself.
 func TestIdentityOptionalCertificates(t *testing.T) {
+	t.Parallel()
 	p := newPlatform(t)
 	e := start(t, settings{ward: p.identity("ward"), extra: p.section(`callers = ["quay", "shop"]
 client_certs = "optional"
@@ -239,6 +241,7 @@ tokens = { issuer = "` + issuer + `", jwks_url = "{ward}/.well-known/jwks.json",
 // platform changes to another authority without a restart, by trusting both,
 // renewing lark, and trusting the next alone.
 func TestIdentityRenewal(t *testing.T) {
+	t.Parallel()
 	p, next := newPlatform(t), newPlatform(t)
 	e := start(t, settings{ward: p.identity("ward"), extra: p.section("callers = [\"quay\"]\nreload_interval = \"100ms\"\n")})
 	files := p.config("quay")

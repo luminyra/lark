@@ -12,6 +12,7 @@ import (
 // TestEveryMethodOverPier runs the conversation and member methods over a
 // pier connection, as clients that keep one open do.
 func TestEveryMethodOverPier(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 
 	var direct chatv1.Conversation

@@ -25,6 +25,7 @@ const frame = 64 << 10
 // TestLongMessages reads what does not fit into one answer, page by page,
 // without a gap and to the end.
 func TestLongMessages(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	g := e.group("ada", "bob").GetConversationId()
 	for i := range 12 {
@@ -70,6 +71,7 @@ func TestLongMessages(t *testing.T) {
 
 // TestManyConversations lists and syncs groups with long names.
 func TestManyConversations(t *testing.T) {
+	t.Parallel()
 	const groups = 120
 	e := start(t, settings{})
 	var first chatv1.SyncResponse
@@ -140,6 +142,7 @@ func TestManyConversations(t *testing.T) {
 
 // TestStreamsPage lists streams whose texts do not fit together.
 func TestStreamsPage(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	g := e.group("ada", "bob", "cid").GetConversationId()
 	want := map[int64]bool{}
@@ -172,6 +175,7 @@ func TestStreamsPage(t *testing.T) {
 
 // TestGroupRates bounds the groups that a user makes, and whom they add.
 func TestGroupRates(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{maxMembers: 500})
 	create := func(user string, members ...string) (int, map[string]any) {
 		return e.api(user, http.MethodPost, "/v1/conversations:group", &chatv1.CreateGroupRequest{Name: "g", MemberIds: members}, nil)
@@ -218,6 +222,7 @@ func TestGroupRates(t *testing.T) {
 // TestNobodysBody sends a body without an end: who has no token hears so at
 // once, and the connection ends.
 func TestNobodysBody(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	send := func(authorization string) (*bufio.Reader, time.Time) {
 		c, err := new(net.Dialer).DialContext(t.Context(), "tcp", e.addrs["http"].String())
@@ -253,6 +258,7 @@ func TestNobodysBody(t *testing.T) {
 // TestEndedSession refuses the token of a session that ward ended, over HTTP
 // and from pier.
 func TestEndedSession(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	list := func(user string) int {
 		status, _ := e.api(user, http.MethodGet, "/v1/conversations", nil, nil)

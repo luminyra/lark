@@ -14,6 +14,7 @@ import (
 )
 
 func TestSync(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 
 	// A new device starts from the present.
@@ -79,6 +80,7 @@ func TestSync(t *testing.T) {
 }
 
 func TestUploads(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	g := e.group("alice", "bob")
 	id := g.GetConversationId()

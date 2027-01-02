@@ -20,6 +20,7 @@ import (
 // TestCreateGroupOnceOverEveryTransport retries one creation over pier,
 // HTTP and gRPC at once.
 func TestCreateGroupOnceOverEveryTransport(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	req := &chatv1.CreateGroupRequest{Name: "Team", MemberIds: []string{"bob"}, ClientGroupId: "g-1"}
 	chat, ctx := e.chat(), metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer "+e.ward.token("alice", "g1"))
@@ -78,6 +79,7 @@ func TestCreateGroupOnceOverEveryTransport(t *testing.T) {
 // TestBackendCreatesGroups makes a group with its attributes with the admin
 // key, and checks what the members and another backend see of it.
 func TestBackendCreatesGroups(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{app: `group_additions = "admin"`, extra: "\n[events]\nenabled = true\ninterval = \"100ms\"\n"})
 	bob := e.connect("bob", "b1")
 	admin, ctx := e.admin(appID, "")

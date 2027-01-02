@@ -15,6 +15,7 @@ import (
 )
 
 func TestDirectMessages(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	alicePhone := e.connect("alice", "a1")
 	aliceLaptop := e.connect("alice", "a2")
@@ -125,6 +126,7 @@ func TestDirectMessages(t *testing.T) {
 }
 
 func TestSequenceUnderConcurrency(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	users := []string{"u1", "u2", "u3", "u4"}
 	g := e.group("u1", users[1:]...)
@@ -169,6 +171,7 @@ func TestSequenceUnderConcurrency(t *testing.T) {
 }
 
 func TestRecallAndEdit(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	bob := e.connect("bob", "b1")
 	g := e.group("alice", "bob")
@@ -228,6 +231,7 @@ func TestRecallAndEdit(t *testing.T) {
 }
 
 func TestFilterMasksWords(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{})
 	g := e.group("alice", "bob")
 	m := e.send("alice", "a1", g.GetConversationId(), "m1", "oh heck, Heck!")
@@ -237,6 +241,7 @@ func TestFilterMasksWords(t *testing.T) {
 }
 
 func TestFilterRejects(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{filterMode: "reject"})
 	g := e.group("alice", "bob")
 	err := e.call("alice", "a1", chatv1.Command_COMMAND_SEND_MESSAGE, &chatv1.SendMessageRequest{
@@ -249,6 +254,7 @@ func TestFilterRejects(t *testing.T) {
 }
 
 func TestSendRateLimit(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{sendRate: 3})
 	g := e.group("alice", "bob")
 	var limited bool

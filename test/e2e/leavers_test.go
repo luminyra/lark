@@ -64,6 +64,7 @@ func wardID(n int) string { return fmt.Sprintf("0193c3b0-0000-7000-8000-%012d", 
 // operator takes them out of their conversations while lark runs. The members
 // who stay are told, as when somebody leaves.
 func TestDeleteUsers(t *testing.T) {
+	t.Parallel()
 	here, gone, agent := wardID(1), wardID(2), "machine_"+wardID(3)
 	ward := wardOf(t, appID, secretKey, here)
 	// The replica that serves sends what the command staged at its next poll.

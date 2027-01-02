@@ -140,6 +140,7 @@ func types(hs []heard, conversation int64) []event.Type {
 }
 
 func TestEventsReachOtherBackends(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{extra: "\n[events]\nenabled = true\ninterval = \"100ms\"\n"})
 
 	// A message that mentions an agent, to a new direct conversation.
@@ -239,6 +240,7 @@ func TestEventsReachOtherBackends(t *testing.T) {
 }
 
 func TestEventsWithoutContent(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{extra: "\n[events]\nenabled = true\ninclude_content = false\nsubject_prefix = \"im.events\"\nstream = \"LARK_EVENTS\"\n"})
 	var first chatv1.SendMessageResponse
 	e.must("alice", "a1", chatv1.Command_COMMAND_SEND_MESSAGE, &chatv1.SendMessageRequest{
@@ -273,6 +275,7 @@ func TestEventsWithoutContent(t *testing.T) {
 // TestMentionsAndReplies follows mentions and a reply through every way
 // out of lark: the answer, frames, history, push notifications and events.
 func TestMentionsAndReplies(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{extra: "\n[events]\nenabled = true\ninterval = \"100ms\"\n"})
 	e.ward.setTargets("carol", target("c1", "fcm", "tok-c1", ""))
 	g := e.group("alice", "bob", "carol")

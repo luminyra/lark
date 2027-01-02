@@ -21,6 +21,7 @@ import (
 // the members and whose mentions must be members', with attributes naming
 // the agent.
 func TestAgentMembers(t *testing.T) {
+	t.Parallel()
 	e := start(t, settings{
 		app:      `group_additions = "admin"`,
 		messages: `strict_mentions = true`,
